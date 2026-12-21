@@ -171,6 +171,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 dist-mac/mac-universal/FreeInk.app
             spctl --assess --type exec --verbose dist-mac/mac-universal/FreeInk.app
             cp dist-mac/*.dmg dist-mac/*.zip dist-mac/latest-mac.yml dist-mac-upload/
+            cp dist-mac/*.blockmap dist-mac-upload/ 2>/dev/null || true
           else
             echo "Apple signing secrets not configured; building UNSIGNED macOS Universal test packages..."
             CSC_IDENTITY_AUTO_DISCOVERY="false" \
@@ -273,5 +274,29 @@ jobs:
             echo "$ASSETS" | grep -q '\.dmg$' || { echo "::error::Release missing macOS DMG"; exit 1; }
             echo "$ASSETS" | grep -q '\.zip$' || { echo "::error::Release missing macOS ZIP"; exit 1; }
           fi
-          gh release edit "$TAG" --draft=false
+          # Verify electron-updater manifests match the release version and referenced files.
+          WIN_VER="$(tr -d '\r' < release-assets/latest.yml | sed -n "s/^version:[[:space:]]*['\"]*\([^'\"]*\)['\"]*/\1/p" | head -n1)"
+          WIN_PATH="$(tr -d '\r' < release-assets/latest.yml | sed -n "s/^path:[[:space:]]*['\"]*\([^'\"]*\)['\"]*/\1/p" | head -n1)"
+          if [[ "$WIN_VER" != "$RELEASE_VERSION" ]]; then
+            echo "::error::latest.yml version ($WIN_VER) does not match $RELEASE_VERSION"
+            exit 1
+          fi
+          echo "$ASSETS" | grep -Fxq "$WIN_PATH" || { echo "::error::Release missing Windows updater target $WIN_PATH"; exit 1; }
+          echo "$ASSETS" | grep -Fxq "${WIN_PATH}.blockmap" || { echo "::error::Release missing Windows blockmap ${WIN_PATH}.blockmap"; exit 1; }
+          if [[ -f release-assets/latest-mac.yml ]]; then
+            MAC_VER="$(tr -d '\r' < release-assets/latest-mac.yml | sed -n "s/^version:[[:space:]]*['\"]*\([^'\"]*\)['\"]*/\1/p" | head -n1)"
+            MAC_PATH="$(tr -d '\r' < release-assets/latest-mac.yml | sed -n "s/^path:[[:space:]]*['\"]*\([^'\"]*\)['\"]*/\1/p" | head -n1)"
+            if [[ "$MAC_VER" != "$RELEASE_VERSION" ]]; then
+              echo "::error::latest-mac.yml version ($MAC_VER) does not match $RELEASE_VERSION"
+              exit 1
+            fi
+            echo "$ASSETS" | grep -qx 'latest-mac.yml' || { echo "::error::Release missing latest-mac.yml"; exit 1; }
+            echo "$ASSETS" | grep -Fxq "$MAC_PATH" || { echo "::error::Release missing macOS updater target $MAC_PATH"; exit 1; }
+          elif [[ -f release-assets/UNSIGNED-MAC-READ-ME.txt ]]; then
+            if echo "$ASSETS" | grep -qx 'latest-mac.yml'; then
+              echo "::error::Unsigned macOS build must not publish latest-mac.yml"
+              exit 1
+            fi
+          fi
+          gh release edit "$TAG" --draft=false --latest
           echo "Published $TAG with Windows + macOS assets"

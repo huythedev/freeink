@@ -140,5 +140,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
           else
-            gh release create "$TAG" artifacts/* --title "FreeInk $TAG" --generate-notes
+            # Publish standalone Rust-only builds as prerelease so GitHub's /releases/latest
+            # keeps pointing to the Electron release containing latest.yml for electron-updater.
+            gh release create "$TAG" artifacts/* --prerelease --title "FreeInk $TAG (Native Rust)" --generate-notes
           fi
