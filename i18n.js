@@ -178,6 +178,12 @@
     'Export dialog':'Hộp thoại xuất tệp',
     'Exporting images…':'Đang xuất ảnh…',
     'Exporting image {current} of {total}…':'Đang xuất ảnh {current}/{total}…',
+    'Ink smoothing: Off':'Làm mượt nét: Tắt',
+    'Ink smoothing: Natural':'Làm mượt nét: Tự nhiên',
+    'Ink smoothing: Smooth':'Làm mượt nét: Mượt cao',
+    'Ink smoothing set to Off':'Đã chuyển làm mượt nét sang Tắt',
+    'Ink smoothing set to Natural':'Đã chuyển làm mượt nét sang Tự nhiên',
+    'Ink smoothing set to Smooth':'Đã chuyển làm mượt nét sang Mượt cao',
 
 
   };

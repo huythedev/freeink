@@ -13,6 +13,11 @@ const PDF=require('../vector-pdf.js');
   assert.equal(ink.visibleSamples(pen.points,30).length,2,'visible tip should interpolate smoothly behind the pen');
   assert.equal(ink.visibleSamples(pen.points,30).at(-1).x,13,'delayed pen tip must move between real samples');
   assert.equal(ink.visibleSamples(pen.points,70).length,4,'delayed samples catch up');
+
+  // Expressive non-linear pressure curve anchored at p=0.5 -> exact 1.0*base.
+  assert.equal(ink.widthAt([{x:0,y:0,p:.5}],0,{tool:'pen',width:40}),40,'neutral p=0.5 must stay exact base width');
+  assert(ink.widthAt([{x:0,y:0,p:.03}],0,{tool:'pen',width:10})<4,'feather-light touch must taper finely');
+  assert(ink.widthAt([{x:0,y:0,p:1}],0,{tool:'pen',width:10})>14,'firm press must produce a rich downstroke');
   assert.equal(ink.widthAt(pen.points,2,pen)>ink.widthAt(pen.points,0,pen),true,'stylus pressure must change ink width');
   const tilted=pen.points.map(p=>({...p,tx:0,ty:75}));
   assert(ink.widthAt(tilted,1,pen)>ink.widthAt(pen.points,1,pen),'perpendicular tilt must affect nib width');
@@ -35,16 +40,31 @@ const PDF=require('../vector-pdf.js');
   const midRadius=Math.hypot(midCurve.x-100,midCurve.y-100);
   assert(Math.abs(midRadius-80)<2.5,'interpolated curve points must follow the smooth arc closely');
 
+  // Organic entry/exit tapering on multi-point strokes (>=16px), while 2-point
+  // straight lines stay untapered for exact pixel-eraser compatibility.
+  assert(arcOutline.radii[0]<arcOutline.radii[Math.floor(arcOutline.radii.length/2)],'pen stroke should gently taper at entry');
+  assert(arcOutline.radii.at(-1)<arcOutline.radii[Math.floor(arcOutline.radii.length/2)],'pen stroke should gracefully taper at exit');
+  const twoPt=ink.outline([{x:50,y:100,p:.5},{x:300,y:100,p:.5}],{tool:'pen',width:40});
+  assert.equal(twoPt.radii[0],20,'2-point straight strokes must remain untapered');
+  assert.equal(twoPt.radii.at(-1),20);
+
+  // Hand-tremor / high-frequency wobble rejection across arc length.
+  const wobbly=[];
+  for(let i=0;i<=60;i++)wobbly.push({x:20+i*1.5,y:100+Math.sin(i*1.7)*1.5,p:.5,t:i*8});
+  const smoothedWobble=ink.smoothPoints(wobbly,'natural');
+  const wobbleMax=Math.max(...smoothedWobble.slice(6,-6).map(pt=>Math.abs(pt.y-100)));
+  assert(wobbleMax<.55,'arc-length Gaussian + One-Euro filter must suppress hand tremor');
+
   // 1px mouse/digitizer staircase must be smoothed rather than skipped.
   const stairs=[];
   for(let i=0;i<20;i++){stairs.push({x:10+i,y:10+i,p:.5},{x:11+i,y:10+i,p:.5})}
-  const smoothedStairs=ink.smoothPoints(stairs);
+  const smoothedStairs=ink.smoothPoints(stairs,'natural');
   const maxErr=Math.max(...smoothedStairs.slice(2,-2).map(pt=>Math.abs((pt.x-pt.y)-.5)));
   assert(maxErr<.2,'pixel staircases must be smoothed out instead of staying jagged 90-degree steps');
 
   // Deliberate sharp corners (e.g. a crisp 'V') must stay crisp at the apex.
   const vStroke=[{x:20,y:20,p:.5},{x:40,y:50,p:.5},{x:60,y:80,p:.5},{x:80,y:50,p:.5},{x:100,y:20,p:.5}];
-  const vSmoothed=ink.smoothPoints(vStroke);
+  const vSmoothed=ink.smoothPoints(vStroke,'natural');
   assert.equal(vSmoothed[2].x,60,'deliberate sharp corner apex x must be preserved');
   assert.equal(vSmoothed[2].y,80,'deliberate sharp corner apex y must be preserved');
   const vOutline=ink.outline(vStroke,pen);
@@ -82,18 +102,23 @@ const PDF=require('../vector-pdf.js');
   assert.equal(stationary.points[0].p,.9,'stationary pressure retains the widest dot');
   assert.equal(stationary.ribbons[0].type,'dot');
 
-  const commands={fills:[],arcs:0,composites:[],parts:0};
-  const paint={globalAlpha:1,setTransform(){},clearRect(){},beginPath(){commands.parts=0},moveTo(){},lineTo(){},closePath(){commands.parts++},arc(){commands.arcs++},fill(){commands.fills.push(commands.parts);assert.equal(this.globalAlpha,1)}};
+  const commands={fills:[],arcs:0,quads:0,composites:[],blendModes:[],parts:0};
+  const paint={globalAlpha:1,setTransform(){},clearRect(){},beginPath(){commands.parts=0},moveTo(){},lineTo(){},quadraticCurveTo(){commands.quads++},closePath(){commands.parts++},arc(){commands.arcs++},fill(){commands.fills.push(commands.parts);assert.equal(this.globalAlpha,1)}};
   global.OffscreenCanvas=class{constructor(w,h){this.width=w;this.height=h}getContext(){return paint}};
-  const context={canvas:{width:300,height:200},globalAlpha:1,getTransform(){return {a:1,b:0,c:0,d:1,e:0,f:0}},save(){this.savedAlpha=this.globalAlpha},restore(){this.globalAlpha=this.savedAlpha},setTransform(){},drawImage(){commands.composites.push(this.globalAlpha)}};
-  ink.drawCanvas(context,slow,{...pen,tool:'highlighter'});
+  const context={canvas:{width:300,height:200},globalAlpha:1,globalCompositeOperation:'source-over',getTransform(){return {a:1,b:0,c:0,d:1,e:0,f:0}},save(){this.savedAlpha=this.globalAlpha;this.savedOp=this.globalCompositeOperation},restore(){this.globalAlpha=this.savedAlpha;this.globalCompositeOperation=this.savedOp},setTransform(){},drawImage(){commands.composites.push(this.globalAlpha);commands.blendModes.push(this.globalCompositeOperation)}};
+  ink.drawCanvas(context,arc,{...pen,tool:'highlighter',paperTemplate:'ruled'});
   assert.deepEqual(commands.composites,[.28],'stroke opacity must be applied once after opaque accumulation');
+  assert.deepEqual(commands.blendModes,['multiply'],'highlighter on light paper must use multiply blending');
+  assert(commands.quads>0,'smooth ribbons must trace quadratic Bezier edges');
   assert(commands.arcs>=2,'ribbon endpoints must have round caps');
+  ink.drawCanvas(context,arc,{...pen,tool:'highlighter',paperTemplate:'dark'});
+  assert.equal(commands.blendModes.at(-1),'source-over','highlighter on dark blackboard stays source-over');
   const reversals=Array.from({length:600},(_,i)=>({x:50+(i%2)*30,y:82,p:.5}));
   ink.drawCanvas(context,reversals,pen);
   assert(commands.fills.length>1);
   assert(commands.fills.every(parts=>parts<=ink.PATH_BATCH_SIZE),'even repeated retracing must have bounded path overlap');
   assert.equal(context.globalAlpha,1,'rendering must restore the caller state');
+  assert.equal(context.globalCompositeOperation,'source-over','rendering must restore composite mode');
 
   const slowPdf=await PDF.createVectorPdf([{template:'blank',items:[{...pen,points:slow}]}]);
   const pdfStream=Buffer.from(await slowPdf.arrayBuffer()).toString('latin1');
@@ -105,5 +130,5 @@ const PDF=require('../vector-pdf.js');
   const str=Buffer.from(await bytes.arrayBuffer()).toString('latin1');
   assert(str.includes('/Subtype /Form')&&str.includes('f\nQ\n'), 'new ink must use vector-filled outline paths');
   assert(!str.includes('/Subtype /Image'),'ink must not be rasterized');
-  console.log('Stabilization, spline ribbon smoothing, corner preservation, pressure/tilt and vector-outline PDF tests pass.');
+  console.log('One-Euro + arc-length Gaussian, RDP knots, tapering, quadratic ribbons, multiply highlighter and vector PDF tests pass.');
 })().catch(e=>{console.error(e);process.exitCode=1});

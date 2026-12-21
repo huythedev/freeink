@@ -17,9 +17,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':
 const palette = ['#262e3a','#db464c','#f0a829','#49b976','#397cda','#9359cb','#ec78ad','#ffffff'];
 const templateLabels = {ruled:'Ruled paper',blank:'Blank paper',graph:'Graph paper',dots:'Dot grid',dark:'Blackboard',music:'Music staff'};
 const pageEl = $('pages'), area = $('document-area');
-function inkDelayPreference(){try{return localStorage.getItem('freeink-ink-stabilization')==='off'?0:Ink.STABILIZATION_MS}catch{return Ink.STABILIZATION_MS}}
+function inkDelayPreference(){try{return localStorage.getItem('freeink-ink-stabilization')==='24ms'?Ink.STABILIZATION_MS:0}catch{return 0}}
+function inkSmoothingPreference(){try{const v=localStorage.getItem('freeink-ink-smoothing');return ['off','natural','smooth'].includes(v)?v:'natural'}catch{return 'natural'}}
 function eraserPreference(){try{return localStorage.getItem('freeink-eraser-mode')==='pixel-eraser'?'pixel-eraser':'eraser'}catch{return 'eraser'}}
-let state = {notes:[],currentId:null,tool:'pen',eraserMode:eraserPreference(),lastInkTool:'pen',color:'#262e3a',width:3,eraserWidth:20,shape:'line',zoom:1,sidebar:false,ruler:false,selection:[],gesture:null,db:null,history:[],future:[],saveTimer:null,popup:null,toastTimer:null,saving:false,inkDelay:inkDelayPreference(),revision:0,savedRevision:0,dirtyNotes:new Set(),savePromise:null,saveError:null,store:null,operation:null,fileLinks:new Map()};
+let state = {notes:[],currentId:null,tool:'pen',eraserMode:eraserPreference(),lastInkTool:'pen',color:'#262e3a',width:3,eraserWidth:20,shape:'line',zoom:1,sidebar:false,ruler:false,selection:[],gesture:null,db:null,history:[],future:[],saveTimer:null,popup:null,toastTimer:null,saving:false,inkDelay:inkDelayPreference(),inkSmoothing:inkSmoothingPreference(),revision:0,savedRevision:0,dirtyNotes:new Set(),savePromise:null,saveError:null,store:null,operation:null,fileLinks:new Map()};
 const imageCache=new Runtime.LruCache({onEvict:entry=>entry.controller?.abort()});
 let rasterQueue=Promise.resolve();
 let pageShells=[],activePages=new Set(),viewportFrame=0,pageTop=29,pageGap=26;
@@ -236,7 +237,7 @@ function setWidth(w){if(state.tool==='pixel-eraser')state.eraserWidth=clamp(+w,2
 
 // Canvas rendering uses persisted vector strokes. Paper template is a separate CSS layer.
 function getContext(canvas){const dpr=Math.min(Math.max(devicePixelRatio||1,1)*Math.max(state.zoom||1,1),2.5);if(canvas.width!==Math.round(PAGE_W*dpr)||canvas.height!==Math.round(PAGE_H*dpr)){canvas.width=Math.round(PAGE_W*dpr);canvas.height=Math.round(PAGE_H*dpr)}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return ctx}
-function smoothStroke(ctx,pts,stroke){if(!pts?.length)return;if(stroke.inkVersion===2){Ink.drawCanvas(ctx,pts,stroke);return}ctx.save();ctx.lineCap='round';ctx.lineJoin='round';const base=stroke.tool==='highlighter'?stroke.width*5:stroke.width;ctx.globalAlpha=stroke.tool==='highlighter'?.28:stroke.tool==='pencil'?.72:1;ctx.strokeStyle=stroke.color;ctx.fillStyle=stroke.color;ctx.lineWidth=base*(.75+(.5*(pts[0].p??.5)));if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();ctx.restore();return}ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(let j=1;j<pts.length-1;j++){const pt=pts[j],n=pts[j+1];ctx.quadraticCurveTo(pt.x,pt.y,(pt.x+n.x)/2,(pt.y+n.y)/2)}const end=pts[pts.length-1];ctx.lineTo(end.x,end.y);ctx.stroke();ctx.restore()}
+function smoothStroke(ctx,pts,stroke,template=null){if(!pts?.length)return;if(stroke.inkVersion===2){Ink.drawCanvas(ctx,pts,template&&!stroke.paperTemplate?{...stroke,paperTemplate:template}:stroke);return}ctx.save();ctx.lineCap='round';ctx.lineJoin='round';const base=stroke.tool==='highlighter'?stroke.width*5:stroke.width;ctx.globalAlpha=stroke.tool==='highlighter'?.28:stroke.tool==='pencil'?.72:1;if(stroke.tool==='highlighter'&&template!=='dark')ctx.globalCompositeOperation='multiply';ctx.strokeStyle=stroke.color;ctx.fillStyle=stroke.color;ctx.lineWidth=base*(.75+(.5*(pts[0].p??.5)));if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();ctx.restore();return}ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(let j=1;j<pts.length-1;j++){const pt=pts[j],n=pts[j+1];ctx.quadraticCurveTo(pt.x,pt.y,(pt.x+n.x)/2,(pt.y+n.y)/2)}const end=pts[pts.length-1];ctx.lineTo(end.x,end.y);ctx.stroke();ctx.restore()}
 function drawShape(ctx,e){const x=e.x,y=e.y,x2=e.x2,y2=e.y2,w=x2-x,h=y2-y;ctx.save();ctx.lineWidth=e.width;ctx.strokeStyle=e.color;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();switch(e.shape){case'rect':ctx.rect(x,y,w,h);break;case'ellipse':ctx.ellipse(x+w/2,y+h/2,Math.max(1,Math.abs(w/2)),Math.max(1,Math.abs(h/2)),0,0,Math.PI*2);break;case'triangle':ctx.moveTo(x+w/2,y);ctx.lineTo(x2,y2);ctx.lineTo(x,y2);ctx.closePath();break;case'arrow':ctx.moveTo(x,y);ctx.lineTo(x2,y2);const a=Math.atan2(h,w),r=Math.max(12,e.width*5);ctx.moveTo(x2-r*Math.cos(a-.45),y2-r*Math.sin(a-.45));ctx.lineTo(x2,y2);ctx.lineTo(x2-r*Math.cos(a+.45),y2-r*Math.sin(a+.45));break;default:ctx.moveTo(x,y);ctx.lineTo(x2,y2)}ctx.stroke();ctx.restore()}
 function wrapText(ctx,text,maxWidth){const output=[];String(text).split('\n').forEach(raw=>{const parts=raw.split(/\s+/);let line='';for(const part of parts){const candidate=line?line+' '+part:part;if(ctx.measureText(candidate).width>maxWidth&&line){output.push(line);line=part}else line=candidate}output.push(line)});return output}
 const textLayouts=new WeakMap();let textMeasureContext=null;
@@ -279,10 +280,10 @@ function loadRaster(src){
 }
 function imageFor(src){return imageCache.get(src)?.image||null}
 function maskBounds(item){return getBounds(item)}
-function drawItem(ctx,item,index,raster=null,unmasked=false){
+function drawItem(ctx,item,index,raster=null,unmasked=false,template=null){
   if(!item)return;
-  if(!unmasked&&item.erasures?.length){Ink.drawMasked(ctx,item.erasures,paint=>drawItem(paint,item,index,raster,true),maskBounds(item));return}
-  switch(item.kind){case'stroke':smoothStroke(ctx,item.points,item);break;case'shape':drawShape(ctx,item);break;case'text':drawText(ctx,item);break;case'image':{const img=raster||imageFor(item.src);if(img)ctx.drawImage(img,item.x,item.y,item.w,item.h);break}}
+  if(!unmasked&&item.erasures?.length){Ink.drawMasked(ctx,item.erasures,paint=>drawItem(paint,item,index,raster,true,template),maskBounds(item));return}
+  switch(item.kind){case'stroke':smoothStroke(ctx,item.points,item,template);break;case'shape':drawShape(ctx,item);break;case'text':drawText(ctx,item);break;case'image':{const img=raster||imageFor(item.src);if(img)ctx.drawImage(img,item.x,item.y,item.w,item.h);break}}
 }
 function getBounds(item){
   if(item.kind==='stroke')return Runtime.strokeBounds(item);
@@ -329,19 +330,71 @@ function arrangeImage(front){
   if(from===to)return;saveHistory();items.splice(from,1);items.splice(to,0,selected.item);markChanged();redrawSelection();
 }
 function drawSelection(ctx,page){if(!state.selection.length)return;ctx.save();ctx.strokeStyle='#3485ed';ctx.fillStyle='#3485ed';ctx.lineWidth=1.5/state.zoom;ctx.setLineDash([5/state.zoom,4/state.zoom]);page.items.filter(i=>state.selection.includes(i.id)&&!(state.selection.length===1&&i.kind==='image')).forEach(item=>{const b=getBounds(item);ctx.strokeRect(b.x-4,b.y-4,b.w+8,b.h+8)});ctx.restore()}
+let wetCanvas=null,wetCtx=null,wetDirty=null;
+function attachWetCanvas(dryCanvas){
+  if(!dryCanvas?.parentElement)return null;
+  if(!wetCanvas){
+    wetCanvas=document.createElement('canvas');wetCanvas.className='wet-canvas';wetCanvas.setAttribute('aria-hidden','true');
+    wetCtx=wetCanvas.getContext('2d',{desynchronized:true,alpha:true})||wetCanvas.getContext('2d');
+  }
+  if(wetCanvas.width!==dryCanvas.width||wetCanvas.height!==dryCanvas.height){
+    wetCanvas.width=dryCanvas.width;wetCanvas.height=dryCanvas.height;wetDirty=null;
+  }
+  if(wetCanvas.parentElement!==dryCanvas.parentElement){
+    if(wetCtx){wetCtx.setTransform(1,0,0,1,0,0);wetCtx.clearRect(0,0,wetCanvas.width,wetCanvas.height);wetDirty=null}
+    dryCanvas.parentElement.appendChild(wetCanvas);
+  }
+  return wetCtx;
+}
+function clearWetCanvas(detach=false){
+  if(wetCtx&&wetCanvas){
+    wetCtx.setTransform(1,0,0,1,0,0);
+    if(wetDirty)wetCtx.clearRect(wetDirty.x,wetDirty.y,wetDirty.w,wetDirty.h);
+    else wetCtx.clearRect(0,0,wetCanvas.width,wetCanvas.height);
+    wetDirty=null;
+  }
+  if(detach&&wetCanvas?.parentElement)wetCanvas.remove();
+}
 function paintLiveInk(canvas,g){
+  const page=curPage(g.index),template=page?.template||null;
+  if(g.stroke.kind!=='erase'&&canvas?.parentElement){
+    const wctx=attachWetCanvas(canvas);
+    if(wctx){
+      g.wet=true;
+      const dpr=wetCanvas.width/PAGE_W;
+      wctx.setTransform(1,0,0,1,0,0);
+      if(wetDirty)wctx.clearRect(wetDirty.x,wetDirty.y,wetDirty.w,wetDirty.h);
+      const pts=g.delay?g.visible||[]:(g.predicted?.length?(g.visible||[]).concat(g.predicted):(g.visible||[]));
+      if(pts.length){
+        const b=Runtime.strokeBounds({...g.stroke,points:pts}),pad=Math.max(12,(g.stroke.width||3)*4);
+        const rx=Math.max(0,Math.floor((b.x-pad)*dpr)),ry=Math.max(0,Math.floor((b.y-pad)*dpr));
+        const rw=Math.min(wetCanvas.width,Math.ceil((b.x+b.w+pad)*dpr))-rx,rh=Math.min(wetCanvas.height,Math.ceil((b.y+b.h+pad)*dpr))-ry;
+        wetDirty=rw>0&&rh>0?{x:rx,y:ry,w:rw,h:rh}:null;
+        wctx.setTransform(dpr,0,0,dpr,0,0);
+        smoothStroke(wctx,pts,g.stroke,template);
+      }else wetDirty=null;
+      return;
+    }
+  }
   const ctx=getContext(canvas);
   if(!g.base){g.base=document.createElement('canvas');g.base.width=canvas.width;g.base.height=canvas.height;g.base.getContext('2d').drawImage(canvas,0,0)}
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(g.base,0,0);ctx.restore();
-  if(g.stroke.kind==='erase')Ink.eraseCanvas(ctx,g.visible||[],g.stroke.width);else smoothStroke(ctx,g.visible||[],g.stroke);
+  if(g.stroke.kind==='erase')Ink.eraseCanvas(ctx,g.visible||[],g.stroke.width);else smoothStroke(ctx,g.visible||[],g.stroke,template);
 }
 function drawPage(index,finished=null){
   const page=curPage(index),canvas=pageShells[index]?.querySelector('canvas');
-  if(!page||!canvas){releaseInkBase(finished);return}
+  if(!page||!canvas){if(finished?.wet)clearWetCanvas(true);releaseInkBase(finished);return}
   syncImageSelection(index);
+  if(finished?.wet){
+    const ctx=getContext(canvas);
+    drawItem(ctx,page.items.at(-1),index,null,false,page.template);
+    drawSelection(ctx,page);
+    clearWetCanvas(true);
+    return;
+  }
   if(finished?.base){
     const ctx=getContext(canvas);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(finished.base,0,0);ctx.restore();
-    if(finished.stroke.kind==='erase')Ink.eraseCanvas(ctx,finished.points,finished.stroke.width);else drawItem(ctx,page.items.at(-1),index);drawSelection(ctx,page);releaseInkBase(finished);return;
+    if(finished.stroke.kind==='erase')Ink.eraseCanvas(ctx,finished.points,finished.stroke.width);else drawItem(ctx,page.items.at(-1),index,null,false,page.template);drawSelection(ctx,page);releaseInkBase(finished);return;
   }
   const g=state.gesture;
   if(g?.mode==='draw'&&g.index===index){paintLiveInk(canvas,g);return}
@@ -354,8 +407,8 @@ function drawPage(index,finished=null){
       for(const item of page.items){
         if(!canvas.isConnected||version!==canvas._renderVersion)break;
         if(item.kind==='image'){
-          try{const image=await loadRaster(item.src);if(!canvas.isConnected||version!==canvas._renderVersion)break;drawItem(ctx,item,index,image)}catch(error){if(error.name!=='AbortError'){console.warn(error);toast('An image could not be loaded')}}
-        }else drawItem(ctx,item,index);
+          try{const image=await loadRaster(item.src);if(!canvas.isConnected||version!==canvas._renderVersion)break;drawItem(ctx,item,index,image,false,page.template)}catch(error){if(error.name!=='AbortError'){console.warn(error);toast('An image could not be loaded')}}
+        }else drawItem(ctx,item,index,null,false,page.template);
         if(performance.now()-yielded>8){await Runtime.yieldToMain();yielded=performance.now()}
       }
       if(!canvas.isConnected)return;
@@ -378,7 +431,7 @@ async function pageToCanvas(page,index,scale=1,operation,background='paper'){
     const ctx=canvas.getContext('2d');ctx.scale(scale,scale);let lastYield=performance.now();
     for(const item of page.items){
       Runtime.checkAbort(operation?.signal);
-      if(item.kind==='image'){const image=await loadRaster(item.src);drawItem(ctx,item,index,image)}else drawItem(ctx,item,index);
+      if(item.kind==='image'){const image=await loadRaster(item.src);drawItem(ctx,item,index,image,false,page.template)}else drawItem(ctx,item,index,null,false,page.template);
       if(performance.now()-lastYield>8){await Runtime.yieldToMain(operation?.signal);lastYield=performance.now()}
     }
     if(background!=='transparent'){
@@ -399,10 +452,12 @@ function loc(e,canvas){const r=canvas.getBoundingClientRect();return {
   ty:e.pointerType==='pen'?clamp(e.tiltY||0,-90,90):0,
   twist:e.pointerType==='pen'?(e.twist||0):0
 }}
-// Capture coalesced pen samples at full input rate; only presentation trails.
+// Capture coalesced pen samples at full input rate, simulate subtle velocity
+// pressure for mouse/touch, and keep transient predicted samples for wet ink.
 function sampleInk(g,e,canvas){
   let samples=[];
   try{samples=typeof e.getCoalescedEvents==='function'?e.getCoalescedEvents():[]}catch{}
+  const simVel=g.stroke?.kind==='stroke'&&g.stroke.tool!=='highlighter';
   for(const sample of [...samples,e]){
     const p=loc(sample,canvas);
     const clock=performance.now();
@@ -413,8 +468,30 @@ function sampleInk(g,e,canvas){
     // width. Preserve the last contact pressure at the final position.
     if(last&&e.type==='pointerup'&&sample.pointerType==='pen'&&sample.pressure===0){
       p.p=last.p;p.tx=last.tx;p.ty=last.ty;p.twist=last.twist;
+    }else if(simVel&&sample.pointerType!=='pen'){
+      if(!last)p.p=.48;
+      else{
+        const dist=Math.hypot(p.x-last.x,p.y-last.y),dt=Math.max(time-last.t,4);
+        const speed=dist/dt,target=clamp(.60-speed*.14,.30,.62);
+        p.p=last.p*.72+target*.28;
+      }
     }
     Ink.appendSample(g.points,{...p,t:time});
+  }
+  g.predicted=[];
+  if(!g.delay&&e.type!=='pointerup'&&typeof e.getPredictedEvents==='function'){
+    try{
+      const last=g.points[g.points.length-1];
+      if(last){
+        for(const pred of e.getPredictedEvents().slice(0,2)){
+          const pt=loc(pred,canvas);
+          if(Math.hypot(pt.x-last.x,pt.y-last.y)<=24){
+            pt.p=last.p;pt.tx=last.tx;pt.ty=last.ty;pt.twist=last.twist;
+            g.predicted.push(pt);
+          }
+        }
+      }
+    }catch{}
   }
 }
 function animateInk(g,index){
@@ -422,6 +499,11 @@ function animateInk(g,index){
   g.raf=requestAnimationFrame(()=>{
     g.raf=0;
     if(state.gesture!==g)return;
+    if(!g.delay){
+      g.visible=g.points;
+      drawPage(index);
+      return;
+    }
     const visible=Ink.visibleSamples(g.points,performance.now(),g.delay);
     // A delayed interpolated tip may move without changing array length.
     const tip=visible[visible.length-1],previous=g.visible[g.visible.length-1];
@@ -494,16 +576,21 @@ function bindDrawing(canvas,index){
     if(state.tool==='text'){canvas.releasePointerCapture(e.pointerId);startTextEdit(canvas,index,p);return}
     if(state.tool==='eraser'){const g=gesture('erase');if(eraseAt(page,p,()=>saveHistory())){g.changed=true;drawPage(index)}return}
     if(state.tool==='shape')gesture('shape',{start:p,end:p});
-    else{const g=gesture('draw',{points:[],visible:[],delay:state.tool==='pixel-eraser'?0:state.inkDelay,raf:0,stroke:{id:uid(),kind:state.tool==='pixel-eraser'?'erase':'stroke',inkVersion:2,tool:state.tool,color:state.color,width:state.tool==='pixel-eraser'?state.eraserWidth:state.width,points:[]}});sampleInk(g,e,canvas);g.visible=g.points.slice(0,1);animateInk(g,index)}
+    else{const g=gesture('draw',{points:[],visible:[],predicted:[],delay:state.tool==='pixel-eraser'?0:state.inkDelay,raf:0,stroke:{id:uid(),kind:state.tool==='pixel-eraser'?'erase':'stroke',inkVersion:2,tool:state.tool,color:state.color,width:state.tool==='pixel-eraser'?state.eraserWidth:state.width,smoothing:state.inkSmoothing||'natural',points:[]}});sampleInk(g,e,canvas);g.visible=g.delay?g.points.slice(0,1):g.points;animateInk(g,index)}
     drawPage(index);
   }
   canvas._imageResize=pointerDown;canvas.addEventListener('pointerdown',pointerDown);
+  canvas.addEventListener('pointerrawupdate',e=>{
+    const g=state.gesture;
+    if(!g||g.mode!=='draw'||g.index!==index||(g.pointerId!=null&&g.pointerId!==e.pointerId))return;
+    g.lastRawTs=e.timeStamp;sampleInk(g,e,canvas);animateInk(g,index);
+  });
   canvas.addEventListener('pointermove',e=>{
     const g=state.gesture;
     if(!g){if(state.tool==='hand'&&!state.spacePan){const p=loc(e,canvas);canvas.style.cursor=curPage(index).items.some(item=>hitImage(item,p))?'move':''}return}
     if(g.index!==index||(g.pointerId!=null&&g.pointerId!==e.pointerId))return;
     const p=loc(e,canvas);if(g.mode==='pan'){area.scrollLeft=g.scrollLeft-(e.clientX-g.startX);area.scrollTop=g.scrollTop-(e.clientY-g.startY);return}
-    if(g.mode==='draw'){sampleInk(g,e,canvas);animateInk(g,index)}
+    if(g.mode==='draw'){if(g.lastRawTs!==e.timeStamp){sampleInk(g,e,canvas);animateInk(g,index)}}
     else if(g.mode==='move'||g.mode==='resize'){queueObjectGesture(g,p,e.shiftKey);return}
     else if(g.mode==='lasso'){const last=g.points.at(-1);if(Math.hypot(p.x-last.x,p.y-last.y)>.8)g.points.push(p)}
     else if(g.mode==='shape')g.end=p;
@@ -598,7 +685,7 @@ function moreMenu(anchor){showPopup(anchor,[
  {label:'Insert image',icon:'image',fn:()=>$('image-import').click()},
  {label:'Import PDF / DOCX',icon:'file',fn:()=>$('file-import').click()},
  {label:'Paste image / text · Ctrl+V',icon:'image',fn:()=>toast('Copy an image or text, then press Ctrl+V over the page')},
- {label:I?.getLanguage()==='vi'?(state.inkDelay?'Làm mượt nét bút: Bật (24 ms)':'Làm mượt nét bút: Tắt'):(state.inkDelay?'Stroke stabilization: On (24 ms)':'Stroke stabilization: Off'),icon:'settings',selected:!!state.inkDelay,fn:()=>{state.inkDelay=state.inkDelay?0:Ink.STABILIZATION_MS;try{localStorage.setItem('freeink-ink-stabilization',state.inkDelay?'on':'off')}catch{}toast(I?.getLanguage()==='vi'?(state.inkDelay?'Đã bật làm mượt nét bút':'Đã tắt làm mượt nét bút'):(state.inkDelay?'Stroke stabilization on':'Stroke stabilization off'))}},
+ {label:state.inkSmoothing==='off'?'Ink smoothing: Off':state.inkSmoothing==='smooth'?'Ink smoothing: Smooth':'Ink smoothing: Natural',icon:'settings',selected:state.inkSmoothing!=='off',fn:()=>{const order=['natural','smooth','off'];state.inkSmoothing=order[(order.indexOf(state.inkSmoothing)+1)%order.length];try{localStorage.setItem('freeink-ink-smoothing',state.inkSmoothing)}catch{}toast(state.inkSmoothing==='off'?'Ink smoothing set to Off':state.inkSmoothing==='smooth'?'Ink smoothing set to Smooth':'Ink smoothing set to Natural')}},
  {label:'Duplicate selected items',icon:'copy',fn:duplicateSelection},
  {separator:true},
  {label:'Duplicate current page',icon:'copy',fn:()=>{saveHistory();const index=visiblePage(),page=Runtime.duplicatePage(curPage(index),uid);current().pages.splice(index+1,0,page);refreshDocument();markChanged();toast('Page duplicated')}},
@@ -615,7 +702,7 @@ function showManualGuide(){
  const content=vi?`<div class="guide-content">
  <h3>1. Bắt đầu</h3><p>Nhấn <b>+</b> để tạo ghi chú, đặt tên và chọn giấy kẻ dòng, trắng, ô vuông, chấm hoặc khuông nhạc. Chọn ghi chú trong thư viện bên trái.</p>
  <h3>2. Viết và chỉnh sửa</h3><p>Dùng chuột, màn hình cảm ứng hoặc bút cảm ứng. Chọn Bút mực, Bút chì, Bút đánh dấu, Tẩy, Khoanh chọn, Hình dạng hay Văn bản trên thanh công cụ. Nhấn ô màu tùy chỉnh rồi kéo bảng màu và thanh sắc màu để đổi màu mực trực tiếp; cũng có thể nhập mã hex.</p>
- <p><b>Nét bút ổn định:</b> Khi viết, nét mực theo sau đầu bút khoảng 24 ms để giảm rung; khi nhấc bút, nét hoàn thiện ngay. Bút hỗ trợ áp lực và độ nghiêng nếu phần cứng cung cấp. Có thể bật/tắt tại <b>Tùy chọn ghi chú → Làm mượt nét bút</b>.</p>
+ <p><b>Nét bút mượt không độ trễ:</b> Sử dụng lớp mực ướt riêng, lọc rung One-Euro theo tốc độ và đường cong spline mượt theo độ dài cung (giữ sắc nét góc nhọn), hỗ trợ áp lực, độ nghiêng và thuôn đầu/cuối tự nhiên. Đổi mức làm mượt (Tự nhiên / Mượt cao / Tắt) tại <b>Tùy chọn ghi chú</b>.</p>
  <p><b>Chế độ tẩy:</b> Nhấn nút Tẩy để chọn Xóa đối tượng hoặc Tẩy từng phần trong cùng một menu. Phím <b>E</b> dùng chế độ đã chọn; <b>Shift+E</b> chọn tẩy từng phần. Tẩy từng phần chỉ xóa vùng đầu tẩy đi qua trên nét viết, hình, chữ và ảnh. Đổi kích thước bằng thanh độ dày. Có thể hoàn tác cả hai chế độ.</p>
  <h3>3. Chèn tài liệu</h3><p>Nhấn <b>Nhập tệp</b> để thêm ảnh, PDF, DOCX hoặc tệp <b>.freeink</b>. Dán ảnh chụp màn hình bằng <kbd>Ctrl/⌘ + V</kbd>. Ảnh tự được chọn trong vùng đang xem: kéo ảnh bằng công cụ Bàn tay (<kbd>V</kbd>), kéo cạnh hoặc góc để đổi kích thước tự do, giữ <kbd>Shift</kbd> để giữ tỉ lệ. Thanh chỉnh ảnh có kích thước, nhân bản, xóa, xếp trước/sau và khôi phục tỉ lệ gốc. Giữ <kbd>Space</kbd> hoặc nút chuột giữa để luôn cuộn trang. PDF và DOCX cần bản desktop có đủ thư viện; nội dung Word có thể mất định dạng phức tạp.</p>
  <h3>4. Lưu và xuất</h3><p>Ghi chú tự động lưu trên <b>thiết bị hiện tại</b>. Nhấn biểu tượng <b>Lưu</b> hoặc <kbd>Ctrl/⌘ + Shift + S</kbd> để lưu thành tệp <b>.freeink</b> và liên kết trực tiếp: sau đó nhấn <kbd>Ctrl/⌘ + S</kbd> sẽ cập nhật ngay tệp .freeink đó. Bạn cũng có thể sao lưu toàn bộ ghi chú cùng lúc tại menu Lưu. Nhấn <b>Xuất tệp</b> (<kbd>Ctrl/⌘ + E</kbd>) để mở hộp thoại xuất <b>PDF vector</b> (chọn trang, bật/tắt nền giấy), <b>ảnh PNG/JPG</b> (1×/2×/3×, nền giấy/trắng/trong suốt, hoặc sao chép thẳng vào bộ nhớ tạm), hay tệp <b>.freeink</b>.</p>
@@ -625,7 +712,7 @@ function showManualGuide(){
  </div>`:`<div class="guide-content">
  <h3>1. Get started</h3><p>Click <b>+</b> to create a notebook, name it, and choose lined, blank, grid, dotted, or music paper. Select saved notebooks from the gallery on the left.</p>
  <h3>2. Draw and edit</h3><p>Write with a mouse, touchscreen, or pen. Choose Pen, Pencil, Highlighter, Eraser, Lasso, Shape, or Text in the toolbar. Open the custom color swatch and drag the color field and hue slider to change ink color live, or enter a hex color.</p>
- <p><b>Stabilized ink:</b> While writing, the visible ink trails the stylus by about 24 ms to reduce jitter. It catches up on pen-up. Pressure and tilt affect line width on compatible hardware. Turn it on/off in <b>Note options → Stroke stabilization</b>.</p>
+ <p><b>Zero-lag smooth ink:</b> Uses a dedicated wet-ink overlay, speed-adaptive One-Euro + arc-length spline smoothing (preserving sharp corners), pressure/tilt dynamics, and natural tip tapering. Cycle smoothing (Natural / Smooth / Off) in <b>Note options</b>.</p>
  <p><b>Eraser modes:</b> Click Eraser to choose Object eraser or Pixel eraser in the same menu. <b>E</b> uses the remembered mode; <b>Shift+E</b> selects Pixel eraser. Pixel erasing removes only the area you touch on ink, shapes, text, and images. Adjust its size with the width slider. Both modes support undo.</p>
  <h3>3. Import documents</h3><p>Use <b>Import</b> for images, PDF, DOCX, and <b>.freeink</b> files. Paste screenshots with <kbd>Ctrl/⌘ + V</kbd>. Images appear selected in the visible area: drag with Hand (<kbd>V</kbd>), resize any edge or corner freely, and hold <kbd>Shift</kbd> to keep proportions. Image controls offer exact dimensions, duplication, deletion, layering, fit to view, and original proportions. Hold <kbd>Space</kbd> or the middle mouse button to pan even over images. PDF/DOCX import requires the installed desktop dependencies; complex Word layouts may change.</p>
  <h3>4. Save and export</h3><p>Notes auto-save <b>on this device</b>. Use the <b>Save</b> menu or <kbd>Ctrl/⌘ + Shift + S</kbd> to save as a <b>.freeink</b> file and link it so future <kbd>Ctrl/⌘ + S</kbd> presses write straight back to that file. You can also back up all notebooks at once from the Save menu. Click <b>Export</b> (<kbd>Ctrl/⌘ + E</kbd>) to choose <b>Vector PDF</b> (page range, paper toggle), <b>PNG/JPG images</b> (1×/2×/3×, paper/white/transparent, or Copy image to clipboard), or editable <b>.freeink</b> files.</p>

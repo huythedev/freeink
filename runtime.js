@@ -145,7 +145,9 @@
         if(++items>LIMITS.items)throw Error('Note exceeds the 20,000-item import limit');
         if(item?.kind==='stroke'){
           if(!Array.isArray(item.points)||!item.points.length||(points+=item.points.length)>LIMITS.points)throw Error('Invalid ink or note exceeds the 1,000,000-point import limit');
-          return {kind:'stroke',inkVersion:item.inkVersion===2?2:1,tool:['pen','pencil','highlighter'].includes(item.tool)?item.tool:'pen',color:color(item.color),width:number(item.width,3,.1,100),points:item.points.map(p=>({x:number(p?.x),y:number(p?.y),p:number(p?.p,.5,0,1),tx:number(p?.tx,0,-90,90),ty:number(p?.ty,0,-90,90),twist:number(p?.twist,0,0,360)}))};
+          const strokeObj={kind:'stroke',inkVersion:item.inkVersion===2?2:1,tool:['pen','pencil','highlighter'].includes(item.tool)?item.tool:'pen',color:color(item.color),width:number(item.width,3,.1,100),points:item.points.map(p=>({x:number(p?.x),y:number(p?.y),p:number(p?.p,.5,0,1),tx:number(p?.tx,0,-90,90),ty:number(p?.ty,0,-90,90),twist:number(p?.twist,0,0,360)}))};
+          if(['off','natural','smooth'].includes(item.smoothing))strokeObj.smoothing=item.smoothing;
+          return strokeObj;
         }
         if(item?.kind==='shape')return {kind:'shape',shape:['line','arrow','rect','triangle','ellipse'].includes(item.shape)?item.shape:'line',x:number(item.x),y:number(item.y),x2:number(item.x2),y2:number(item.y2),width:number(item.width,3,.1,100),color:color(item.color)};
         if(item?.kind==='text'){

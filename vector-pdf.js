@@ -69,20 +69,36 @@
     }
     return s;
   }
+  function traceQuadEdgePdf(pts,reverse=false){
+    const n=pts.length;if(n<2)return '';
+    const at=i=>reverse?pts[n-1-i]:pts[i];
+    if(n===2)return `${fmt(at(1).x)} ${fmt(at(1).y)} l\n`;
+    let s='',prev=at(0);
+    for(let i=1;i<n-1;i++){
+      const ctrl=at(i),next=at(i+1),end={x:(ctrl.x+next.x)*.5,y:(ctrl.y+next.y)*.5};
+      const c1={x:prev.x+(ctrl.x-prev.x)*2/3,y:prev.y+(ctrl.y-prev.y)*2/3};
+      const c2={x:end.x+(ctrl.x-end.x)*2/3,y:end.y+(ctrl.y-end.y)*2/3};
+      s+=`${fmt(c1.x)} ${fmt(c1.y)} ${fmt(c2.x)} ${fmt(c2.y)} ${fmt(end.x)} ${fmt(end.y)} c\n`;
+      prev=end;
+    }
+    const last=at(n-1);
+    return s+`${fmt(last.x)} ${fmt(last.y)} l\n`;
+  }
   function pressureStroke(item){
     if(!Ink)throw Error('Ink engine missing');
     const o=Ink.outline(item.points,item);
     if(!o.ribbons?.length)return '';
     let s=`q /GS100 gs ${rgb(item.color)} rg\n`,parts=0;
-    // Match canvas: smooth closed spline ribbons batched inside an isolated group.
+    // Match canvas: smooth quadratic-edge spline ribbons batched inside an isolated group.
     const added=()=>{if(++parts===Ink.PATH_BATCH_SIZE){s+='f\n';parts=0}};
     for(const ribbon of o.ribbons){
       if(ribbon.type==='dot'){s+=filledCircle(ribbon,ribbon.r,false);added();continue}
       const lp=ribbon.left,rp=ribbon.right,pts=ribbon.points,end=pts[pts.length-1],start=pts[0];
       s+=`${fmt(lp[0].x)} ${fmt(lp[0].y)} m\n`;
-      for(let i=1;i<lp.length;i++)s+=`${fmt(lp[i].x)} ${fmt(lp[i].y)} l\n`;
+      s+=traceQuadEdgePdf(lp,false);
       s+=arcBezier(end.x,end.y,end.r,ribbon.endLeftAngle,ribbon.endRightAngle);
-      for(let i=rp.length-1;i>=0;i--)s+=`${fmt(rp[i].x)} ${fmt(rp[i].y)} l\n`;
+      s+=`${fmt(rp[rp.length-1].x)} ${fmt(rp[rp.length-1].y)} l\n`;
+      s+=traceQuadEdgePdf(rp,true);
       s+=arcBezier(start.x,start.y,start.r,ribbon.startRightAngle,ribbon.startLeftAngle);
       s+='h\n';added();
     }
@@ -164,9 +180,9 @@
    */
   async function createVectorPdf(pages, options={}) {
     if(!Array.isArray(pages) || !pages.length)throw Error('No pages to export');
-    const w=new Writer(),rootId=w.alloc(),pagesId=w.alloc(),fontId=w.alloc(),gs100=w.alloc(),gs72=w.alloc(),gs28=w.alloc();
+    const w=new Writer(),rootId=w.alloc(),pagesId=w.alloc(),fontId=w.alloc(),gs100=w.alloc(),gs72=w.alloc(),gs28=w.alloc(),gs28m=w.alloc();
     w.put(fontId,'<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>');
-    w.put(gs100,'<</Type /ExtGState /CA 1 /ca 1>>');w.put(gs72,'<</Type /ExtGState /CA .72 /ca .72>>');w.put(gs28,'<</Type /ExtGState /CA .28 /ca .28>>');
+    w.put(gs100,'<</Type /ExtGState /CA 1 /ca 1>>');w.put(gs72,'<</Type /ExtGState /CA .72 /ca .72>>');w.put(gs28,'<</Type /ExtGState /CA .28 /ca .28>>');w.put(gs28m,'<</Type /ExtGState /CA .28 /ca .28 /BM /Multiply>>');
     const kids=[],imageObjects=new Map();
     for(const page of pages){
       const pageId=w.alloc(),contentId=w.alloc(),imageRefs=[],refsByName=new Map(),maskStates=[],maskCache=new Map(),maskIds=new Map(),items=page.items||[];
@@ -174,7 +190,7 @@
       const resources=(command=null)=>{
         const refs=command?[...command.matchAll(/\/([A-Za-z0-9]+) Do/g)].map(match=>refsByName.get(match[1])).filter(Boolean):imageRefs;
         const states=command?[]:maskStates;
-        return `<</Font <</F1 ${fontId} 0 R>> /ExtGState <</GS100 ${gs100} 0 R /GS72 ${gs72} 0 R /GS28 ${gs28} 0 R ${states.map(g=>`/${g.name} ${g.id} 0 R`).join(' ')}>> /XObject <<${refs.map(im=>`/${im.name} ${im.id} 0 R`).join(' ')}>>>>`;
+        return `<</Font <</F1 ${fontId} 0 R>> /ExtGState <</GS100 ${gs100} 0 R /GS72 ${gs72} 0 R /GS28 ${gs28} 0 R /GS28M ${gs28m} 0 R ${states.map(g=>`/${g.name} ${g.id} 0 R`).join(' ')}>> /XObject <<${refs.map(im=>`/${im.name} ${im.id} 0 R`).join(' ')}>>>>`;
       };
       const masked=(command,masks)=>{
         if(!command||!masks?.length)return command;
@@ -199,7 +215,8 @@
         const id=w.alloc(),name='Ink'+imageRefs.length,bytes=latinBytes(path);
         w.put(id,`<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 ${PW} ${PH}] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</ExtGState <</GS100 ${gs100} 0 R>>>> /Length ${bytes.length}>>`,bytes);
         registerRef(name,id);
-        return `q /${item.tool==='highlighter'?'GS28':item.tool==='pencil'?'GS72':'GS100'} gs /${name} Do Q\n`;
+        const hlState=page.template==='dark'&&options.includeBackground!==false?'GS28':'GS28M';
+        return `q /${item.tool==='highlighter'?hlState:item.tool==='pencil'?'GS72':'GS100'} gs /${name} Do Q\n`;
       };
       for(const it of items){
         if(it.kind==='stroke')stream+=masked(stroke(it,addInkGroup),it.erasures);
