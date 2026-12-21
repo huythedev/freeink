@@ -4,6 +4,8 @@ use freeink_core::Note;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
+pub type LoadedLibrary = (Vec<(Note, Option<PathBuf>)>, Option<String>);
+
 /// Per-note atomic SQLite store running in WAL mode.
 /// Preserves exact `.freeink` v2 JSON per row for zero-loss interoperability.
 pub struct NotebookStore {
@@ -12,8 +14,9 @@ pub struct NotebookStore {
 
 impl NotebookStore {
     pub fn open_default() -> Result<Self, IoError> {
-        let dirs = ProjectDirs::from("org", "freeink", "FreeInk")
-            .ok_or_else(|| IoError::Invalid("Could not determine local app data directory".into()))?;
+        let dirs = ProjectDirs::from("org", "freeink", "FreeInk").ok_or_else(|| {
+            IoError::Invalid("Could not determine local app data directory".into())
+        })?;
         let data_dir = dirs.data_local_dir();
         std::fs::create_dir_all(data_dir)?;
         Self::open_path(data_dir.join("freeink.db"))
@@ -49,10 +52,10 @@ impl NotebookStore {
         Ok(Self { conn })
     }
 
-    pub fn load_all(&self) -> Result<(Vec<(Note, Option<PathBuf>)>, Option<String>), IoError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, json, linked_path FROM notes ORDER BY modified DESC",
-        )?;
+    pub fn load_all(&self) -> Result<LoadedLibrary, IoError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, json, linked_path FROM notes ORDER BY modified DESC")?;
         let rows = stmt.query_map([], |row| {
             let id: String = row.get(0)?;
             let json: String = row.get(1)?;
@@ -93,16 +96,19 @@ impl NotebookStore {
     }
 
     pub fn delete_note(&self, id: &str) -> Result<(), IoError> {
-        self.conn.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+        self.conn
+            .execute("DELETE FROM notes WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     pub fn get_meta(&self, key: &str) -> Result<Option<String>, IoError> {
         let val = self
             .conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| {
-                row.get::<_, String>(0)
-            })
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
             .optional()?;
         Ok(val)
     }

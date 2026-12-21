@@ -7,7 +7,7 @@ description = "Low-latency stylus/mouse input pipeline, velocity pressure simula
 
 [dependencies]
 freeink-ink.workspace = true
-thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+thiserror.workspace = true
 windows.workspace = true

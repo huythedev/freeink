@@ -29,7 +29,9 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
     }
     let mut expanded: u64 = 0;
     for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| IoError::Invalid(e.to_string()))?;
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| IoError::Invalid(e.to_string()))?;
         expanded = expanded.saturating_add(entry.size());
         if expanded > LIMITS.zip_bytes {
             return Err(IoError::Invalid(
@@ -97,7 +99,10 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
                     in_t = false;
                 } else if name.as_ref() == b"w:p" && in_p {
                     in_p = false;
-                    let trimmed = current_text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let trimmed = current_text
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     if !trimmed.is_empty() {
                         blocks.push((trimmed, is_heading));
                     }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 #[inline]
 fn clamp01(value: f64) -> f64 {
     if value.is_finite() {
-        value.max(0.0).min(1.0)
+        value.clamp(0.0, 1.0)
     } else {
         0.0
     }

@@ -18,12 +18,18 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let cur = app.current_page_idx + 1;
                 ui.label(format!("● Page {cur} / {total}"));
                 if total > 1 {
-                    if ui.add_enabled(app.current_page_idx > 0, egui::Button::new("◀")).clicked() {
+                    if ui
+                        .add_enabled(app.current_page_idx > 0, egui::Button::new("◀"))
+                        .clicked()
+                    {
                         app.commit_text_edit();
                         app.current_page_idx -= 1;
                         app.rebuild_page();
                     }
-                    if ui.add_enabled(app.current_page_idx + 1 < total, egui::Button::new("▶")).clicked() {
+                    if ui
+                        .add_enabled(app.current_page_idx + 1 < total, egui::Button::new("▶"))
+                        .clicked()
+                    {
                         app.commit_text_edit();
                         app.current_page_idx += 1;
                         app.rebuild_page();
@@ -104,18 +110,34 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 app.live_tool = ink_tool;
                                 let mut buf = LiveStrokeBuffer::start(ink_tool);
                                 buf.push(&PointerEvent {
-                                    pointer_id: 0, source: InputSource::Mouse, phase: PointerPhase::Down,
-                                    x: cx, y: cy, pressure: 0.5, tilt_x: 0.0, tilt_y: 0.0,
-                                    twist: 0.0, eraser_tip: false, time_ms: 0.0,
+                                    pointer_id: 0,
+                                    source: InputSource::Mouse,
+                                    phase: PointerPhase::Down,
+                                    x: cx,
+                                    y: cy,
+                                    pressure: 0.5,
+                                    tilt_x: 0.0,
+                                    tilt_y: 0.0,
+                                    twist: 0.0,
+                                    eraser_tip: false,
+                                    time_ms: 0.0,
                                 });
                                 app.live_stroke = Some(buf);
                                 app.input_count_window += 1;
                             } else if resp.dragged() {
                                 if let Some(buf) = &mut app.live_stroke {
                                     buf.push(&PointerEvent {
-                                        pointer_id: 0, source: InputSource::Mouse, phase: PointerPhase::Move,
-                                        x: cx, y: cy, pressure: 0.5, tilt_x: 0.0, tilt_y: 0.0,
-                                        twist: 0.0, eraser_tip: false, time_ms: t_ms,
+                                        pointer_id: 0,
+                                        source: InputSource::Mouse,
+                                        phase: PointerPhase::Move,
+                                        x: cx,
+                                        y: cy,
+                                        pressure: 0.5,
+                                        tilt_x: 0.0,
+                                        tilt_y: 0.0,
+                                        twist: 0.0,
+                                        eraser_tip: false,
+                                        time_ms: t_ms,
                                     });
                                     app.input_count_window += 1;
                                 }
@@ -124,15 +146,29 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 let w_start = Instant::now();
                                 let mut pts = buf.points.clone();
                                 pts.extend_from_slice(&buf.predicted);
-                                let style = StrokeStyle { tool: app.live_tool, width: app.width, smoothing: app.smoothing };
-                                dirty = app.surface.paint_wet(&pts, style, &app.color, app.current_page().template);
+                                let style = StrokeStyle {
+                                    tool: app.live_tool,
+                                    width: app.width,
+                                    smoothing: app.smoothing,
+                                };
+                                dirty = app.surface.paint_wet(
+                                    &pts,
+                                    style,
+                                    &app.color,
+                                    app.current_page().template,
+                                );
                                 app.wet_draw_us = w_start.elapsed().as_micros();
                             }
                         }
                     }
                     ActiveTool::ObjectEraser => {
                         if resp.drag_started() || resp.dragged() || resp.clicked() {
-                            if let Some(idx) = app.current_page().items.iter().rposition(|it| hit_item(it, px, py)) {
+                            if let Some(idx) = app
+                                .current_page()
+                                .items
+                                .iter()
+                                .rposition(|it| hit_item(it, px, py))
+                            {
                                 app.push_history();
                                 app.current_page_mut().items.remove(idx);
                                 app.mark_changed();
@@ -142,9 +178,17 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                     ActiveTool::PixelEraser => {
                         if resp.drag_started() {
-                            app.live_erase_pts = vec![RawSample::new(px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H), 0.5)];
+                            app.live_erase_pts = vec![RawSample::new(
+                                px.clamp(0.0, PAGE_W),
+                                py.clamp(0.0, PAGE_H),
+                                0.5,
+                            )];
                         } else if resp.dragged() {
-                            app.live_erase_pts.push(RawSample::new(px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H), 0.5));
+                            app.live_erase_pts.push(RawSample::new(
+                                px.clamp(0.0, PAGE_W),
+                                py.clamp(0.0, PAGE_H),
+                                0.5,
+                            ));
                         }
                     }
                     ActiveTool::Shape => {
@@ -162,7 +206,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         if resp.drag_started() {
                             if !app.selection.is_empty()
                                 && app.current_page().items.iter().any(|it| {
-                                    it.id().is_some_and(|id| app.selection.iter().any(|s| s == id))
+                                    it.id()
+                                        .is_some_and(|id| app.selection.iter().any(|s| s == id))
                                         && hit_item(it, px, py)
                                 })
                             {
@@ -196,14 +241,32 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                     ActiveTool::Text => {
                         if resp.clicked() && in_page {
-                            if let Some(existing) = app.current_page().items.iter().rev().find(|it| {
-                                matches!(it, Item::Text { .. }) && hit_item(it, px, py)
-                            }) {
-                                if let Item::Text { id, x, y, w, size, weight, color, text, .. } = existing {
+                            if let Some(existing) =
+                                app.current_page().items.iter().rev().find(|it| {
+                                    matches!(it, Item::Text { .. }) && hit_item(it, px, py)
+                                })
+                            {
+                                if let Item::Text {
+                                    id,
+                                    x,
+                                    y,
+                                    w,
+                                    size,
+                                    weight,
+                                    color,
+                                    text,
+                                    ..
+                                } = existing
+                                {
                                     app.text_edit = Some(TextEditSession {
                                         item_id: id.clone(),
-                                        x: *x, y: *y, w: *w, size: *size, weight: *weight,
-                                        color: color.clone(), text: text.clone(),
+                                        x: *x,
+                                        y: *y,
+                                        w: *w,
+                                        size: *size,
+                                        weight: *weight,
+                                        color: color.clone(),
+                                        text: text.clone(),
                                     });
                                 }
                             } else {
@@ -254,12 +317,18 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 if let Some(((x, y), (x2, y2))) = app.live_shape.take() {
                     if (x2 - x).hypot(y2 - y) > 4.0 {
                         app.push_history();
+                        let shape_kind = app.shape_kind;
+                        let width = app.width;
+                        let color = app.color.clone();
                         app.current_page_mut().items.push(Item::Shape {
                             id: Some(new_id()),
-                            shape: app.shape_kind,
-                            x, y, x2, y2,
-                            width: app.width,
-                            color: app.color.clone(),
+                            shape: shape_kind,
+                            x,
+                            y,
+                            x2,
+                            y2,
+                            width,
+                            color,
                             erasures: Vec::new(),
                         });
                         app.mark_changed();
@@ -280,7 +349,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             continue;
                         }
                         let hit = match it {
-                            Item::Stroke { points, .. } => points.iter().any(|p| point_in_polygon(p.x, p.y, &poly)),
+                            Item::Stroke { points, .. } => {
+                                points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
+                            }
                             _ => {
                                 let b = item_bounds(it);
                                 point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
@@ -301,9 +372,18 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
             // Render shadow + page image
             let painter = ui.painter();
-            painter.rect_filled(page_rect.translate(Vec2::new(0.0, 4.0)), 2.0, Color32::from_rgba_unmultiplied(30, 50, 80, 28));
+            painter.rect_filled(
+                page_rect.translate(Vec2::new(0.0, 4.0)),
+                2.0,
+                Color32::from_rgba_unmultiplied(30, 50, 80, 28),
+            );
             if let Some(tex) = &app.texture {
-                painter.image(tex.id(), page_rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                painter.image(
+                    tex.id(),
+                    page_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
             }
 
             // Ruler visual guide
@@ -312,32 +392,55 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     page_rect.left_top() + Vec2::new(140.0, 170.0) * app.zoom,
                     Vec2::new(430.0, 48.0) * app.zoom,
                 );
-                painter.rect_filled(r_rect, 2.0, Color32::from_rgba_unmultiplied(182, 224, 248, 95));
-                painter.rect_stroke(r_rect, 2.0, Stroke::new(1.0, Color32::from_rgb(0x61, 0x80, 0xa6)), egui::StrokeKind::Inside);
+                painter.rect_filled(
+                    r_rect,
+                    2.0,
+                    Color32::from_rgba_unmultiplied(182, 224, 248, 95),
+                );
+                painter.rect_stroke(
+                    r_rect,
+                    2.0,
+                    Stroke::new(1.0_f32, Color32::from_rgb(0x61, 0x80, 0xa6)),
+                    egui::StrokeKind::Inside,
+                );
             }
 
             // Live shape preview
             if let Some(((x, y), (x2, y2))) = app.live_shape {
                 let a = page_rect.left_top() + Vec2::new(x as f32, y as f32) * app.zoom;
                 let b = page_rect.left_top() + Vec2::new(x2 as f32, y2 as f32) * app.zoom;
-                let stroke = Stroke::new(app.width as f32 * app.zoom, Color32::from_rgb(0x31, 0x79, 0xdb));
+                let stroke = Stroke::new(
+                    app.width as f32 * app.zoom,
+                    Color32::from_rgb(0x31, 0x79, 0xdb),
+                );
                 match app.shape_kind {
-                    ShapeKind::Rect => painter.rect_stroke(Rect::from_two_pos(a, b), 0.0, stroke, egui::StrokeKind::Middle),
-                    _ => {
-                        painter.line_segment([a, b], stroke);
-                    }
-                }
+                    ShapeKind::Rect => painter.rect_stroke(
+                        Rect::from_two_pos(a, b),
+                        0.0,
+                        stroke,
+                        egui::StrokeKind::Middle,
+                    ),
+                    _ => painter.line_segment([a, b], stroke),
+                };
             }
 
             // Selection outlines
             for it in &app.current_page().items {
-                if it.id().is_some_and(|id| app.selection.iter().any(|s| s == id)) {
+                if it
+                    .id()
+                    .is_some_and(|id| app.selection.iter().any(|s| s == id))
+                {
                     let b = item_bounds(it);
                     let r = Rect::from_min_size(
                         page_rect.left_top() + Vec2::new(b.x as f32, b.y as f32) * app.zoom,
                         Vec2::new(b.w as f32, b.h as f32) * app.zoom,
                     );
-                    painter.rect_stroke(r, 0.0, Stroke::new(1.5, Color32::from_rgb(0x34, 0x85, 0xed)), egui::StrokeKind::Outside);
+                    painter.rect_stroke(
+                        r,
+                        0.0,
+                        Stroke::new(1.5_f32, Color32::from_rgb(0x34, 0x85, 0xed)),
+                        egui::StrokeKind::Outside,
+                    );
                 }
             }
 
@@ -348,7 +451,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .iter()
                     .map(|(x, y)| page_rect.left_top() + Vec2::new(*x as f32, *y as f32) * app.zoom)
                     .collect();
-                painter.add(egui::Shape::line(pts, Stroke::new(1.5, Color32::from_rgb(0x32, 0x79, 0xd9))));
+                painter.add(egui::Shape::line(
+                    pts,
+                    Stroke::new(1.5_f32, Color32::from_rgb(0x32, 0x79, 0xd9)),
+                ));
             }
 
             // Inline Text Editor (native egui TextEdit -> full Vietnamese IME via winit!)

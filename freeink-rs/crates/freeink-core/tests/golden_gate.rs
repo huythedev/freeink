@@ -13,7 +13,9 @@ fn approx(a: f64, b: f64, tol: f64, ctx: &str) {
 }
 
 fn fixture(name: &str) -> String {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name);
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
     fs::read_to_string(p).expect("read fixture")
 }
 
@@ -31,7 +33,8 @@ fn replay_runtime_golden_fixtures() {
                 let total = case["input"]["total"].as_u64().unwrap() as usize;
                 let got = parse_page_range(input, total);
                 if let Some(arr) = case["expected"].get("ok").and_then(Value::as_array) {
-                    let exp: Vec<usize> = arr.iter().map(|v| v.as_u64().unwrap() as usize).collect();
+                    let exp: Vec<usize> =
+                        arr.iter().map(|v| v.as_u64().unwrap() as usize).collect();
                     assert_eq!(got.unwrap(), exp, "{label}");
                 } else {
                     assert!(got.is_err(), "{label}: expected error");
@@ -41,8 +44,16 @@ fn replay_runtime_golden_fixtures() {
                 let w = case["input"]["w"].as_f64().unwrap();
                 let h = case["input"]["h"].as_f64().unwrap();
                 let got = fitted_image(w, h).unwrap();
-                assert_eq!(got.0, case["expected"]["w"].as_u64().unwrap() as u32, "{label}.w");
-                assert_eq!(got.1, case["expected"]["h"].as_u64().unwrap() as u32, "{label}.h");
+                assert_eq!(
+                    got.0,
+                    case["expected"]["w"].as_u64().unwrap() as u32,
+                    "{label}.w"
+                );
+                assert_eq!(
+                    got.1,
+                    case["expected"]["h"].as_u64().unwrap() as u32,
+                    "{label}.h"
+                );
             }
             "pageWindow" => {
                 let inp = &case["input"];
@@ -55,12 +66,25 @@ fn replay_runtime_golden_fixtures() {
                     26.0,
                     1,
                 );
-                assert_eq!(got.start, case["expected"]["start"].as_u64().unwrap() as usize, "{label}.start");
-                assert_eq!(got.end, case["expected"]["end"].as_i64().unwrap() as isize, "{label}.end");
-                assert_eq!(got.current, case["expected"]["current"].as_u64().unwrap() as usize, "{label}.current");
+                assert_eq!(
+                    got.start,
+                    case["expected"]["start"].as_u64().unwrap() as usize,
+                    "{label}.start"
+                );
+                assert_eq!(
+                    got.end,
+                    case["expected"]["end"].as_i64().unwrap() as isize,
+                    "{label}.end"
+                );
+                assert_eq!(
+                    got.current,
+                    case["expected"]["current"].as_u64().unwrap() as usize,
+                    "{label}.current"
+                );
             }
             "strokeBounds" => {
-                let pts: Vec<RawSample> = serde_json::from_value(case["input"]["points"].clone()).unwrap();
+                let pts: Vec<RawSample> =
+                    serde_json::from_value(case["input"]["points"].clone()).unwrap();
                 let width = case["input"]["width"].as_f64().unwrap();
                 let tool: InkTool = serde_json::from_value(case["input"]["tool"].clone()).unwrap();
                 let b = stroke_bounds(&pts, width, tool);
@@ -70,14 +94,42 @@ fn replay_runtime_golden_fixtures() {
                 approx(b.h, case["expected"]["h"].as_f64().unwrap(), 1e-4, &label);
             }
             "eraseItems" => {
-                let items: Vec<Item> = serde_json::from_value(case["input"]["items"].clone()).unwrap();
-                let mask: ErasureMask = serde_json::from_value(case["input"]["mask"].clone()).unwrap();
+                let mut raw_items = case["input"]["items"].clone();
+                if let Some(arr) = raw_items.as_array_mut() {
+                    for it in arr {
+                        if it["kind"] == "image" && it.get("src").is_none() {
+                            it["src"] = Value::String(String::new());
+                        }
+                    }
+                }
+                let items: Vec<Item> = serde_json::from_value(raw_items).unwrap();
+                let mask: ErasureMask =
+                    serde_json::from_value(case["input"]["mask"].clone()).unwrap();
                 let (res, changed) = erase_items(&items, mask, |it| match it {
-                    Item::Stroke { points, width, tool, .. } => stroke_bounds(points, *width, *tool),
-                    Item::Image { x, y, w, h, .. } => BoxRect { x: *x, y: *y, w: *w, h: *h },
-                    _ => BoxRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 },
+                    Item::Stroke {
+                        points,
+                        width,
+                        tool,
+                        ..
+                    } => stroke_bounds(points, *width, *tool),
+                    Item::Image { x, y, w, h, .. } => BoxRect {
+                        x: *x,
+                        y: *y,
+                        w: *w,
+                        h: *h,
+                    },
+                    _ => BoxRect {
+                        x: 0.0,
+                        y: 0.0,
+                        w: 0.0,
+                        h: 0.0,
+                    },
                 });
-                assert_eq!(changed, case["expected"]["changed"].as_bool().unwrap(), "{label}");
+                assert_eq!(
+                    changed,
+                    case["expected"]["changed"].as_bool().unwrap(),
+                    "{label}"
+                );
                 let got_idx: Vec<usize> = res
                     .iter()
                     .enumerate()
@@ -101,7 +153,11 @@ fn replay_runtime_golden_fixtures() {
                     match (parsed, ok["kind"].as_str().unwrap()) {
                         (ValidatedBackup::Note(_), "note") => {}
                         (ValidatedBackup::LibraryBackup(notes), "library-backup") => {
-                            assert_eq!(notes.len(), ok["noteCount"].as_u64().unwrap() as usize, "{label}");
+                            assert_eq!(
+                                notes.len(),
+                                ok["noteCount"].as_u64().unwrap() as usize,
+                                "{label}"
+                            );
                         }
                         _ => panic!("{label}: kind mismatch"),
                     }
@@ -137,7 +193,8 @@ fn replay_image_tools_golden_fixtures() {
             }
             "resizeBox" => {
                 let b: BoxRect = serde_json::from_value(case["input"]["box"].clone()).unwrap();
-                let handle: ResizeHandle = serde_json::from_value(case["input"]["handle"].clone()).unwrap();
+                let handle: ResizeHandle =
+                    serde_json::from_value(case["input"]["handle"].clone()).unwrap();
                 let got = resize_box(
                     b,
                     handle,
@@ -186,10 +243,30 @@ fn replay_image_tools_golden_fixtures() {
                     serde_json::from_value(case["input"]["item"]["erasures"].clone()).unwrap();
                 let next: BoxRect = serde_json::from_value(case["input"]["box"].clone()).unwrap();
                 transform_image(&mut cur, &mut masks, next);
-                approx(masks[0].width, case["expected"]["maskWidth"].as_f64().unwrap(), 1e-3, &label);
-                approx(masks[0].aspect.unwrap(), case["expected"]["maskAspect"].as_f64().unwrap(), 1e-3, &label);
-                approx(masks[0].points[0].x, case["expected"]["maskPt"]["x"].as_f64().unwrap(), 1e-3, &label);
-                approx(masks[0].points[0].y, case["expected"]["maskPt"]["y"].as_f64().unwrap(), 1e-3, &label);
+                approx(
+                    masks[0].width,
+                    case["expected"]["maskWidth"].as_f64().unwrap(),
+                    1e-3,
+                    &label,
+                );
+                approx(
+                    masks[0].aspect.unwrap(),
+                    case["expected"]["maskAspect"].as_f64().unwrap(),
+                    1e-3,
+                    &label,
+                );
+                approx(
+                    masks[0].points[0].x,
+                    case["expected"]["maskPt"]["x"].as_f64().unwrap(),
+                    1e-3,
+                    &label,
+                );
+                approx(
+                    masks[0].points[0].y,
+                    case["expected"]["maskPt"]["y"].as_f64().unwrap(),
+                    1e-3,
+                    &label,
+                );
             }
             other => panic!("Unknown image-tools fixture fn: {other}"),
         }

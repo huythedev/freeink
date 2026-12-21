@@ -1,6 +1,8 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use cosmic_text::{Attrs, Buffer, Color as CtColor, Family, FontSystem, Metrics, Shaping, SwashCache, Weight};
+use cosmic_text::{
+    Attrs, Buffer, Color as CtColor, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
+};
 use freeink_core::parse_rgba8;
 use std::collections::{HashMap, VecDeque};
 use tiny_skia::{ColorU8, Pixmap};
@@ -60,7 +62,9 @@ impl ImageCache {
         self.weight += bytes;
         self.map.insert(src.to_string(), (pixmap, bytes));
         self.order.push_back(src.to_string());
-        while self.map.len() > MAX_CACHE_ENTRIES || (self.weight > MAX_CACHE_BYTES && self.map.len() > 1) {
+        while self.map.len() > MAX_CACHE_ENTRIES
+            || (self.weight > MAX_CACHE_BYTES && self.map.len() > 1)
+        {
             if let Some(oldest) = self.order.pop_front() {
                 if let Some((_, w_bytes)) = self.map.remove(&oldest) {
                     self.weight = self.weight.saturating_sub(w_bytes);
@@ -93,6 +97,7 @@ impl TextEngine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_text(
         &mut self,
         pixmap: &mut Pixmap,
@@ -115,7 +120,11 @@ impl TextEngine {
             borrowed.set_size(Some((width as f32 * scale).max(20.0)), None);
             let attrs = Attrs::new()
                 .family(Family::SansSerif)
-                .weight(if weight >= 600 { Weight::SEMIBOLD } else { Weight::NORMAL });
+                .weight(if weight >= 600 {
+                    Weight::SEMIBOLD
+                } else {
+                    Weight::NORMAL
+                });
             borrowed.set_text(text, attrs, Shaping::Advanced);
             borrowed.shape_until_scroll(true);
         }
@@ -126,27 +135,32 @@ impl TextEngine {
         let ph = pixmap.height() as i32;
         let base_color = CtColor::rgb(cr, cg, cb);
 
-        buffer.draw(&mut self.swash_cache, base_color, |gx, gy, _w, _h, c| {
-            let px = ox + gx;
-            let py = oy + gy;
-            if px < 0 || py < 0 || px >= pw || py >= ph {
-                return;
-            }
-            let a = c.a() as u32;
-            if a == 0 {
-                return;
-            }
-            let idx = (py as usize) * (pw as usize) * 4 + (px as usize) * 4;
-            let data = pixmap.data_mut();
-            let inv = 255 - a;
-            let sr = (c.r() as u32 * a + 127) / 255;
-            let sg = (c.g() as u32 * a + 127) / 255;
-            let sb = (c.b() as u32 * a + 127) / 255;
-            data[idx] = (sr + (data[idx] as u32 * inv + 127) / 255).min(255) as u8;
-            data[idx + 1] = (sg + (data[idx + 1] as u32 * inv + 127) / 255).min(255) as u8;
-            data[idx + 2] = (sb + (data[idx + 2] as u32 * inv + 127) / 255).min(255) as u8;
-            data[idx + 3] = (a + (data[idx + 3] as u32 * inv + 127) / 255).min(255) as u8;
-        });
+        buffer.draw(
+            &mut self.font_system,
+            &mut self.swash_cache,
+            base_color,
+            |gx, gy, _w, _h, c| {
+                let px = ox + gx;
+                let py = oy + gy;
+                if px < 0 || py < 0 || px >= pw || py >= ph {
+                    return;
+                }
+                let a = c.a() as u32;
+                if a == 0 {
+                    return;
+                }
+                let idx = (py as usize) * (pw as usize) * 4 + (px as usize) * 4;
+                let data = pixmap.data_mut();
+                let inv = 255 - a;
+                let sr = (c.r() as u32 * a + 127) / 255;
+                let sg = (c.g() as u32 * a + 127) / 255;
+                let sb = (c.b() as u32 * a + 127) / 255;
+                data[idx] = (sr + (data[idx] as u32 * inv + 127) / 255).min(255) as u8;
+                data[idx + 1] = (sg + (data[idx + 1] as u32 * inv + 127) / 255).min(255) as u8;
+                data[idx + 2] = (sb + (data[idx + 2] as u32 * inv + 127) / 255).min(255) as u8;
+                data[idx + 3] = (a + (data[idx + 3] as u32 * inv + 127) / 255).min(255) as u8;
+            },
+        );
     }
 }
 

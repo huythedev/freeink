@@ -120,7 +120,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Note duplicated" => "Đã nhân bản ghi chú",
         "Page added" => "Đã thêm trang",
         "Editable note imported" => "Đã nhập ghi chú có thể chỉnh sửa",
-        "File unlinked · note remains saved in FreeInk" => "Đã hủy liên kết · ghi chú vẫn lưu trong FreeInk",
+        "File unlinked · note remains saved in FreeInk" => {
+            "Đã hủy liên kết · ghi chú vẫn lưu trong FreeInk"
+        }
         "Undo" => "Hoàn tác",
         "Redo" => "Làm lại",
         "Fit" => "Vừa trang",

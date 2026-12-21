@@ -1,8 +1,7 @@
 use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
-    hex_to_hsv, hsv_to_hex, parse_page_range, tr, ErasureMask, HistorySnapshot, HistoryStack,
-    Item, Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind, ValidatedBackup, PAGE_H,
-    PAGE_W,
+    hex_to_hsv, hsv_to_hex, parse_page_range, tr, ErasureMask, HistorySnapshot, HistoryStack, Item,
+    Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::LiveStrokeBuffer;
@@ -228,7 +227,11 @@ impl FreeInkApp {
 
         let now = Instant::now();
         let default_color = PALETTE[0].to_string();
-        let hsv = hex_to_hsv(&default_color, 0.0).unwrap_or(freeink_core::Hsv { h: 215.0, s: 0.35, v: 0.23 });
+        let hsv = hex_to_hsv(&default_color, 0.0).unwrap_or(freeink_core::Hsv {
+            h: 215.0,
+            s: 0.35,
+            v: 0.23,
+        });
         let mut app = Self {
             store,
             notes,
@@ -344,8 +347,17 @@ impl FreeInkApp {
         self.linked_files.get(id)
     }
 
-    pub fn show_toast(&mut self, message: impl Into<String>, reveal: Option<PathBuf>, open: Option<PathBuf>) {
-        let dur = if reveal.is_some() || open.is_some() { 6 } else { 3 };
+    pub fn show_toast(
+        &mut self,
+        message: impl Into<String>,
+        reveal: Option<PathBuf>,
+        open: Option<PathBuf>,
+    ) {
+        let dur = if reveal.is_some() || open.is_some() {
+            6
+        } else {
+            3
+        };
         self.toast = Some(ToastItem {
             message: message.into(),
             reveal_path: reveal,
@@ -425,7 +437,11 @@ impl FreeInkApp {
 
     pub fn persist_current_note(&mut self) {
         let note = self.current_note().clone();
-        let link_path = note.id.as_deref().and_then(|id| self.linked_files.get(id)).map(|l| l.path.as_path());
+        let link_path = note
+            .id
+            .as_deref()
+            .and_then(|id| self.linked_files.get(id))
+            .map(|l| l.path.as_path());
         if let Some(st) = &self.store {
             match st.save_note(&note, link_path) {
                 Ok(()) => {
@@ -446,7 +462,8 @@ impl FreeInkApp {
     pub fn rebuild_page(&mut self) {
         let page = self.current_page().clone();
         self.surface.resize_scale(self.zoom.clamp(0.4, 3.0));
-        self.surface.rebuild_dry_with_resources(&page, &mut self.resources);
+        self.surface
+            .rebuild_dry_with_resources(&page, &mut self.resources);
         self.needs_full_upload = true;
     }
 
@@ -471,7 +488,11 @@ impl FreeInkApp {
     }
 
     pub fn sync_picker_hex(&mut self) {
-        let hex = hsv_to_hex(self.color_picker.h as f64, self.color_picker.s as f64, self.color_picker.v as f64);
+        let hex = hsv_to_hex(
+            self.color_picker.h as f64,
+            self.color_picker.s as f64,
+            self.color_picker.v as f64,
+        );
         self.color = hex.clone();
         self.color_picker.hex_input = hex;
     }
@@ -494,7 +515,16 @@ impl FreeInkApp {
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {
-        let note = Note::new(new_id(), if title.trim().is_empty() { "Untitled note".into() } else { title }, template, now_ms());
+        let note = Note::new(
+            new_id(),
+            if title.trim().is_empty() {
+                "Untitled note".into()
+            } else {
+                title
+            },
+            template,
+            now_ms(),
+        );
         self.notes.insert(0, note);
         self.switch_note(0);
         self.persist_current_note();
@@ -513,7 +543,12 @@ impl FreeInkApp {
             }
         }
         if self.notes.is_empty() {
-            self.notes.push(Note::new(new_id(), "Untitled note", PageTemplate::Ruled, now_ms()));
+            self.notes.push(Note::new(
+                new_id(),
+                "Untitled note",
+                PageTemplate::Ruled,
+                now_ms(),
+            ));
         }
         self.switch_note(0);
         self.persist_current_note();
@@ -521,15 +556,20 @@ impl FreeInkApp {
     }
 
     pub fn commit_text_edit(&mut self) {
-        let Some(sess) = self.text_edit.take() else { return };
+        let Some(sess) = self.text_edit.take() else {
+            return;
+        };
         let trimmed = sess.text.trim();
         if let Some(existing_id) = sess.item_id {
             self.push_history();
             let page = self.current_page_mut();
             if trimmed.is_empty() {
-                page.items.retain(|it| it.id() != Some(existing_id.as_str()));
-            } else if let Some(Item::Text { text, w, .. }) =
-                page.items.iter_mut().find(|it| it.id() == Some(existing_id.as_str()))
+                page.items
+                    .retain(|it| it.id() != Some(existing_id.as_str()));
+            } else if let Some(Item::Text { text, w, .. }) = page
+                .items
+                .iter_mut()
+                .find(|it| it.id() == Some(existing_id.as_str()))
             {
                 *text = sess.text;
                 *w = sess.w;
@@ -566,7 +606,10 @@ impl FreeInkApp {
                             link.dirty = false;
                         }
                         self.persist_current_note();
-                        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file.freeink");
+                        let name = path
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("file.freeink");
                         self.show_toast(format!("Saved to {name}"), Some(path), None);
                     }
                     Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
@@ -574,7 +617,11 @@ impl FreeInkApp {
                 return;
             }
         }
-        self.show_toast("Saved in FreeInk · Ctrl+Shift+S to save as .freeink", None, None);
+        self.show_toast(
+            "Saved in FreeInk · Ctrl+Shift+S to save as .freeink",
+            None,
+            None,
+        );
     }
 
     pub fn save_as_freeink(&mut self, link: bool) {
@@ -592,11 +639,20 @@ impl FreeInkApp {
             Ok(()) => {
                 if link {
                     if let Some(id) = note.id.clone() {
-                        self.linked_files.insert(id, LinkedFile { path: path.clone(), dirty: false });
+                        self.linked_files.insert(
+                            id,
+                            LinkedFile {
+                                path: path.clone(),
+                                dirty: false,
+                            },
+                        );
                     }
                 }
                 self.persist_current_note();
-                let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file.freeink");
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("file.freeink");
                 self.show_toast(format!("Saved \"{name}\""), Some(path), None);
             }
             Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
@@ -624,7 +680,12 @@ impl FreeInkApp {
 
     pub fn open_file_dialog(&mut self) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("FreeInk / DOCX / Image", &["freeink", "json", "docx", "png", "jpg", "jpeg", "webp", "gif"])
+            .add_filter(
+                "FreeInk / DOCX / Image",
+                &[
+                    "freeink", "json", "docx", "png", "jpg", "jpeg", "webp", "gif",
+                ],
+            )
             .pick_file()
         else {
             return;
@@ -633,7 +694,11 @@ impl FreeInkApp {
     }
 
     pub fn import_path(&mut self, path: &Path) {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         match ext.as_str() {
             "freeink" | "json" => {
                 if let Some((idx, _)) = self.notes.iter().enumerate().find(|(_, n)| {
@@ -653,7 +718,13 @@ impl FreeInkApp {
                         note.created = now_ms();
                         note.modified = now_ms();
                         if ext == "freeink" {
-                            self.linked_files.insert(id, LinkedFile { path: path.to_path_buf(), dirty: false });
+                            self.linked_files.insert(
+                                id,
+                                LinkedFile {
+                                    path: path.to_path_buf(),
+                                    dirty: false,
+                                },
+                            );
                         }
                         self.notes.insert(0, note);
                         self.switch_note(0);
@@ -688,8 +759,14 @@ impl FreeInkApp {
             },
             "png" | "jpg" | "jpeg" | "webp" | "gif" => match import_image_file(path) {
                 Ok(img) => {
-                    let view = freeink_core::BoxRect { x: 0.0, y: 0.0, w: PAGE_W, h: PAGE_H };
-                    let rect = freeink_core::place_image(img.w as f64, img.h as f64, view, None, 0.0);
+                    let view = freeink_core::BoxRect {
+                        x: 0.0,
+                        y: 0.0,
+                        w: PAGE_W,
+                        h: PAGE_H,
+                    };
+                    let rect =
+                        freeink_core::place_image(img.w as f64, img.h as f64, view, None, 0.0);
                     self.push_history();
                     let id = new_id();
                     self.current_page_mut().items.push(Item::Image {
@@ -710,7 +787,11 @@ impl FreeInkApp {
                 }
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
-            _ => self.show_toast("Supported: .freeink, .docx, PNG, JPG, WebP, GIF", None, None),
+            _ => self.show_toast(
+                "Supported: .freeink, .docx, PNG, JPG, WebP, GIF",
+                None,
+                None,
+            ),
         }
     }
 
@@ -718,7 +799,11 @@ impl FreeInkApp {
         self.commit_text_edit();
         let total = self.current_note().pages.len();
         self.export_modal.filename = doc_stem(&self.current_note().title);
-        self.export_modal.pdf_range = if total > 1 { format!("1-{total}") } else { "1".into() };
+        self.export_modal.pdf_range = if total > 1 {
+            format!("1-{total}")
+        } else {
+            "1".into()
+        };
         self.export_modal.pdf_range_error.clear();
         if total == 1 {
             self.export_modal.img_scope = ImageScope::Current;
@@ -736,7 +821,8 @@ impl FreeInkApp {
                 let indices = match self.export_modal.pdf_scope {
                     PdfScope::All => (0..total).collect(),
                     PdfScope::Current => vec![self.current_page_idx.min(total - 1)],
-                    PdfScope::Custom => match parse_page_range(&self.export_modal.pdf_range, total) {
+                    PdfScope::Custom => match parse_page_range(&self.export_modal.pdf_range, total)
+                    {
                         Ok(v) => v,
                         Err(e) => {
                             self.export_modal.pdf_range_error = e.to_string();
@@ -753,27 +839,44 @@ impl FreeInkApp {
                 else {
                     return;
                 };
-                match create_vector_pdf(&pages, PdfExportOptions { include_background: include_bg })
-                    .and_then(|bytes| write_atomic(&path, &bytes))
+                match create_vector_pdf(
+                    &pages,
+                    PdfExportOptions {
+                        include_background: include_bg,
+                    },
+                )
+                .and_then(|bytes| write_atomic(&path, &bytes))
                 {
                     Ok(()) => {
-                        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("export.pdf");
+                        let name = path
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("export.pdf");
                         self.export_modal.open = false;
-                        self.show_toast(format!("Exported \"{name}\""), Some(path.clone()), Some(path));
+                        self.show_toast(
+                            format!("Exported \"{name}\""),
+                            Some(path.clone()),
+                            Some(path),
+                        );
                     }
                     Err(e) => self.show_toast(e.to_string(), None, None),
                 }
             }
             ExportTab::Image => {
                 let fmt = self.export_modal.img_format;
-                let ext = if fmt == ExportImageFormat::Jpeg { "jpg" } else { "png" };
+                let ext = if fmt == ExportImageFormat::Jpeg {
+                    "jpg"
+                } else {
+                    "png"
+                };
                 let scale = self.export_modal.img_scale;
                 let bg = self.export_modal.img_bg;
-                let indices: Vec<usize> = if total > 1 && self.export_modal.img_scope == ImageScope::All {
-                    (0..total).collect()
-                } else {
-                    vec![self.current_page_idx.min(total - 1)]
-                };
+                let indices: Vec<usize> =
+                    if total > 1 && self.export_modal.img_scope == ImageScope::All {
+                        (0..total).collect()
+                    } else {
+                        vec![self.current_page_idx.min(total - 1)]
+                    };
                 if indices.len() == 1 {
                     let i = indices[0];
                     let default_name = if total > 1 {
@@ -783,7 +886,14 @@ impl FreeInkApp {
                     };
                     let Some(path) = rfd::FileDialog::new()
                         .set_file_name(&default_name)
-                        .add_filter(if fmt == ExportImageFormat::Jpeg { "JPEG Image" } else { "PNG Image" }, &[ext])
+                        .add_filter(
+                            if fmt == ExportImageFormat::Jpeg {
+                                "JPEG Image"
+                            } else {
+                                "PNG Image"
+                            },
+                            &[ext],
+                        )
                         .save_file()
                     else {
                         return;
@@ -792,19 +902,34 @@ impl FreeInkApp {
                         .and_then(|b| write_atomic(&path, &b).map_err(|e| e.to_string()))
                     {
                         Ok(()) => {
-                            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("page.png");
+                            let name = path
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("page.png");
                             self.export_modal.open = false;
-                            self.show_toast(format!("Exported \"{name}\""), Some(path.clone()), Some(path));
+                            self.show_toast(
+                                format!("Exported \"{name}\""),
+                                Some(path.clone()),
+                                Some(path),
+                            );
                         }
                         Err(e) => self.show_toast(e, None, None),
                     }
                 } else {
-                    let Some(dir) = rfd::FileDialog::new().pick_folder() else { return };
+                    let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+                        return;
+                    };
                     let mut first: Option<PathBuf> = None;
                     for i in &indices {
                         let target = dir.join(format!("{stem} - page {}.{ext}", i + 1));
-                        match render_page_export(&note.pages[*i], scale, bg, fmt, &mut self.resources)
-                            .and_then(|b| write_atomic(&target, &b).map_err(|e| e.to_string()))
+                        match render_page_export(
+                            &note.pages[*i],
+                            scale,
+                            bg,
+                            fmt,
+                            &mut self.resources,
+                        )
+                        .and_then(|b| write_atomic(&target, &b).map_err(|e| e.to_string()))
                         {
                             Ok(()) => {
                                 if first.is_none() {
@@ -836,7 +961,13 @@ impl FreeInkApp {
         let page = self.current_page().clone();
         let scale = self.export_modal.img_scale;
         let bg = self.export_modal.img_bg;
-        match render_page_export(&page, scale, bg, ExportImageFormat::Png, &mut self.resources) {
+        match render_page_export(
+            &page,
+            scale,
+            bg,
+            ExportImageFormat::Png,
+            &mut self.resources,
+        ) {
             Ok(bytes) => {
                 if let Ok(img) = image::load_from_memory(&bytes) {
                     let rgba = img.to_rgba8();
@@ -864,10 +995,14 @@ impl FreeInkApp {
         }
         let mask = ErasureMask {
             width: self.eraser_width,
-            points: pts.into_iter().map(|p| freeink_core::model::MaskPoint { x: p.x, y: p.y }).collect(),
+            points: pts
+                .into_iter()
+                .map(|p| freeink_core::model::MaskPoint { x: p.x, y: p.y })
+                .collect(),
             aspect: None,
         };
-        let (items, changed) = freeink_core::erase_items(&self.current_page().items, mask, freeink_core::item_bounds);
+        let (items, changed) =
+            freeink_core::erase_items(&self.current_page().items, mask, freeink_core::item_bounds);
         if changed {
             self.push_history();
             self.current_page_mut().items = items;
@@ -880,19 +1015,26 @@ impl FreeInkApp {
         if self.needs_full_upload || self.texture.is_none() {
             let full = self.surface.full_rect();
             let rgba = self.surface.composite_rgba_patch(full);
-            let img = egui::ColorImage::from_rgba_unmultiplied([full.w as usize, full.h as usize], &rgba);
+            let img =
+                egui::ColorImage::from_rgba_unmultiplied([full.w as usize, full.h as usize], &rgba);
             if let Some(tex) = &mut self.texture {
                 tex.set(img, egui::TextureOptions::LINEAR);
             } else {
-                self.texture = Some(ctx.load_texture("freeink_page", img, egui::TextureOptions::LINEAR));
+                self.texture =
+                    Some(ctx.load_texture("freeink_page", img, egui::TextureOptions::LINEAR));
             }
             self.needs_full_upload = false;
             return;
         }
         if let (Some(tex), Some(rect)) = (&mut self.texture, dirty) {
             let rgba = self.surface.composite_rgba_patch(rect);
-            let img = egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
-            tex.set_partial([rect.x as usize, rect.y as usize], img, egui::TextureOptions::LINEAR);
+            let img =
+                egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
+            tex.set_partial(
+                [rect.x as usize, rect.y as usize],
+                img,
+                egui::TextureOptions::LINEAR,
+            );
         }
     }
 }

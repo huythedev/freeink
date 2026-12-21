@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.0)'
+        description: 'Release version (e.g. 1.0.1)'
         required: true
         type: string
-        default: '1.0.0'
+        default: '1.0.1'
 
 permissions:
   contents: write
@@ -24,11 +24,9 @@ jobs:
           - os: windows-latest
             label: windows-x64
             bin: freeink-app.exe
-            archive: FreeInk-${{ inputs.version }}-windows-x64.zip
           - os: macos-latest
             label: macos-arm64
             bin: freeink-app
-            archive: FreeInk-${{ inputs.version }}-macos-arm64.zip
     defaults:
       run:
         working-directory: freeink-rs
@@ -45,22 +43,75 @@ jobs:
       - name: Package Windows zip
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/freeink-app.exe dist/FreeInk.exe
-          Compress-Archive -Path dist/FreeInk.exe -DestinationPath "dist/${{ matrix.archive }}" -Force
-      - name: Package macOS zip
+          Compress-Archive -Path dist/FreeInk.exe -DestinationPath "dist/FreeInk-$env:VERSION-rust-windows-x64.zip" -Force
+      - name: Package macOS .app, ZIP, and DMG
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          mkdir -p dist
-          cp target/release/freeink-app dist/FreeInk
-          chmod +x dist/FreeInk
-          (cd dist && zip -9 "${{ matrix.archive }}" FreeInk)
+          set -euo pipefail
+          bash ../scripts/make-macos-icon.sh
+          mkdir -p dist/FreeInk.app/Contents/MacOS dist/FreeInk.app/Contents/Resources
+          cp target/release/freeink-app dist/FreeInk.app/Contents/MacOS/FreeInk
+          chmod +x dist/FreeInk.app/Contents/MacOS/FreeInk
+          cp ../assets/app.icns dist/FreeInk.app/Contents/Resources/app.icns
+          cat > dist/FreeInk.app/Contents/Info.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>FreeInk</string>
+            <key>CFBundleDisplayName</key>
+            <string>FreeInk</string>
+            <key>CFBundleExecutable</key>
+            <string>FreeInk</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.freeink.native</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleIconFile</key>
+            <string>app.icns</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>CFBundleDocumentTypes</key>
+            <array>
+              <dict>
+                <key>CFBundleTypeName</key>
+                <string>FreeInk Notebook</string>
+                <key>CFBundleTypeExtensions</key>
+                <array>
+                  <string>freeink</string>
+                </array>
+                <key>CFBundleTypeRole</key>
+                <string>Editor</string>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          ditto -c -k --sequesterRsrc --keepParent dist/FreeInk.app "dist/FreeInk-${VERSION}-rust-macos-arm64.zip"
+          mkdir -p dist/dmg-root
+          cp -R dist/FreeInk.app dist/dmg-root/FreeInk.app
+          ln -s /Applications dist/dmg-root/Applications
+          hdiutil create -volname "FreeInk ${VERSION}" -srcfolder dist/dmg-root -ov -format UDZO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
+          rm -rf dist/dmg-root
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.label }}
-          path: freeink-rs/dist/*.zip
+          path: |
+            freeink-rs/dist/*.zip
+            freeink-rs/dist/*.dmg
 
   publish:
     needs: build
@@ -73,7 +124,7 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Create tag and publish GitHub Release
+      - name: Create tag and publish or attach to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
@@ -86,4 +137,8 @@ jobs:
             git tag -a "$TAG" -m "FreeInk $TAG (Native Rust)"
             git push origin "$TAG"
           fi
-          gh release create "$TAG" artifacts/*.zip --title "FreeInk $TAG" --generate-notes
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* --title "FreeInk $TAG" --generate-notes
+          fi

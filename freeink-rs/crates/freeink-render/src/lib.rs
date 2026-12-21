@@ -48,17 +48,35 @@ impl DirtyRect {
         let y0 = self.y.min(other.y);
         let x1 = (self.x + self.w).max(other.x + other.w);
         let y1 = (self.y + self.h).max(other.y + other.h);
-        Self { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+        Self {
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+        }
     }
 
-    pub fn from_page_box(bx: f64, by: f64, bw: f64, bh: f64, scale: f32, max_w: u32, max_h: u32) -> Option<Self> {
+    pub fn from_page_box(
+        bx: f64,
+        by: f64,
+        bw: f64,
+        bh: f64,
+        scale: f32,
+        max_w: u32,
+        max_h: u32,
+    ) -> Option<Self> {
         let s = scale as f64;
         let x0 = (bx * s).floor().max(0.0) as u32;
         let y0 = (by * s).floor().max(0.0) as u32;
         let x1 = ((bx + bw) * s).ceil().max(0.0).min(max_w as f64) as u32;
         let y1 = ((by + bh) * s).ceil().max(0.0).min(max_h as f64) as u32;
         if x1 > x0 && y1 > y0 {
-            Some(Self { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+            Some(Self {
+                x: x0,
+                y: y0,
+                w: x1 - x0,
+                h: y1 - y0,
+            })
         } else {
             None
         }
@@ -112,7 +130,9 @@ fn push_arc_cubics(pb: &mut PathBuilder, cx: f64, cy: f64, r: f64, a0: f64, a1: 
         let c1y = y0 + k * r * cos0;
         let c2x = x3 + k * r * sin1;
         let c2y = y3 - k * r * cos1;
-        pb.cubic_to(c1x as f32, c1y as f32, c2x as f32, c2y as f32, x3 as f32, y3 as f32);
+        pb.cubic_to(
+            c1x as f32, c1y as f32, c2x as f32, c2y as f32, x3 as f32, y3 as f32,
+        );
     }
 }
 
@@ -123,7 +143,14 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
             pb.push_circle(*x as f32, *y as f32, (*r as f32).max(0.2));
         }
         Ribbon::Strip {
-            points, left, right, end_left_angle, end_right_angle, start_right_angle, start_left_angle, ..
+            points,
+            left,
+            right,
+            end_left_angle,
+            end_right_angle,
+            start_right_angle,
+            start_left_angle,
+            ..
         } => {
             if left.is_empty() || right.is_empty() || points.is_empty() {
                 return None;
@@ -139,7 +166,14 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
             let last_l = *left.last().unwrap();
             pb.line_to(last_l.x as f32, last_l.y as f32);
             let end = *points.last().unwrap();
-            push_arc_cubics(&mut pb, end.x, end.y, end.r, *end_left_angle, *end_right_angle);
+            push_arc_cubics(
+                &mut pb,
+                end.x,
+                end.y,
+                end.r,
+                *end_left_angle,
+                *end_right_angle,
+            );
             let last_r = *right.last().unwrap();
             pb.line_to(last_r.x as f32, last_r.y as f32);
             if right.len() > 2 {
@@ -151,7 +185,14 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
             }
             pb.line_to(right[0].x as f32, right[0].y as f32);
             let start = points[0];
-            push_arc_cubics(&mut pb, start.x, start.y, start.r, *start_right_angle, *start_left_angle);
+            push_arc_cubics(
+                &mut pb,
+                start.x,
+                start.y,
+                start.r,
+                *start_right_angle,
+                *start_left_angle,
+            );
             pb.close();
         }
     }
@@ -166,8 +207,10 @@ pub fn draw_paper_template(pixmap: &mut Pixmap, template: PageTemplate, scale: f
     };
     pixmap.fill(bg);
     let tf = Transform::from_scale(scale, scale);
-    let mut stroke = Stroke::default();
-    stroke.width = 1.0;
+    let stroke = Stroke {
+        width: 1.0,
+        ..Stroke::default()
+    };
     let mut line_paint = Paint::default();
     line_paint.set_color_rgba8(0xd8, 0xe6, 0xf7, 0xff);
     line_paint.anti_alias = true;
@@ -265,7 +308,11 @@ fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32) {
             .collect();
         let mo = outline(
             &pts,
-            &StrokeStyle { tool: InkTool::Pen, width: mask.width, smoothing: SmoothingLevel::Off },
+            &StrokeStyle {
+                tool: InkTool::Pen,
+                width: mask.width,
+                smoothing: SmoothingLevel::Off,
+            },
         );
         let tf = Transform::from_scale(scale, scale * aspect as f32);
         for ribbon in &mo.ribbons {
@@ -331,6 +378,7 @@ pub fn draw_stroke_on_pixmap(
     pixmap.draw_pixmap(0, 0, scratch.as_ref(), &comp, Transform::identity(), None);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_shape_on_pixmap(
     pixmap: &mut Pixmap,
     shape: ShapeKind,
@@ -375,9 +423,15 @@ fn draw_shape_on_pixmap(
             if shape == ShapeKind::Arrow {
                 let a = (h as f64).atan2(w as f64);
                 let r = (width * 5.0).max(12.0);
-                pb.move_to((x2 - r * (a - 0.45).cos()) as f32, (y2 - r * (a - 0.45).sin()) as f32);
+                pb.move_to(
+                    (x2 - r * (a - 0.45).cos()) as f32,
+                    (y2 - r * (a - 0.45).sin()) as f32,
+                );
                 pb.line_to(x2f, y2f);
-                pb.line_to((x2 - r * (a + 0.45).cos()) as f32, (y2 - r * (a + 0.45).sin()) as f32);
+                pb.line_to(
+                    (x2 - r * (a + 0.45).cos()) as f32,
+                    (y2 - r * (a + 0.45).sin()) as f32,
+                );
             }
         }
     }
@@ -391,7 +445,13 @@ fn draw_shape_on_pixmap(
             line_join: LineJoin::Round,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &paint, &stroke, Transform::from_scale(scale, scale), None);
+        pixmap.stroke_path(
+            &path,
+            &paint,
+            &stroke,
+            Transform::from_scale(scale, scale),
+            None,
+        );
     }
 }
 
@@ -403,11 +463,23 @@ pub fn draw_item_with_resources(
     resources: Option<&mut RenderResources>,
 ) {
     let erasures = item.erasures();
-    if let Item::Stroke { tool, color, width, smoothing, points, .. } = item {
+    if let Item::Stroke {
+        tool,
+        color,
+        width,
+        smoothing,
+        points,
+        ..
+    } = item
+    {
         draw_stroke_on_pixmap(
             pixmap,
             points,
-            StrokeStyle { tool: *tool, width: *width, smoothing: smoothing.unwrap_or_default() },
+            StrokeStyle {
+                tool: *tool,
+                width: *width,
+                smoothing: smoothing.unwrap_or_default(),
+            },
             color,
             template,
             scale,
@@ -417,20 +489,42 @@ pub fn draw_item_with_resources(
     }
 
     let draw_unmasked = |target: &mut Pixmap, res: Option<&mut RenderResources>| match item {
-        Item::Shape { shape, x, y, x2, y2, width, color, .. } => {
+        Item::Shape {
+            shape,
+            x,
+            y,
+            x2,
+            y2,
+            width,
+            color,
+            ..
+        } => {
             draw_shape_on_pixmap(target, *shape, *x, *y, *x2, *y2, *width, color, scale);
         }
-        Item::Text { text, x, y, w, size, weight, color, .. } => {
+        Item::Text {
+            text,
+            x,
+            y,
+            w,
+            size,
+            weight,
+            color,
+            ..
+        } => {
             if let Some(r) = res {
-                r.text.draw_text(target, text, *x, *y, *w, *size, *weight, color, scale);
+                r.text
+                    .draw_text(target, text, *x, *y, *w, *size, *weight, color, scale);
             }
         }
-        Item::Image { src, x, y, w, h, .. } => {
+        Item::Image {
+            src, x, y, w, h, ..
+        } => {
             if let Some(r) = res {
                 if let Some(img) = r.images.get_or_decode(src) {
                     let sx = (*w as f32 * scale) / img.width().max(1) as f32;
                     let sy = (*h as f32 * scale) / img.height().max(1) as f32;
-                    let tf = Transform::from_scale(sx, sy).post_translate(*x as f32 * scale, *y as f32 * scale);
+                    let tf = Transform::from_scale(sx, sy)
+                        .post_translate(*x as f32 * scale, *y as f32 * scale);
                     let paint = PixmapPaint {
                         opacity: 1.0,
                         blend_mode: BlendMode::SourceOver,
@@ -448,7 +542,14 @@ pub fn draw_item_with_resources(
     } else if let Some(mut scratch) = Pixmap::new(pixmap.width(), pixmap.height()) {
         draw_unmasked(&mut scratch, resources);
         apply_erasures(&mut scratch, erasures, scale);
-        pixmap.draw_pixmap(0, 0, scratch.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        pixmap.draw_pixmap(
+            0,
+            0,
+            scratch.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -467,12 +568,14 @@ pub fn render_page_export(
     let s = scale.clamp(0.5, 4.0);
     let w = (PAGE_W as f32 * s).round().max(1.0) as u32;
     let h = (PAGE_H as f32 * s).round().max(1.0) as u32;
-    let mut pixmap = Pixmap::new(w, h).ok_or_else(|| "Failed to allocate export canvas".to_string())?;
-    let effective_bg = if format == ExportImageFormat::Jpeg && background == ExportBackground::Transparent {
-        ExportBackground::White
-    } else {
-        background
-    };
+    let mut pixmap =
+        Pixmap::new(w, h).ok_or_else(|| "Failed to allocate export canvas".to_string())?;
+    let effective_bg =
+        if format == ExportImageFormat::Jpeg && background == ExportBackground::Transparent {
+            ExportBackground::White
+        } else {
+            background
+        };
     match effective_bg {
         ExportBackground::Paper => draw_paper_template(&mut pixmap, page.template, s),
         ExportBackground::White => pixmap.fill(Color::WHITE),
@@ -490,16 +593,30 @@ pub fn render_page_export(
                 let d = px.demultiply();
                 rgba.extend_from_slice(&[d.red(), d.green(), d.blue(), d.alpha()]);
             }
-            image::write_buffer_with_format(&mut out, &rgba, w, h, ColorType::Rgba8, ImageFormat::Png)
-                .map_err(|e| e.to_string())?;
+            image::write_buffer_with_format(
+                &mut out,
+                &rgba,
+                w,
+                h,
+                ColorType::Rgba8,
+                ImageFormat::Png,
+            )
+            .map_err(|e| e.to_string())?;
         }
         ExportImageFormat::Jpeg => {
             let mut rgb = Vec::with_capacity((w * h * 3) as usize);
             for px in pixmap.pixels() {
                 rgb.extend_from_slice(&[px.red(), px.green(), px.blue()]);
             }
-            image::write_buffer_with_format(&mut out, &rgb, w, h, ColorType::Rgb8, ImageFormat::Jpeg)
-                .map_err(|e| e.to_string())?;
+            image::write_buffer_with_format(
+                &mut out,
+                &rgb,
+                w,
+                h,
+                ColorType::Rgb8,
+                ImageFormat::Jpeg,
+            )
+            .map_err(|e| e.to_string())?;
         }
     }
     Ok(out.into_inner())
@@ -536,7 +653,13 @@ impl WetDrySurface {
     pub fn rebuild_dry_with_resources(&mut self, page: &Page, resources: &mut RenderResources) {
         draw_paper_template(&mut self.dry, page.template, self.scale);
         for item in &page.items {
-            draw_item_with_resources(&mut self.dry, item, page.template, self.scale, Some(resources));
+            draw_item_with_resources(
+                &mut self.dry,
+                item,
+                page.template,
+                self.scale,
+                Some(resources),
+            );
         }
         self.clear_wet();
     }
@@ -569,7 +692,8 @@ impl WetDrySurface {
                 } else {
                     let inv = 255 - wa;
                     let r = (w.red() as u32 + (d.red() as u32 * inv + 127) / 255).min(255) as u8;
-                    let g = (w.green() as u32 + (d.green() as u32 * inv + 127) / 255).min(255) as u8;
+                    let g =
+                        (w.green() as u32 + (d.green() as u32 * inv + 127) / 255).min(255) as u8;
                     let b = (w.blue() as u32 + (d.blue() as u32 * inv + 127) / 255).min(255) as u8;
                     out.extend_from_slice(&[r, g, b, 255]);
                 }
@@ -579,7 +703,12 @@ impl WetDrySurface {
     }
 
     pub fn full_rect(&self) -> DirtyRect {
-        DirtyRect { x: 0, y: 0, w: self.dry.width(), h: self.dry.height() }
+        DirtyRect {
+            x: 0,
+            y: 0,
+            w: self.dry.width(),
+            h: self.dry.height(),
+        }
     }
 }
 
@@ -608,7 +737,15 @@ impl PageRenderer for WetDrySurface {
         } else {
             let b = stroke_bounds(points, style.width, style.tool);
             let pad = (style.width * 3.0).max(12.0);
-            draw_stroke_on_pixmap(&mut self.wet, points, style, color_hex, template, self.scale, &[]);
+            draw_stroke_on_pixmap(
+                &mut self.wet,
+                points,
+                style,
+                color_hex,
+                template,
+                self.scale,
+                &[],
+            );
             DirtyRect::from_page_box(
                 b.x - pad,
                 b.y - pad,
@@ -632,7 +769,12 @@ impl PageRenderer for WetDrySurface {
         draw_item(&mut self.dry, item, template, self.scale);
         let wet_dirty = self.clear_wet();
         let item_dirty = match item {
-            Item::Stroke { points, width, tool, .. } => {
+            Item::Stroke {
+                points,
+                width,
+                tool,
+                ..
+            } => {
                 let b = stroke_bounds(points, *width, *tool);
                 let pad = (width * 3.0).max(12.0);
                 DirtyRect::from_page_box(

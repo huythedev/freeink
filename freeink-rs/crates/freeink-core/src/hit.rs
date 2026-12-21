@@ -34,8 +34,21 @@ pub fn point_in_polygon(px: f64, py: f64, poly: &[(f64, f64)]) -> bool {
 
 pub fn item_bounds(item: &Item) -> BoxRect {
     match item {
-        Item::Stroke { points, width, tool, .. } => stroke_bounds(points, *width, *tool),
-        Item::Shape { x, y, x2, y2, width, shape, .. } => {
+        Item::Stroke {
+            points,
+            width,
+            tool,
+            ..
+        } => stroke_bounds(points, *width, *tool),
+        Item::Shape {
+            x,
+            y,
+            x2,
+            y2,
+            width,
+            shape,
+            ..
+        } => {
             let pad = if matches!(shape, crate::model::ShapeKind::Arrow) {
                 (width * 5.0).max(8.0)
             } else {
@@ -48,8 +61,20 @@ pub fn item_bounds(item: &Item) -> BoxRect {
                 h: (y2 - y).abs() + pad * 2.0,
             }
         }
-        Item::Image { x, y, w, h, .. } => BoxRect { x: *x, y: *y, w: *w, h: *h },
-        Item::Text { x, y, w, size, text, .. } => {
+        Item::Image { x, y, w, h, .. } => BoxRect {
+            x: *x,
+            y: *y,
+            w: *w,
+            h: *h,
+        },
+        Item::Text {
+            x,
+            y,
+            w,
+            size,
+            text,
+            ..
+        } => {
             let lines = text.lines().count().max(1) as f64;
             let est_h = lines * (*size) * 1.44;
             BoxRect {
@@ -91,8 +116,19 @@ pub fn hit_item(item: &Item, px: f64, py: f64) -> bool {
         }
     }
     match item {
-        Item::Stroke { points, width, tool, .. } => {
-            let rad = (width * if *tool == InkTool::Highlighter { 3.0 } else { 1.8 }).max(10.0);
+        Item::Stroke {
+            points,
+            width,
+            tool,
+            ..
+        } => {
+            let rad = (width
+                * if *tool == InkTool::Highlighter {
+                    3.0
+                } else {
+                    1.8
+                })
+            .max(10.0);
             if points.len() == 1 {
                 return (px - points[0].x).hypot(py - points[0].y) < rad;
             }
@@ -103,11 +139,14 @@ pub fn hit_item(item: &Item, px: f64, py: f64) -> bool {
             }
             false
         }
-        Item::Shape { shape, x, y, x2, y2, .. }
-            if matches!(shape, crate::model::ShapeKind::Line | crate::model::ShapeKind::Arrow) =>
-        {
-            point_segment_distance(px, py, *x, *y, *x2, *y2) < 13.0
-        }
+        Item::Shape {
+            shape: crate::model::ShapeKind::Line | crate::model::ShapeKind::Arrow,
+            x,
+            y,
+            x2,
+            y2,
+            ..
+        } => point_segment_distance(px, py, *x, *y, *x2, *y2) < 13.0,
         _ => {
             let b = item_bounds(item);
             px >= b.x - 8.0 && py >= b.y - 8.0 && px <= b.x + b.w + 8.0 && py <= b.y + b.h + 8.0
@@ -117,9 +156,9 @@ pub fn hit_item(item: &Item, px: f64, py: f64) -> bool {
 
 pub fn hit_image(item: &Item, px: f64, py: f64) -> bool {
     match item {
-        Item::Image { x, y, w, h, locked, .. } if !*locked => {
-            px >= *x && py >= *y && px <= *x + *w && py <= *y + *h
-        }
+        Item::Image {
+            x, y, w, h, locked, ..
+        } if !*locked => px >= *x && py >= *y && px <= *x + *w && py <= *y + *h,
         _ => false,
     }
 }
@@ -150,9 +189,27 @@ pub fn duplicate_item(item: &Item, new_id: String, offset: f64) -> Item {
     let mut cloned = item.clone();
     cloned.set_id(Some(new_id));
     match &mut cloned {
-        Item::Image { x, y, w, h, erasures, .. } => {
-            let mut cur = BoxRect { x: *x, y: *y, w: *w, h: *h };
-            let next = crate::image_tools::move_box(cur, offset, offset, crate::model::PAGE_W, crate::model::PAGE_H);
+        Item::Image {
+            x,
+            y,
+            w,
+            h,
+            erasures,
+            ..
+        } => {
+            let mut cur = BoxRect {
+                x: *x,
+                y: *y,
+                w: *w,
+                h: *h,
+            };
+            let next = crate::image_tools::move_box(
+                cur,
+                offset,
+                offset,
+                crate::model::PAGE_W,
+                crate::model::PAGE_H,
+            );
             transform_image(&mut cur, erasures, next);
             *x = cur.x;
             *y = cur.y;
@@ -202,7 +259,10 @@ mod tests {
             color: "#000000".into(),
             width: 10.0,
             smoothing: None,
-            points: vec![RawSample::new(0.0, 50.0, 0.5), RawSample::new(100.0, 50.0, 0.5)],
+            points: vec![
+                RawSample::new(0.0, 50.0, 0.5),
+                RawSample::new(100.0, 50.0, 0.5),
+            ],
             erasures: vec![ErasureMask {
                 width: 20.0,
                 points: vec![MaskPoint { x: 50.0, y: 50.0 }],

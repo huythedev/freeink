@@ -1,9 +1,10 @@
-use crate::state::{new_id, doc_stem, FreeInkApp};
+use crate::state::{doc_stem, new_id, FreeInkApp};
 use egui::{Color32, RichText, Stroke};
-use freeink_core::{duplicate_page, Language, Page, PageTemplate};
+use freeink_core::{duplicate_page, tr, Language, Page, PageTemplate};
 use freeink_ink::SmoothingLevel;
 
 pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
+    let lang = app.lang;
     egui::TopBottomPanel::top("freeink_topbar")
         .exact_height(46.0)
         .show(ctx, |ui| {
@@ -61,12 +62,19 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 app.linked_files.remove(&id);
                                 app.persist_current_note();
                             }
-                            app.show_toast(app.t("File unlinked · note remains saved in FreeInk"), None, None);
+                            app.show_toast(
+                                app.t("File unlinked · note remains saved in FreeInk"),
+                                None,
+                                None,
+                            );
                             ui.close_menu();
                         }
                     }
                     ui.separator();
-                    if ui.button(format!("{} (Ctrl+O)", app.t("Open .freeink file…"))).clicked() {
+                    if ui
+                        .button(format!("{} (Ctrl+O)", app.t("Open .freeink file…")))
+                        .clicked()
+                    {
                         app.open_file_dialog();
                         ui.close_menu();
                     }
@@ -93,7 +101,8 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
 
                 ui.separator();
                 let mut title = app.current_note().title.clone();
-                let title_resp = ui.add(egui::TextEdit::singleline(&mut title).desired_width(190.0));
+                let title_resp =
+                    ui.add(egui::TextEdit::singleline(&mut title).desired_width(190.0));
                 if title_resp.changed() {
                     app.current_note_mut().title = title;
                     app.export_modal.filename = doc_stem(&app.current_note().title);
@@ -104,21 +113,41 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
 
                 // Status indicator pill
                 let (dot_col, status_label, clickable) = if app.save_failed {
-                    (Color32::from_rgb(0xd9, 0x4b, 0x54), app.t("Save failed"), true)
+                    (
+                        Color32::from_rgb(0xd9, 0x4b, 0x54),
+                        app.t("Save failed"),
+                        true,
+                    )
                 } else if let Some(link) = app.current_link() {
-                    let name = link.path.file_name().and_then(|s| s.to_str()).unwrap_or("file.freeink");
+                    let name = link
+                        .path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("file.freeink");
                     if link.dirty {
-                        (Color32::from_rgb(0xe7, 0x9b, 0x24), format!("Unsaved · {name}"), true)
+                        (
+                            Color32::from_rgb(0xe7, 0x9b, 0x24),
+                            format!("Unsaved · {name}"),
+                            true,
+                        )
                     } else {
-                        (Color32::from_rgb(0x4c, 0xbb, 0x9b), format!("Saved · {name}"), false)
+                        (
+                            Color32::from_rgb(0x4c, 0xbb, 0x9b),
+                            format!("Saved · {name}"),
+                            false,
+                        )
                     }
                 } else {
                     (Color32::from_rgb(0x4c, 0xbb, 0x9b), app.t("Saved"), false)
                 };
                 let pill_resp = ui.add(
-                    egui::Button::new(RichText::new(format!("● {status_label}")).size(11.5).color(dot_col))
-                        .fill(Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE),
+                    egui::Button::new(
+                        RichText::new(format!("● {status_label}"))
+                            .size(11.5)
+                            .color(dot_col),
+                    )
+                    .fill(Color32::TRANSPARENT)
+                    .stroke(Stroke::NONE),
                 );
                 if clickable && pill_resp.clicked() {
                     app.smart_save();
@@ -127,9 +156,15 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.menu_button("⋯", |ui| {
                         let sm_text = match app.smoothing {
-                            SmoothingLevel::Off => format!("{}: {}", app.t("Ink smoothing"), app.t("Off")),
-                            SmoothingLevel::Natural => format!("{}: {}", app.t("Ink smoothing"), app.t("Natural")),
-                            SmoothingLevel::Smooth => format!("{}: {}", app.t("Ink smoothing"), app.t("Smooth")),
+                            SmoothingLevel::Off => {
+                                format!("{}: {}", app.t("Ink smoothing"), app.t("Off"))
+                            }
+                            SmoothingLevel::Natural => {
+                                format!("{}: {}", app.t("Ink smoothing"), app.t("Natural"))
+                            }
+                            SmoothingLevel::Smooth => {
+                                format!("{}: {}", app.t("Ink smoothing"), app.t("Smooth"))
+                            }
                         };
                         if ui.button(sm_text).clicked() {
                             app.smoothing = match app.smoothing {
@@ -170,15 +205,19 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ui.close_menu();
                         }
                         ui.separator();
-                        ui.checkbox(&mut app.show_hud, app.t("Performance HUD"));
+                        ui.checkbox(&mut app.show_hud, tr(lang, "Performance HUD"));
                         if ui.button(app.t("Keyboard shortcuts")).clicked() {
                             app.show_shortcuts = true;
                             ui.close_menu();
                         }
                     });
 
-                    let export_btn = egui::Button::new(RichText::new(app.t("Export")).color(Color32::WHITE).strong())
-                        .fill(Color32::from_rgb(0x2b, 0x70, 0xd2));
+                    let export_btn = egui::Button::new(
+                        RichText::new(app.t("Export"))
+                            .color(Color32::WHITE)
+                            .strong(),
+                    )
+                    .fill(Color32::from_rgb(0x2b, 0x70, 0xd2));
                     if ui.add(export_btn).on_hover_text("Ctrl+E").clicked() {
                         app.open_export_modal();
                     }

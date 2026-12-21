@@ -106,7 +106,8 @@ pub fn install_pointer_subclass(hwnd_raw: *mut core::ffi::c_void, queue: Win32Pe
     let hwnd = HWND(hwnd_raw);
     let raw_ptr = Arc::into_raw(queue) as usize;
     unsafe {
-        let ok = SetWindowSubclass(hwnd, Some(pointer_subclass_proc), SUBCLASS_ID, raw_ptr).as_bool();
+        let ok =
+            SetWindowSubclass(hwnd, Some(pointer_subclass_proc), SUBCLASS_ID, raw_ptr).as_bool();
         if !ok {
             drop(Arc::from_raw(raw_ptr as *const Mutex<Vec<PointerEvent>>));
         }

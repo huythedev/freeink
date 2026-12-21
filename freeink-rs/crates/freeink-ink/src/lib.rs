@@ -289,7 +289,8 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
         let ab = (p.x - prev.x).hypot(p.y - prev.y);
         let bc = (next.x - p.x).hypot(next.y - p.y);
         if ab > 0.2 && bc > 0.2 {
-            let local_dot = ((p.x - prev.x) * (next.x - p.x) + (p.y - prev.y) * (next.y - p.y)) / (ab * bc);
+            let local_dot =
+                ((p.x - prev.x) * (next.x - p.x) + (p.y - prev.y) * (next.y - p.y)) / (ab * bc);
             if local_dot < -0.5 {
                 corners[i] = true;
                 continue;
@@ -357,7 +358,11 @@ fn one_euro_filter(points: &[RawSample], corners: &[bool]) -> Vec<RawSample> {
             dy_hat = 0.0;
             continue;
         }
-        let dt = clamp((out[i].t.unwrap_or(0.0) - out[i - 1].t.unwrap_or(0.0)) / 1000.0, 0.001, 0.1);
+        let dt = clamp(
+            (out[i].t.unwrap_or(0.0) - out[i - 1].t.unwrap_or(0.0)) / 1000.0,
+            0.001,
+            0.1,
+        );
         let a_d = one_euro_alpha(d_cutoff, dt);
         let dx = (out[i].x - x_hat) / dt;
         let dy = (out[i].y - y_hat) / dt;
@@ -493,7 +498,11 @@ fn point_line_dist(p: RawSample, a: RawSample, b: RawSample) -> f64 {
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
-fn simplify_knots(points: Vec<RawSample>, corners: Vec<bool>, epsilon: f64) -> (Vec<RawSample>, Vec<bool>) {
+fn simplify_knots(
+    points: Vec<RawSample>,
+    corners: Vec<bool>,
+    epsilon: f64,
+) -> (Vec<RawSample>, Vec<bool>) {
     let n = points.len();
     if epsilon <= 0.0 || n <= 4 {
         return (points, corners);
@@ -591,7 +600,13 @@ pub fn width_at(points: &[RawSample], index: usize, style: &StrokeStyle) -> f64 
         let angle = (after.y - before.y).atan2(after.x - before.x);
         cross = (angle - ty.atan2(tx)).sin().abs();
     }
-    let tilt_factor = 1.0 + if style.tool == InkTool::Pencil { 0.58 } else { 0.28 } * magnitude * cross;
+    let tilt_factor = 1.0
+        + if style.tool == InkTool::Pencil {
+            0.58
+        } else {
+            0.28
+        } * magnitude
+            * cross;
     clamp(base * p_factor * tilt_factor, base * 0.16, base * 2.2)
 }
 
@@ -637,8 +652,14 @@ fn subdivide_spline(points: &[RawSample], radii: &[f64], corners: &[bool]) -> Ve
     }
     let last = points.len() - 1;
     for i in 0..last {
-        let p1 = Point2 { x: points[i].x, y: points[i].y };
-        let p2 = Point2 { x: points[i + 1].x, y: points[i + 1].y };
+        let p1 = Point2 {
+            x: points[i].x,
+            y: points[i].y,
+        };
+        let p2 = Point2 {
+            x: points[i + 1].x,
+            y: points[i + 1].y,
+        };
         let r1 = radii[i];
         let r2 = radii[i + 1];
         let len = (p2.x - p1.x).hypot(p2.y - p1.y);
@@ -646,14 +667,26 @@ fn subdivide_spline(points: &[RawSample], radii: &[f64], corners: &[bool]) -> Ve
             continue;
         }
         let p0 = if i == 0 || corners[i] {
-            Point2 { x: 2.0 * p1.x - p2.x, y: 2.0 * p1.y - p2.y }
+            Point2 {
+                x: 2.0 * p1.x - p2.x,
+                y: 2.0 * p1.y - p2.y,
+            }
         } else {
-            Point2 { x: points[i - 1].x, y: points[i - 1].y }
+            Point2 {
+                x: points[i - 1].x,
+                y: points[i - 1].y,
+            }
         };
         let p3 = if i + 1 == last || corners[i + 1] {
-            Point2 { x: 2.0 * p2.x - p1.x, y: 2.0 * p2.y - p1.y }
+            Point2 {
+                x: 2.0 * p2.x - p1.x,
+                y: 2.0 * p2.y - p1.y,
+            }
         } else {
-            Point2 { x: points[i + 2].x, y: points[i + 2].y }
+            Point2 {
+                x: points[i + 2].x,
+                y: points[i + 2].y,
+            }
         };
         let mid = catmull_rom(p0, p1, p2, p3, 0.5);
         let dev = (mid.x - (p1.x + p2.x) * 0.5).hypot(mid.y - (p1.y + p2.y) * 0.5);
@@ -704,7 +737,11 @@ fn apply_taper(spline: &mut [SplinePoint], style: &StrokeStyle, raw_count: usize
     };
     let taper_in = (total * 0.10).min(base * 2.2);
     let taper_out = (total * 0.16).min(base * 3.8);
-    let min_end = if style.tool == InkTool::Pen { 0.38 } else { 0.55 };
+    let min_end = if style.tool == InkTool::Pen {
+        0.38
+    } else {
+        0.55
+    };
     let floor_r = (base * 0.12).max(0.25);
     let ease = |u: f64| {
         let v = 1.0 - clamp(u, 0.0, 1.0);
@@ -846,7 +883,9 @@ pub fn outline(raw: &[RawSample], style: &StrokeStyle) -> StrokeOutline {
     }
     let raw_corners = detect_corners(&smoothed);
     let (knots, corners) = simplify_knots(smoothed, raw_corners, preset.rdp);
-    let knot_radii: Vec<f64> = (0..knots.len()).map(|i| width_at(&knots, i, style) * 0.5).collect();
+    let knot_radii: Vec<f64> = (0..knots.len())
+        .map(|i| width_at(&knots, i, style) * 0.5)
+        .collect();
     let mut spline = subdivide_spline(&knots, &knot_radii, &corners);
     apply_taper(&mut spline, style, raw_count);
     let ribbons = build_ribbons(&spline);
@@ -862,8 +901,14 @@ pub fn outline(raw: &[RawSample], style: &StrokeStyle) -> StrokeOutline {
         let dy = next.y - prev.y;
         let len = dx.hypot(dy).max(1e-12);
         let (nx, ny) = (-dy / len, dx / len);
-        left.push(Point2 { x: pt.x + nx * pt.r, y: pt.y + ny * pt.r });
-        right.push(Point2 { x: pt.x - nx * pt.r, y: pt.y - ny * pt.r });
+        left.push(Point2 {
+            x: pt.x + nx * pt.r,
+            y: pt.y + ny * pt.r,
+        });
+        right.push(Point2 {
+            x: pt.x - nx * pt.r,
+            y: pt.y - ny * pt.r,
+        });
         radii.push(pt.r);
     }
 

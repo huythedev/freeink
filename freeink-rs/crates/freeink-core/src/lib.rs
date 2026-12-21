@@ -18,8 +18,8 @@ pub use image_tools::{
     ResizeHandle,
 };
 pub use model::{
-    ErasureMask, Item, LibraryBackupEnvelope, Limits, Note, Page, PageTemplate, ShapeKind,
-    SingleNoteEnvelope, LIMITS, PAGE_H, PAGE_W,
+    ErasureMask, Item, LibraryBackupEnvelope, Limits, MaskPoint, Note, Page, PageTemplate,
+    ShapeKind, SingleNoteEnvelope, LIMITS, PAGE_H, PAGE_W,
 };
 pub use runtime::{
     erase_items, fitted_image, page_window, parse_page_range, scale_erasures, stroke_bounds,

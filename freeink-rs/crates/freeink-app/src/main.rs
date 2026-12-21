@@ -51,14 +51,20 @@ impl eframe::App for FreeInkApp {
                 return;
             }
             if i.modifiers.command && i.key_pressed(egui::Key::Z) {
-                if i.modifiers.shift { self.redo() } else { self.undo() }
+                if i.modifiers.shift {
+                    self.redo()
+                } else {
+                    self.undo()
+                }
             } else if i.modifiers.command && i.key_pressed(egui::Key::Y) {
                 self.redo();
             } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
                 if !self.selection.is_empty() {
                     self.push_history();
                     let sel = self.selection.clone();
-                    self.current_page_mut().items.retain(|it| !it.id().is_some_and(|id| sel.iter().any(|s| s == id)));
+                    self.current_page_mut()
+                        .items
+                        .retain(|it| !it.id().is_some_and(|id| sel.iter().any(|s| s == id)));
                     self.selection.clear();
                     self.mark_changed();
                     self.rebuild_page();
@@ -98,7 +104,7 @@ impl eframe::App for FreeInkApp {
         ui_modals::draw_modals(self, ctx);
     }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self) {
         self.commit_text_edit();
         self.persist_current_note();
     }

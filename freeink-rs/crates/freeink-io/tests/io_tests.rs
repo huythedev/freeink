@@ -1,4 +1,6 @@
-use freeink_core::{ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, ValidatedBackup};
+use freeink_core::{
+    ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, ValidatedBackup,
+};
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::{
     create_vector_pdf, import_docx_file, load_freeink_file, sanitize_file_name,
@@ -10,7 +12,10 @@ use zip::ZipWriter;
 
 #[test]
 fn sanitize_matches_js_contract() {
-    assert_eq!(sanitize_file_name("../../evil:name?.pdf", "x"), "evil_name_.pdf");
+    assert_eq!(
+        sanitize_file_name("../../evil:name?.pdf", "x"),
+        "evil_name_.pdf"
+    );
     assert_eq!(sanitize_file_name("", "fallback"), "fallback");
 }
 
@@ -18,7 +23,9 @@ fn sanitize_matches_js_contract() {
 fn sqlite_store_round_trip() {
     let store = NotebookStore::open_in_memory().unwrap();
     let note = Note::welcome("n1".into(), 12345);
-    store.save_note(&note, Some(std::path::Path::new("/tmp/a.freeink"))).unwrap();
+    store
+        .save_note(&note, Some(std::path::Path::new("/tmp/a.freeink")))
+        .unwrap();
     store.set_meta("current_note_id", "n1").unwrap();
 
     let (loaded, current) = store.load_all().unwrap();
@@ -64,7 +71,10 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
             color: "#1260a5".into(),
             width: 5.0,
             smoothing: None,
-            points: vec![RawSample::new(50.0, 100.0, 0.5), RawSample::new(200.0, 130.0, 0.7)],
+            points: vec![
+                RawSample::new(50.0, 100.0, 0.5),
+                RawSample::new(200.0, 130.0, 0.7),
+            ],
             erasures: vec![ErasureMask {
                 width: 8.0,
                 points: vec![MaskPoint { x: 100.0, y: 110.0 }],
@@ -78,7 +88,10 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
             color: "#f0a829".into(),
             width: 6.0,
             smoothing: None,
-            points: vec![RawSample::new(50.0, 150.0, 0.5), RawSample::new(200.0, 150.0, 0.5)],
+            points: vec![
+                RawSample::new(50.0, 150.0, 0.5),
+                RawSample::new(200.0, 150.0, 0.5),
+            ],
             erasures: Vec::new(),
         },
         Item::Shape {
@@ -94,14 +107,26 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
         },
     ];
 
-    let pdf = create_vector_pdf(&[page.clone()], PdfExportOptions { include_background: true }).unwrap();
+    let pdf = create_vector_pdf(
+        &[page.clone()],
+        PdfExportOptions {
+            include_background: true,
+        },
+    )
+    .unwrap();
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.starts_with("%PDF-1.4"));
     assert!(text.contains("/BM /Multiply"));
     assert!(text.contains("/SMask"));
     assert!(text.contains("72 0 m 72 1056 l S"));
 
-    let no_bg = create_vector_pdf(&[page], PdfExportOptions { include_background: false }).unwrap();
+    let no_bg = create_vector_pdf(
+        &[page],
+        PdfExportOptions {
+            include_background: false,
+        },
+    )
+    .unwrap();
     assert!(!String::from_utf8_lossy(&no_bg).contains("72 0 m 72 1056 l S"));
 }
 
@@ -113,7 +138,8 @@ fn docx_importer_extracts_paragraphs_and_headings() {
     {
         let file = std::fs::File::create(&docx_path).unwrap();
         let mut zip = ZipWriter::new(file);
-        zip.start_file("word/document.xml", FileOptions::default()).unwrap();
+        zip.start_file("word/document.xml", FileOptions::default())
+            .unwrap();
         zip.write_all(
             br#"<w:document><w:body>
               <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Hello FreeInk</w:t></w:r></w:p>

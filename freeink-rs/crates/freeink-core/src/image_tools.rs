@@ -61,6 +61,7 @@ pub fn move_box(b: BoxRect, dx: f64, dy: f64, width: f64, height: f64) -> BoxRec
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn resize_box(
     b: BoxRect,
     handle: ResizeHandle,
@@ -84,7 +85,11 @@ pub fn resize_box(
         let sx = 1.0 + (if west { -dx } else { dx }) / b.w;
         let sy = 1.0 + (if north { -dy } else { dy }) / b.h;
         let desired = if handle.is_corner() {
-            if (sx - 1.0).abs() > (sy - 1.0).abs() { sx } else { sy }
+            if (sx - 1.0).abs() > (sy - 1.0).abs() {
+                sx
+            } else {
+                sy
+            }
         } else if west || east {
             sx
         } else {
@@ -129,10 +134,26 @@ pub fn resize_box(
         };
     }
 
-    let x = if west { clamp(b.x + dx, 0.0, right - min_w) } else { b.x };
-    let y = if north { clamp(b.y + dy, 0.0, bottom - min_h) } else { b.y };
-    let new_right = if east { clamp(right + dx, x + min_w, width) } else { right };
-    let new_bottom = if south { clamp(bottom + dy, y + min_h, height) } else { bottom };
+    let x = if west {
+        clamp(b.x + dx, 0.0, right - min_w)
+    } else {
+        b.x
+    };
+    let y = if north {
+        clamp(b.y + dy, 0.0, bottom - min_h)
+    } else {
+        b.y
+    };
+    let new_right = if east {
+        clamp(right + dx, x + min_w, width)
+    } else {
+        right
+    };
+    let new_bottom = if south {
+        clamp(bottom + dy, y + min_h, height)
+    } else {
+        bottom
+    };
     BoxRect {
         x,
         y,
@@ -141,7 +162,13 @@ pub fn resize_box(
     }
 }
 
-pub fn place_image(size_w: f64, size_h: f64, view: BoxRect, point: Option<(f64, f64)>, offset: f64) -> BoxRect {
+pub fn place_image(
+    size_w: f64,
+    size_h: f64,
+    view: BoxRect,
+    point: Option<(f64, f64)>,
+    offset: f64,
+) -> BoxRect {
     let scale = (1.0_f64)
         .min(640.0 / size_w)
         .min(750.0 / size_h)
@@ -160,7 +187,7 @@ pub fn place_image(size_w: f64, size_h: f64, view: BoxRect, point: Option<(f64, 
 
 pub fn restore_proportions(b: BoxRect, ratio: f64) -> BoxRect {
     let w = b.w.min(PAGE_W).min(PAGE_H / ratio).max(1.0);
-    let h = (w * ratio).min(PAGE_H).max(1.0);
+    let h = (w * ratio).clamp(1.0, PAGE_H);
     BoxRect {
         x: clamp(b.x + (b.w - w) / 2.0, 0.0, PAGE_W - w),
         y: clamp(b.y + (b.h - h) / 2.0, 0.0, PAGE_H - h),

@@ -1,8 +1,9 @@
 use crate::state::{ActiveTool, FreeInkApp, PALETTE};
 use egui::{Color32, Sense, Stroke, Vec2};
-use freeink_core::{parse_rgba8, PageTemplate, ShapeKind};
+use freeink_core::{parse_rgba8, tr, PageTemplate, ShapeKind};
 
 pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
+    let lang = app.lang;
     egui::TopBottomPanel::top("freeink_ribbon")
         .exact_height(46.0)
         .show(ctx, |ui| {
@@ -12,23 +13,38 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                     (ActiveTool::Pencil, "Pencil"),
                     (ActiveTool::Highlighter, "Highlighter"),
                 ] {
-                    if ui.selectable_value(&mut app.tool, tool, app.t(label)).clicked() {
+                    if ui
+                        .selectable_value(&mut app.tool, tool, tr(lang, label))
+                        .clicked()
+                    {
                         app.selection.clear();
                     }
                 }
 
                 let eraser_label = if app.last_eraser == ActiveTool::PixelEraser {
-                    app.t("Pixel eraser")
+                    tr(lang, "Pixel eraser")
                 } else {
-                    app.t("Object eraser")
+                    tr(lang, "Object eraser")
                 };
                 ui.menu_button(eraser_label, |ui| {
-                    if ui.selectable_label(app.last_eraser == ActiveTool::ObjectEraser, app.t("Object eraser")).clicked() {
+                    if ui
+                        .selectable_label(
+                            app.last_eraser == ActiveTool::ObjectEraser,
+                            tr(lang, "Object eraser"),
+                        )
+                        .clicked()
+                    {
                         app.last_eraser = ActiveTool::ObjectEraser;
                         app.tool = ActiveTool::ObjectEraser;
                         ui.close_menu();
                     }
-                    if ui.selectable_label(app.last_eraser == ActiveTool::PixelEraser, app.t("Pixel eraser")).clicked() {
+                    if ui
+                        .selectable_label(
+                            app.last_eraser == ActiveTool::PixelEraser,
+                            tr(lang, "Pixel eraser"),
+                        )
+                        .clicked()
+                    {
                         app.last_eraser = ActiveTool::PixelEraser;
                         app.tool = ActiveTool::PixelEraser;
                         ui.close_menu();
@@ -36,8 +52,8 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                 });
 
                 ui.separator();
-                ui.selectable_value(&mut app.tool, ActiveTool::Lasso, app.t("Lasso"));
-                ui.menu_button(app.t("Shapes"), |ui| {
+                ui.selectable_value(&mut app.tool, ActiveTool::Lasso, tr(lang, "Lasso"));
+                ui.menu_button(tr(lang, "Shapes"), |ui| {
                     for (kind, name) in [
                         (ShapeKind::Line, "Line"),
                         (ShapeKind::Arrow, "Arrow"),
@@ -45,17 +61,23 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                         (ShapeKind::Ellipse, "Ellipse"),
                         (ShapeKind::Triangle, "Triangle"),
                     ] {
-                        if ui.selectable_label(app.tool == ActiveTool::Shape && app.shape_kind == kind, app.t(name)).clicked() {
+                        if ui
+                            .selectable_label(
+                                app.tool == ActiveTool::Shape && app.shape_kind == kind,
+                                tr(lang, name),
+                            )
+                            .clicked()
+                        {
                             app.shape_kind = kind;
                             app.tool = ActiveTool::Shape;
                             ui.close_menu();
                         }
                     }
                 });
-                ui.selectable_value(&mut app.tool, ActiveTool::Text, app.t("Text"));
-                ui.selectable_value(&mut app.tool, ActiveTool::Hand, app.t("Pan"));
+                ui.selectable_value(&mut app.tool, ActiveTool::Text, tr(lang, "Text"));
+                ui.selectable_value(&mut app.tool, ActiveTool::Hand, tr(lang, "Pan"));
                 ui.separator();
-                ui.toggle_value(&mut app.ruler, app.t("Ruler"));
+                ui.toggle_value(&mut app.ruler, tr(lang, "Ruler"));
                 ui.separator();
 
                 // Color swatches
@@ -67,10 +89,18 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                     let fill = Color32::from_rgb(r, g, b);
                     ui.painter().circle_filled(rect.center(), 8.0, fill);
                     if *hex == "#ffffff" {
-                        ui.painter().circle_stroke(rect.center(), 8.0, Stroke::new(1.0, Color32::from_rgb(0xca, 0xd1, 0xdb)));
+                        ui.painter().circle_stroke(
+                            rect.center(),
+                            8.0,
+                            Stroke::new(1.0_f32, Color32::from_rgb(0xca, 0xd1, 0xdb)),
+                        );
                     }
                     if selected {
-                        ui.painter().circle_stroke(rect.center(), 10.5, Stroke::new(2.0, Color32::from_rgb(0x31, 0x79, 0xdb)));
+                        ui.painter().circle_stroke(
+                            rect.center(),
+                            10.5,
+                            Stroke::new(2.0_f32, Color32::from_rgb(0x31, 0x79, 0xdb)),
+                        );
                     }
                     if resp.clicked() {
                         app.set_color(hex);
@@ -89,9 +119,12 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
 
                 ui.separator();
                 if app.tool == ActiveTool::PixelEraser {
-                    ui.add(egui::Slider::new(&mut app.eraser_width, 2.0..=100.0).text(app.t("Width")));
+                    ui.add(
+                        egui::Slider::new(&mut app.eraser_width, 2.0..=100.0)
+                            .text(tr(lang, "Width")),
+                    );
                 } else {
-                    ui.add(egui::Slider::new(&mut app.width, 1.0..=24.0).text(app.t("Width")));
+                    ui.add(egui::Slider::new(&mut app.width, 1.0..=24.0).text(tr(lang, "Width")));
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -105,7 +138,10 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                             (PageTemplate::Dark, "Blackboard"),
                             (PageTemplate::Music, "Music staff"),
                         ] {
-                            if ui.selectable_label(current_tpl == tpl, app.t(name)).clicked() {
+                            if ui
+                                .selectable_label(current_tpl == tpl, app.t(name))
+                                .clicked()
+                            {
                                 app.push_history();
                                 app.current_page_mut().template = tpl;
                                 app.mark_changed();
@@ -137,9 +173,24 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
             .default_width(250.0)
             .show(ctx, |ui| {
                 let mut changed = false;
-                changed |= ui.add(egui::Slider::new(&mut app.color_picker.h, 0.0..=359.0).text(app.t("Hue"))).changed();
-                changed |= ui.add(egui::Slider::new(&mut app.color_picker.s, 0.0..=1.0).text(app.t("Saturation"))).changed();
-                changed |= ui.add(egui::Slider::new(&mut app.color_picker.v, 0.0..=1.0).text(app.t("Brightness"))).changed();
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut app.color_picker.h, 0.0..=359.0)
+                            .text(tr(lang, "Hue")),
+                    )
+                    .changed();
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut app.color_picker.s, 0.0..=1.0)
+                            .text(tr(lang, "Saturation")),
+                    )
+                    .changed();
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut app.color_picker.v, 0.0..=1.0)
+                            .text(tr(lang, "Brightness")),
+                    )
+                    .changed();
                 if changed {
                     app.sync_picker_hex();
                 }
@@ -152,8 +203,10 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                 });
                 let [r, g, b, _] = parse_rgba8(&app.color);
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
-                ui.painter().rect_filled(rect, 4.0, Color32::from_rgb(r, g, b));
+                let (rect, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, 4.0, Color32::from_rgb(r, g, b));
             });
         if !keep_open {
             app.color_picker.open = false;

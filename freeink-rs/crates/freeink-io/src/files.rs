@@ -188,15 +188,8 @@ pub fn decode_data_url_jpeg(src: &str) -> Result<(Vec<u8>, u32, u32), IoError> {
         rgb.push(((px[2] as u32 * a + 255 * inv + 127) / 255) as u8);
     }
     let mut out = Cursor::new(Vec::new());
-    image::write_buffer_with_format(
-        &mut out,
-        &rgb,
-        tw,
-        th,
-        ColorType::Rgb8,
-        ImageFormat::Jpeg,
-    )
-    .map_err(|e| IoError::Image(e.to_string()))?;
+    image::write_buffer_with_format(&mut out, &rgb, tw, th, ColorType::Rgb8, ImageFormat::Jpeg)
+        .map_err(|e| IoError::Image(e.to_string()))?;
     Ok((out.into_inner(), tw, th))
 }
 

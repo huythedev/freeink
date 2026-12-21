@@ -109,10 +109,7 @@ impl PalmRejector {
                 true
             }
             InputSource::Touch => {
-                if self.pen_down || (ev.time_ms - self.last_pen_ms) < self.grace_ms {
-                    return false;
-                }
-                true
+                !(self.pen_down || (ev.time_ms - self.last_pen_ms) < self.grace_ms)
             }
             InputSource::Mouse => true,
         }
@@ -138,16 +135,36 @@ impl LiveStrokeBuffer {
 
     pub fn push(&mut self, ev: &PointerEvent) -> bool {
         let mut p = if ev.source == InputSource::Pen {
-            clamp(if ev.pressure.is_finite() { ev.pressure } else { 0.5 }, 0.03, 1.0)
+            clamp(
+                if ev.pressure.is_finite() {
+                    ev.pressure
+                } else {
+                    0.5
+                },
+                0.03,
+                1.0,
+            )
         } else if self.simulate_velocity {
             VelocityPressureSim::compute(self.points.last(), ev.x, ev.y, ev.time_ms)
         } else {
             0.5
         };
 
-        let mut tx = if ev.source == InputSource::Pen { clamp(ev.tilt_x, -90.0, 90.0) } else { 0.0 };
-        let mut ty = if ev.source == InputSource::Pen { clamp(ev.tilt_y, -90.0, 90.0) } else { 0.0 };
-        let mut twist = if ev.source == InputSource::Pen { ev.twist } else { 0.0 };
+        let mut tx = if ev.source == InputSource::Pen {
+            clamp(ev.tilt_x, -90.0, 90.0)
+        } else {
+            0.0
+        };
+        let mut ty = if ev.source == InputSource::Pen {
+            clamp(ev.tilt_y, -90.0, 90.0)
+        } else {
+            0.0
+        };
+        let mut twist = if ev.source == InputSource::Pen {
+            ev.twist
+        } else {
+            0.0
+        };
 
         let mut t = ev.time_ms;
         if let Some(last) = self.points.last() {
@@ -202,17 +219,42 @@ mod tests {
     fn palm_rejector_blocks_touch_during_and_after_pen() {
         let mut pr = PalmRejector::new(250.0);
         let pen_down = PointerEvent {
-            pointer_id: 1, source: InputSource::Pen, phase: PointerPhase::Down,
-            x: 10.0, y: 10.0, pressure: 0.6, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0,
-            eraser_tip: false, time_ms: 100.0,
+            pointer_id: 1,
+            source: InputSource::Pen,
+            phase: PointerPhase::Down,
+            x: 10.0,
+            y: 10.0,
+            pressure: 0.6,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 100.0,
         };
-        let touch = PointerEvent { source: InputSource::Touch, pointer_id: 2, time_ms: 110.0, ..pen_down };
-        let pen_up = PointerEvent { phase: PointerPhase::Up, time_ms: 120.0, ..pen_down };
-        let late_touch = PointerEvent { source: InputSource::Touch, pointer_id: 2, time_ms: 500.0, ..pen_down };
+        let touch = PointerEvent {
+            source: InputSource::Touch,
+            pointer_id: 2,
+            time_ms: 110.0,
+            ..pen_down
+        };
+        let pen_up = PointerEvent {
+            phase: PointerPhase::Up,
+            time_ms: 120.0,
+            ..pen_down
+        };
+        let late_touch = PointerEvent {
+            source: InputSource::Touch,
+            pointer_id: 2,
+            time_ms: 500.0,
+            ..pen_down
+        };
         assert!(pr.should_accept(&pen_down));
         assert!(!pr.should_accept(&touch));
         assert!(pr.should_accept(&pen_up));
-        assert!(!pr.should_accept(&PointerEvent { time_ms: 200.0, ..touch }));
+        assert!(!pr.should_accept(&PointerEvent {
+            time_ms: 200.0,
+            ..touch
+        }));
         assert!(pr.should_accept(&late_touch));
     }
 
@@ -220,14 +262,30 @@ mod tests {
     fn live_buffer_preserves_pen_lift_pressure_and_strips_time() {
         let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
         buf.push(&PointerEvent {
-            pointer_id: 1, source: InputSource::Pen, phase: PointerPhase::Down,
-            x: 10.0, y: 10.0, pressure: 0.8, tilt_x: 10.0, tilt_y: 20.0, twist: 0.0,
-            eraser_tip: false, time_ms: 10.0,
+            pointer_id: 1,
+            source: InputSource::Pen,
+            phase: PointerPhase::Down,
+            x: 10.0,
+            y: 10.0,
+            pressure: 0.8,
+            tilt_x: 10.0,
+            tilt_y: 20.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 10.0,
         });
         buf.push(&PointerEvent {
-            pointer_id: 1, source: InputSource::Pen, phase: PointerPhase::Up,
-            x: 14.0, y: 10.0, pressure: 0.0, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0,
-            eraser_tip: false, time_ms: 20.0,
+            pointer_id: 1,
+            source: InputSource::Pen,
+            phase: PointerPhase::Up,
+            x: 14.0,
+            y: 10.0,
+            pressure: 0.0,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 20.0,
         });
         let saved = buf.finalize();
         assert_eq!(saved.len(), 2);
@@ -239,14 +297,30 @@ mod tests {
     fn mouse_velocity_pressure_thins_fast_strokes() {
         let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
         buf.push(&PointerEvent {
-            pointer_id: 1, source: InputSource::Mouse, phase: PointerPhase::Down,
-            x: 0.0, y: 0.0, pressure: 0.5, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0,
-            eraser_tip: false, time_ms: 0.0,
+            pointer_id: 1,
+            source: InputSource::Mouse,
+            phase: PointerPhase::Down,
+            x: 0.0,
+            y: 0.0,
+            pressure: 0.5,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 0.0,
         });
         buf.push(&PointerEvent {
-            pointer_id: 1, source: InputSource::Mouse, phase: PointerPhase::Move,
-            x: 40.0, y: 0.0, pressure: 0.5, tilt_x: 0.0, tilt_y: 0.0, twist: 0.0,
-            eraser_tip: false, time_ms: 8.0,
+            pointer_id: 1,
+            source: InputSource::Mouse,
+            phase: PointerPhase::Move,
+            x: 20.0,
+            y: 0.0,
+            pressure: 0.5,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 8.0,
         });
         assert!(buf.points[1].p < buf.points[0].p);
         assert!(!buf.predicted.is_empty());

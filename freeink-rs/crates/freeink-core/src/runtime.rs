@@ -44,19 +44,17 @@ pub fn parse_page_range(input: &str, total: usize) -> Result<Vec<usize>, Runtime
             continue;
         }
         let (start, end) = if let Some((a, b)) = token.split_once('-') {
-            let s: usize = a
-                .trim()
-                .parse()
-                .map_err(|_| RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into()))?;
-            let e: usize = b
-                .trim()
-                .parse()
-                .map_err(|_| RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into()))?;
+            let s: usize = a.trim().parse().map_err(|_| {
+                RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into())
+            })?;
+            let e: usize = b.trim().parse().map_err(|_| {
+                RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into())
+            })?;
             (s, e)
         } else {
-            let p: usize = token
-                .parse()
-                .map_err(|_| RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into()))?;
+            let p: usize = token.parse().map_err(|_| {
+                RuntimeError::Invalid("Invalid page range. Use numbers like 1-3, 5".into())
+            })?;
             (p, p)
         };
         if start < 1 || end < 1 || start > total || end > total || start > end {
@@ -91,10 +89,19 @@ pub fn stroke_bounds(points: &[RawSample], width: f64, tool: InkTool) -> BoxRect
         y2 = y2.max(p.y);
     }
     if !x.is_finite() {
-        return BoxRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+        return BoxRect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        };
     }
     let w = if width > 0.0 { width } else { 3.0 };
-    let pad = w * if tool == InkTool::Highlighter { 2.5 } else { 1.1 } + 5.0;
+    let pad = w * if tool == InkTool::Highlighter {
+        2.5
+    } else {
+        1.1
+    } + 5.0;
     BoxRect {
         x: x - pad,
         y: y - pad,
@@ -125,7 +132,9 @@ pub fn page_window(
     PageWindow {
         start: clamp_i(((scroll_top - top) / step).floor() as isize - overscan),
         end: clamp_i(((scroll_top + height - top) / step).floor() as isize + overscan) as isize,
-        current: clamp_i(((scroll_top + height * 0.42 - top - page_height / 2.0) / step).round() as isize),
+        current: clamp_i(
+            ((scroll_top + height * 0.42 - top - page_height / 2.0) / step).round() as isize,
+        ),
     }
 }
 
@@ -177,7 +186,10 @@ where
     let mut result = Vec::with_capacity(items.len());
     for item in items {
         let b = bounds(item);
-        if b.x + b.w < area.x || area.x + area.w < b.x || b.y + b.h < area.y || area.y + area.h < b.y
+        if b.x + b.w < area.x
+            || area.x + area.w < b.x
+            || b.y + b.h < area.y
+            || area.y + area.h < b.y
         {
             result.push(item.clone());
             continue;
@@ -195,7 +207,12 @@ where
     (result, changed)
 }
 
-fn check_number(v: Option<&Value>, fallback: Option<f64>, min: f64, max: f64) -> Result<f64, RuntimeError> {
+fn check_number(
+    v: Option<&Value>,
+    fallback: Option<f64>,
+    min: f64,
+    max: f64,
+) -> Result<f64, RuntimeError> {
     let n = match v {
         None | Some(Value::Null) => fallback.ok_or_else(|| {
             RuntimeError::Invalid("Invalid note coordinates or dimensions".into())
@@ -240,7 +257,9 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
     let raw_pages = source
         .get("pages")
         .and_then(Value::as_array)
-        .ok_or_else(|| RuntimeError::Invalid("Invalid note or too many pages (200 maximum)".into()))?;
+        .ok_or_else(|| {
+            RuntimeError::Invalid("Invalid note or too many pages (200 maximum)".into())
+        })?;
     if raw_pages.is_empty() || raw_pages.len() > LIMITS.pages {
         return Err(RuntimeError::Invalid(
             "Invalid note or too many pages (200 maximum)".into(),
@@ -281,7 +300,8 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                         .and_then(Value::as_array)
                         .ok_or_else(|| {
                             RuntimeError::Invalid(
-                                "Invalid ink or note exceeds the 1,000,000-point import limit".into(),
+                                "Invalid ink or note exceeds the 1,000,000-point import limit"
+                                    .into(),
                             )
                         })?;
                     total_points += pts.len();
@@ -315,7 +335,9 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                     };
                     Item::Stroke {
                         id: None,
-                        ink_version: if raw_item.get("inkVersion").and_then(Value::as_u64) == Some(2) {
+                        ink_version: if raw_item.get("inkVersion").and_then(Value::as_u64)
+                            == Some(2)
+                        {
                             2
                         } else {
                             1
@@ -449,7 +471,11 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                     Some(v) => Some(check_number(Some(v), Some(1.0), 1e-9, 1e9)?),
                     None => None,
                 };
-                let value = ErasureMask { width, points, aspect };
+                let value = ErasureMask {
+                    width,
+                    points,
+                    aspect,
+                };
                 let key = serde_json::to_string(&value).unwrap_or_default();
                 if let Some(existing) = shared_masks.get(&key) {
                     validated_masks.push(existing.clone());
@@ -518,7 +544,9 @@ pub fn validate_backup(data: &Value) -> Result<ValidatedBackup, RuntimeError> {
                     }
                     for item in &page.items {
                         match item {
-                            Item::Stroke { points, erasures, .. } => {
+                            Item::Stroke {
+                                points, erasures, ..
+                            } => {
                                 total_points += points.len();
                                 for m in erasures {
                                     total_points += m.points.len();
