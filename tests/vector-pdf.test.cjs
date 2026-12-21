@@ -10,9 +10,14 @@ const {createVectorPdf}=require('../vector-pdf.js');
     {kind:'text',x:80,y:380,w:600,size:22,color:'#1b2c3d',text:'VECTOR PDF CHECK'}
   ]},{template:'graph',items:[{kind:'stroke',tool:'highlighter',color:'#fbbc28',width:8,points:[{x:100,y:200},{x:200,y:290}]}]}];
   const out=await createVectorPdf(one);const buf=Buffer.from(await out.arrayBuffer());
-  assert.equal(buf.slice(0,8).toString(),'%PDF-1.4');assert.match(buf.toString('latin1'),/BT \/F1 22 Tf/);
-  assert.match(buf.toString('latin1'),/ c\n/);assert.equal((buf.toString('latin1').match(/\/Type \/Page /g)||[]).length,2);
+  const text=buf.toString('latin1');
+  assert.equal(buf.slice(0,8).toString(),'%PDF-1.4');assert.match(text,/BT \/F1 22 Tf/);
+  assert.match(text,/ c\n/);assert.equal((text.match(/\/Type \/Page /g)||[]).length,2);
+  assert.match(text,/72 0 m 72 1056 l S/,'ruled margin must match canvas x=72');
+  const noBg=await createVectorPdf(one,{includeBackground:false});
+  const noBgText=Buffer.from(await noBg.arrayBuffer()).toString('latin1');
+  assert(!noBgText.includes('72 0 m 72 1056 l S'),'includeBackground:false must omit ruled paper lines');
   const outPath=path.join(os.tmpdir(),'freeink-vector-smoke.pdf');
   fs.writeFileSync(outPath,buf);
-  console.log('PDF test passes: 2 pages, vector strokes, text objects, no full-page JPEG.');
+  console.log('PDF test passes: 2 pages, vector strokes, text objects, aligned templates and background toggle.');
 })().catch(e=>{console.error(e);process.exitCode=1});

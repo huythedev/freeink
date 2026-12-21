@@ -37,31 +37,44 @@ async function jpegImage(src){
     return {bytes:new Uint8Array(await result.arrayBuffer()),w:target.w,h:target.h};
   }finally{image.close();canvas.width=canvas.height=1}
 }
+async function normalizeNoteImages(note,normalized){
+  for(const page of note.pages)for(const item of page.items)if(item.kind==='image'){
+    if(!normalized.has(item.src)){
+      const blob=await (await fetch(item.src)).blob(),size=Runtime.imageSize(await blob.slice(0,1024*1024).arrayBuffer());
+      if(!size)throw Error('Could not read embedded image dimensions');
+      if(size.w*size.h>100000000)throw Error('Image exceeds the 100-megapixel import limit');
+      const fit=Runtime.fittedImage(size.w,size.h);
+      normalized.set(item.src,fit.w!==size.w||fit.h!==size.h||size.orientation>1?(await importImage({file:blob})).src:item.src);
+    }
+    item.src=normalized.get(item.src);
+  }
+}
 self.onmessage=async({data})=>{
   try{
     const {kind,payload}=data;let result;
     if(kind==='note-import'){
-      result=Runtime.validateNote(JSON.parse(payload.text??await payload.file.text()));
+      const parsed=JSON.parse(payload.text??await payload.file.text());
+      const validated=Runtime.validateBackup(parsed);
       const normalized=new Map();
-      for(const page of result.pages)for(const item of page.items)if(item.kind==='image'){
-        if(!normalized.has(item.src)){
-          const blob=await (await fetch(item.src)).blob(),size=Runtime.imageSize(await blob.slice(0,1024*1024).arrayBuffer());
-          if(!size)throw Error('Could not read embedded image dimensions');
-          if(size.w*size.h>100000000)throw Error('Image exceeds the 100-megapixel import limit');
-          const fit=Runtime.fittedImage(size.w,size.h);
-          normalized.set(item.src,fit.w!==size.w||fit.h!==size.h||size.orientation>1?(await importImage({file:blob})).src:item.src);
-        }
-        item.src=normalized.get(item.src);
+      if(validated.kind==='library-backup'){
+        for(const note of validated.notes)await normalizeNoteImages(note,normalized);
+        result={kind:'library-backup',notes:validated.notes};
+      }else{
+        await normalizeNoteImages(validated.note,normalized);
+        result=validated.note;
       }
     }
     else if(kind==='image-import')result=await importImage(payload);
     else if(kind==='note-export')result=new Blob([JSON.stringify({app:'FreeInk',version:2,exported:payload.exported,note:payload.note})],{type:'application/json'});
+    else if(kind==='backup-export')result=new Blob([JSON.stringify({app:'FreeInk',version:2,kind:'library-backup',exported:payload.exported,notes:payload.notes})],{type:'application/json'});
     else if(kind==='pdf-export'){
       if(!self.FreeInkInk)importScripts('./ink-engine.js');
       if(!self.FreeInkVectorPDF)importScripts('./vector-pdf.js');
       const ctx=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(1,1).getContext('2d'):null;
       const measure=ctx?(text,size)=>{ctx.font=`${size}px Arial, sans-serif`;return ctx.measureText(text).width}:undefined;
-      result=await self.FreeInkVectorPDF.createVectorPdf(payload.note.pages,{images:jpegImage,measure,
+      const pages=Array.isArray(payload.pages)?payload.pages:payload.note.pages;
+      result=await self.FreeInkVectorPDF.createVectorPdf(pages,{images:jpegImage,measure,
+        includeBackground:payload.includeBackground!==false,
         onProgress:progress=>self.postMessage({type:'progress',...progress})});
     }else if(kind==='docx-import'){
       const buffer=payload.buffer??await payload.file.arrayBuffer();Runtime.checkDocxZip(buffer);

@@ -175,5 +175,44 @@
     }));
     return {title:String(source.title||'Imported note').slice(0,200),pages};
   }
-  return {LIMITS,snapshotPages,writableItem,duplicatePage,strokeBounds,pageWindow,eraseItems,translateErasures,scaleErasures,LruCache,abortError,checkAbort,yieldToMain,imageSize,embeddedImageSize,orientedImageSize,fittedImage,checkDocxZip,validateNote};
+  function parsePageRange(input,total){
+    if(!Number.isInteger(total)||total<1)throw Error('No pages available');
+    const raw=String(input||'').trim();
+    if(!raw)throw Error('Enter at least one page number (e.g. 1-3, 5)');
+    const selected=new Set();
+    for(const part of raw.split(',')){
+      const token=part.trim();if(!token)continue;
+      const match=/^(\d+)(?:\s*-\s*(\d+))?$/.exec(token);
+      if(!match)throw Error('Invalid page range. Use numbers like 1-3, 5');
+      const start=Number(match[1]),end=match[2]?Number(match[2]):start;
+      if(start<1||end<1||start>total||end>total||start>end)throw Error(`Page numbers must be between 1 and ${total}`);
+      for(let p=start;p<=end;p++)selected.add(p-1);
+    }
+    if(!selected.size)throw Error('Enter at least one page number (e.g. 1-3, 5)');
+    return [...selected].sort((a,b)=>a-b);
+  }
+  function validateBackup(data){
+    if(data?.kind==='library-backup'&&Array.isArray(data.notes)){
+      if(!data.notes.length||data.notes.length>LIMITS.pages)throw Error('Backup must contain between 1 and 200 notes');
+      let totalPages=0,totalItems=0,totalPoints=0;
+      const notes=data.notes.map(raw=>{
+        const note=validateNote({note:raw});
+        totalPages+=note.pages.length;
+        if(totalPages>2000)throw Error('Backup exceeds the 2,000-page import limit');
+        for(const page of note.pages){
+          totalItems+=page.items.length;
+          if(totalItems>100000)throw Error('Backup exceeds the 100,000-item import limit');
+          for(const item of page.items){
+            totalPoints+=item.points?.length||0;
+            for(const mask of item.erasures||[])totalPoints+=mask.points.length;
+            if(totalPoints>3000000)throw Error('Backup exceeds the 3,000,000-point import limit');
+          }
+        }
+        return note;
+      });
+      return {kind:'library-backup',notes};
+    }
+    return {kind:'note',note:validateNote(data)};
+  }
+  return {LIMITS,snapshotPages,writableItem,duplicatePage,strokeBounds,pageWindow,eraseItems,translateErasures,scaleErasures,LruCache,abortError,checkAbort,yieldToMain,imageSize,embeddedImageSize,orientedImageSize,fittedImage,checkDocxZip,validateNote,parsePageRange,validateBackup};
 });

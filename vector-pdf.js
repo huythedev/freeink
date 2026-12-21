@@ -54,19 +54,38 @@
     for(const c of [[p.x+r,p.y+k*r,p.x+k*r,p.y+r,p.x,p.y+r],[p.x-k*r,p.y+r,p.x-r,p.y+k*r,p.x-r,p.y],[p.x-r,p.y-k*r,p.x-k*r,p.y-r,p.x,p.y-r],[p.x+k*r,p.y-r,p.x+r,p.y-k*r,p.x+r,p.y]])s+=c.map(fmt).join(' ')+' c\n';
     return s+(fill?'h f\n':'h\n');
   }
+  function arcBezier(cx,cy,r,a0,a1){
+    let delta=a1-a0;
+    while(delta>0)delta-=Math.PI*2;
+    while(delta<=-Math.PI*2)delta+=Math.PI*2;
+    if(Math.abs(delta)<1e-4)return '';
+    const steps=Math.max(1,Math.ceil(Math.abs(delta)/(Math.PI/2))),step=delta/steps,k=(4/3)*Math.tan(step/4);
+    let s='';
+    for(let i=0;i<steps;i++){
+      const t0=a0+i*step,t1=t0+step,cos0=Math.cos(t0),sin0=Math.sin(t0),cos1=Math.cos(t1),sin1=Math.sin(t1);
+      const x0=cx+r*cos0,y0=cy+r*sin0,x3=cx+r*cos1,y3=cy+r*sin1;
+      const c1x=x0-k*r*sin0,c1y=y0+k*r*cos0,c2x=x3+k*r*sin1,c2y=y3-k*r*cos1;
+      s+=`${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(x3)} ${fmt(y3)} c\n`;
+    }
+    return s;
+  }
   function pressureStroke(item){
     if(!Ink)throw Error('Ink engine missing');
     const o=Ink.outline(item.points,item);
-    if(!o.points.length)return '';
+    if(!o.ribbons?.length)return '';
     let s=`q /GS100 gs ${rgb(item.color)} rg\n`,parts=0;
-    // Match canvas: bounded opaque paths inside an isolated transparency group.
+    // Match canvas: smooth closed spline ribbons batched inside an isolated group.
     const added=()=>{if(++parts===Ink.PATH_BATCH_SIZE){s+='f\n';parts=0}};
-    for(const quad of o.segments){
-      s+=`${fmt(quad[0].x)} ${fmt(quad[0].y)} m\n`;
-      for(let i=1;i<4;i++)s+=`${fmt(quad[i].x)} ${fmt(quad[i].y)} l\n`;
+    for(const ribbon of o.ribbons){
+      if(ribbon.type==='dot'){s+=filledCircle(ribbon,ribbon.r,false);added();continue}
+      const lp=ribbon.left,rp=ribbon.right,pts=ribbon.points,end=pts[pts.length-1],start=pts[0];
+      s+=`${fmt(lp[0].x)} ${fmt(lp[0].y)} m\n`;
+      for(let i=1;i<lp.length;i++)s+=`${fmt(lp[i].x)} ${fmt(lp[i].y)} l\n`;
+      s+=arcBezier(end.x,end.y,end.r,ribbon.endLeftAngle,ribbon.endRightAngle);
+      for(let i=rp.length-1;i>=0;i--)s+=`${fmt(rp[i].x)} ${fmt(rp[i].y)} l\n`;
+      s+=arcBezier(start.x,start.y,start.r,ribbon.startRightAngle,ribbon.startLeftAngle);
       s+='h\n';added();
     }
-    for(let i=0;i<o.points.length;i++){s+=filledCircle(o.points[i],o.radii[i],false);added()}
     if(parts)s+='f\n';
     return s+'Q\n';
   }
@@ -104,14 +123,15 @@
     }
     return s+'Q\n';
   }
-  function paper(t){
+  function paper(t,includeBackground=true){
+    if(!includeBackground)return 'q 1 1 1 rg 0 0 816 1056 re f\nQ\n';
     let s='q 1 1 1 rg 0 0 816 1056 re f\n';
-    if(t==='dark') s='q .105 .137 .19 rg 0 0 816 1056 re f\n';
-    const grid=(step,color,width)=>{s+=`${color} RG ${width} w\n`;for(let x=step;x<PW;x+=step)s+=`${x} 0 m ${x} ${PH} l S\n`;for(let y=step;y<PH;y+=step)s+=`0 ${y} m ${PW} ${y} l S\n`};
-    if(t==='ruled'){s+='.81 .87 .93 RG .65 w\n';for(let y=88;y<PH;y+=32)s+=`48 ${y} m 782 ${y} l S\n`;s+='.96 .68 .68 RG .7 w 86 0 m 86 1056 l S\n';}
-    else if(t==='graph')grid(24,'.87 .91 .95',.5);
-    else if(t==='dots'){s+='.8 .84 .89 rg\n';for(let y=24;y<PH;y+=24)for(let x=24;x<PW;x+=24)s+=`${x} ${y} .8 .8 re f\n`}
-    else if(t==='music'){s+='.78 .84 .9 RG .6 w\n';for(let y=90;y<PH-40;y+=122)for(let k=0;k<5;k++)s+=`56 ${y+k*12} m 770 ${y+k*12} l S\n`;}
+    if(t==='dark') s='q .141 .2 .251 rg 0 0 816 1056 re f\n';
+    const grid=(step,color,width)=>{s+=`${color} RG ${width} w\n`;for(let x=0;x<PW;x+=step)s+=`${x+.5} 0 m ${x+.5} ${PH} l S\n`;for(let y=0;y<PH;y+=step)s+=`0 ${y+.5} m ${PW} ${y+.5} l S\n`};
+    if(t==='ruled'){s+='.847 .902 .969 RG .75 w\n';for(let y=31.5;y<PH;y+=32)s+=`0 ${y} m ${PW} ${y} l S\n`;s+='1 .808 .816 RG .75 w 72 0 m 72 1056 l S\n';}
+    else if(t==='graph')grid(32,'.875 .91 .961',.75);
+    else if(t==='dots'){s+='.722 .804 .898 rg\n';for(let y=12;y<PH;y+=24)for(let x=12;x<PW;x+=24)s+=`${x-1.1} ${y-1.1} 2.2 2.2 re f\n`}
+    else if(t==='music'){s+='.847 .902 .969 RG .75 w\n';for(let y0=19.5;y0<PH;y0+=168)for(let k=0;k<5;k++)s+=`0 ${y0+k*12} m ${PW} ${y0+k*12} l S\n`;}
     return s+'Q\n';
   }
   function textItem(e, measure){
@@ -173,7 +193,7 @@
         registerRef(name,id);return `q /${state.name} gs /${name} Do Q\n`;
       };
       kids.push(`${pageId} 0 R`);
-      let stream='q .75 0 0 -.75 0 792 cm\n'+paper(page.template);
+      let stream='q .75 0 0 -.75 0 792 cm\n'+paper(page.template,options.includeBackground!==false);
       const addInkGroup=item=>{
         const path=pressureStroke(item);if(!path)return '';
         const id=w.alloc(),name='Ink'+imageRefs.length,bytes=latinBytes(path);

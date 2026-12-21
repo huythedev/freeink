@@ -19,7 +19,7 @@ const templateLabels = {ruled:'Ruled paper',blank:'Blank paper',graph:'Graph pap
 const pageEl = $('pages'), area = $('document-area');
 function inkDelayPreference(){try{return localStorage.getItem('freeink-ink-stabilization')==='off'?0:Ink.STABILIZATION_MS}catch{return Ink.STABILIZATION_MS}}
 function eraserPreference(){try{return localStorage.getItem('freeink-eraser-mode')==='pixel-eraser'?'pixel-eraser':'eraser'}catch{return 'eraser'}}
-let state = {notes:[],currentId:null,tool:'pen',eraserMode:eraserPreference(),lastInkTool:'pen',color:'#262e3a',width:3,eraserWidth:20,shape:'line',zoom:1,sidebar:false,ruler:false,selection:[],gesture:null,db:null,history:[],future:[],saveTimer:null,popup:null,toastTimer:null,saving:false,inkDelay:inkDelayPreference(),revision:0,savedRevision:0,dirtyNotes:new Set(),savePromise:null,saveError:null,store:null,operation:null};
+let state = {notes:[],currentId:null,tool:'pen',eraserMode:eraserPreference(),lastInkTool:'pen',color:'#262e3a',width:3,eraserWidth:20,shape:'line',zoom:1,sidebar:false,ruler:false,selection:[],gesture:null,db:null,history:[],future:[],saveTimer:null,popup:null,toastTimer:null,saving:false,inkDelay:inkDelayPreference(),revision:0,savedRevision:0,dirtyNotes:new Set(),savePromise:null,saveError:null,store:null,operation:null,fileLinks:new Map()};
 const imageCache=new Runtime.LruCache({onEvict:entry=>entry.controller?.abort()});
 let rasterQueue=Promise.resolve();
 let pageShells=[],activePages=new Set(),viewportFrame=0,pageTop=29,pageGap=26;
@@ -38,10 +38,45 @@ function initialNote(){
   ];
   return n;
 }
-function toast(message){const element=$('toast');element.textContent=t(message);element.classList.add('visible');clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>element.classList.remove('visible'),2700)}
+function toast(message,options={}){
+  const element=$('toast'),actions=Array.isArray(options?.actions)?options.actions.filter(Boolean):[];
+  element.textContent='';
+  const label=document.createElement('span');label.textContent=t(message,options?.vars);element.appendChild(label);
+  if(actions.length){
+    const wrap=document.createElement('span');wrap.className='toast-actions';
+    for(const action of actions){
+      const btn=document.createElement('button');btn.type='button';btn.className='toast-action';btn.textContent=t(action.label);
+      btn.onclick=()=>{element.classList.remove('visible','has-actions');action.fn?.()};
+      wrap.appendChild(btn);
+    }
+    element.appendChild(wrap);
+  }
+  element.classList.toggle('has-actions',actions.length>0);
+  element.classList.add('visible');
+  clearTimeout(state.toastTimer);
+  const duration=Number(options?.duration)||(actions.length?6500:2700);
+  state.toastTimer=setTimeout(()=>element.classList.remove('visible','has-actions'),duration);
+}
 function formatDate(ts){const d=new Date(ts);return d.toLocaleDateString(I?.getLanguage()==='vi'?'vi-VN':'en-US',{month:'short',day:'numeric'})}
-function documentName(){return (current()?.title||'FreeInk Note').replace(/[\\/:*?"<>|]/g,'_').trim().slice(0,90)||'FreeInk Note'}
-function showSaved(msg='Saved'){const el=$('saved-indicator');el.innerHTML=`<span class="saved-dot"></span> ${esc(t(msg))}`}
+function documentName(raw){return (raw??current()?.title??'FreeInk Note').replace(/[\\/:*?"<>|]/g,'_').trim().slice(0,90)||'FreeInk Note'}
+function showSaved(msg){
+  const el=$('saved-indicator');if(!el)return;
+  const link=state.fileLinks?.get(state.currentId);
+  let stateName='saved',text='',tip='';
+  if(msg==='Save failed'||(!msg&&state.saveError)){
+    stateName='error';text=t('Save failed');tip=t('Could not save locally. Export your note to keep a copy.');
+  }else if(msg==='Saving…'||(!msg&&state.saving)){
+    stateName='saving';text=t('Saving…');tip=t('Auto-saved on this device');
+  }else if(msg&&msg!=='Saved'){
+    stateName='saved';text=t(msg);tip=t(msg);
+  }else if(link){
+    if(link.dirty){stateName='unsaved';text=t('Unsaved · {file}',{file:link.fileName});tip=t('Saved in FreeInk · Press Ctrl+S to update {file}',{file:link.fileName})}
+    else{stateName='saved';text=t('Saved · {file}',{file:link.fileName});tip=t('Saved locally and synced to {file}',{file:link.fileName})}
+  }else{
+    stateName='saved';text=t('Saved');tip=t('Auto-saved on this device');
+  }
+  el.dataset.state=stateName;el.title=tip;el.innerHTML=`<span class="saved-dot"></span> ${esc(text)}`;
+}
 
 async function openDB(){return new Promise((resolve,reject)=>{if(!('indexedDB' in window)){reject(Error('IndexedDB missing'));return}const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>req.result.createObjectStore('app');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function getSaved(){
@@ -85,7 +120,7 @@ async function persist(){
 }
 async function flushSave(){const active=document.activeElement;if(active?.matches?.('#note-title,#image-width,#image-height'))active.dispatchEvent(new Event('change',{bubbles:true}));finishActiveText(true);finishGesture();clearTimeout(state.saveTimer);state.saveTimer=null;await persist();if(state.savedRevision<state.revision)await persist()}
 async function saveAll(){try{await flushSave();toast('All changes saved locally')}catch{}}
-function markChanged(){const n=current();if(n)n.modified=Date.now();queueSave()}
+function markChanged(){const n=current();if(n)n.modified=Date.now();const link=state.fileLinks.get(state.currentId);if(link)link.dirty=true;queueSave()}
 // Editing clones an item once before mutation; unchanged stroke arrays are shared.
 function clonePages(pages){return Runtime.snapshotPages(pages)}
 function capture(){const n=current();return {pages:clonePages(n.pages),title:n.title}}
@@ -100,7 +135,7 @@ function toggleSidebar(force){state.sidebar=typeof force==='boolean'?force:!stat
 function switchNote(id){
   if(!state.notes.some(n=>n.id===id))return;
   finishActiveText(true);finishGesture();state.currentId=id;state.history=[];state.future=[];state.selection=[];
-  imageCache.clear();area.scrollTop=0;setUndoButtons();refreshDocument();renderGallery();queueSave(null);
+  imageCache.clear();area.scrollTop=0;setUndoButtons();refreshDocument();renderGallery();showSaved();queueSave(null);
   if(innerWidth<760)toggleSidebar(false);
 }
 function createNote(title,template){const n=newNote(title,template);state.notes.unshift(n);switchNote(n.id);queueSave(n.id);toast('New note created');return n}
@@ -108,9 +143,10 @@ function showNewNoteModal(){let chosen='ruled';modal({title:'Create a new note',
 function noteMenu(id,anchor){
   const n=state.notes.find(x=>x.id===id);if(!n)return;
   showPopup(anchor,[{label:'Open note',icon:'book',fn:()=>switchNote(id)},
+    {label:'Export…',icon:'export',fn:()=>{switchNote(id);showExportModal()}},
     {label:'Duplicate',icon:'copy',fn:()=>{finishGesture();const clone={...n,id:uid(),title:n.title+' (copy)',pages:n.pages.map(p=>Runtime.duplicatePage(p,uid)),created:Date.now(),modified:Date.now()};state.notes.unshift(clone);switchNote(clone.id);queueSave(clone.id);toast('Note duplicated')}},
     {label:'Rename',icon:'text',fn:()=>modal({title:'Rename note',desc:'Give your note a new name.',content:`<input id="rename-input" type="text" maxlength="90" value="${esc(n.title)}">`,action:'Rename',onReady:m=>m.querySelector('input').select(),onConfirm:m=>{n.title=m.querySelector('input').value.trim()||'Untitled note';n.modified=Date.now();renderGallery();updateHeader();queueSave(n.id)}})},
-    {label:'Delete note',icon:'trash',fn:()=>modal({title:'Delete this note?',desc:`“${n.title}” and all its pages will be removed from this device. This cannot be undone.`,action:'Delete note',danger:true,onConfirm:()=>{finishGesture();state.notes=state.notes.filter(x=>x.id!==id);if(!state.notes.length)state.notes.push(newNote());switchNote(state.notes[0].id);toast('Note deleted')}})}]);
+    {label:'Delete note',icon:'trash',fn:()=>modal({title:'Delete this note?',desc:`“${n.title}” and all its pages will be removed from this device. This cannot be undone.`,action:'Delete note',danger:true,onConfirm:()=>{finishGesture();state.fileLinks.delete(id);state.notes=state.notes.filter(x=>x.id!==id);if(!state.notes.length)state.notes.push(newNote());switchNote(state.notes[0].id);toast('Note deleted')}})}]);
 }
 function pageRange(){return Runtime.pageWindow({count:current()?.pages.length||0,scrollTop:area.scrollTop,height:area.clientHeight,pageHeight:PAGE_H*state.zoom,top:pageTop,gap:pageGap})}
 function visiblePage(){return pageRange().current}
@@ -199,7 +235,7 @@ function syncWidth(){const pixel=state.tool==='pixel-eraser',w=pixel?state.erase
 function setWidth(w){if(state.tool==='pixel-eraser')state.eraserWidth=clamp(+w,2,100);else state.width=clamp(+w,1,24);syncWidth()}
 
 // Canvas rendering uses persisted vector strokes. Paper template is a separate CSS layer.
-function getContext(canvas){const dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(PAGE_W*dpr)||canvas.height!==Math.round(PAGE_H*dpr)){canvas.width=Math.round(PAGE_W*dpr);canvas.height=Math.round(PAGE_H*dpr)}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return ctx}
+function getContext(canvas){const dpr=Math.min(Math.max(devicePixelRatio||1,1)*Math.max(state.zoom||1,1),2.5);if(canvas.width!==Math.round(PAGE_W*dpr)||canvas.height!==Math.round(PAGE_H*dpr)){canvas.width=Math.round(PAGE_W*dpr);canvas.height=Math.round(PAGE_H*dpr)}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);return ctx}
 function smoothStroke(ctx,pts,stroke){if(!pts?.length)return;if(stroke.inkVersion===2){Ink.drawCanvas(ctx,pts,stroke);return}ctx.save();ctx.lineCap='round';ctx.lineJoin='round';const base=stroke.tool==='highlighter'?stroke.width*5:stroke.width;ctx.globalAlpha=stroke.tool==='highlighter'?.28:stroke.tool==='pencil'?.72:1;ctx.strokeStyle=stroke.color;ctx.fillStyle=stroke.color;ctx.lineWidth=base*(.75+(.5*(pts[0].p??.5)));if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();ctx.restore();return}ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);for(let j=1;j<pts.length-1;j++){const pt=pts[j],n=pts[j+1];ctx.quadraticCurveTo(pt.x,pt.y,(pt.x+n.x)/2,(pt.y+n.y)/2)}const end=pts[pts.length-1];ctx.lineTo(end.x,end.y);ctx.stroke();ctx.restore()}
 function drawShape(ctx,e){const x=e.x,y=e.y,x2=e.x2,y2=e.y2,w=x2-x,h=y2-y;ctx.save();ctx.lineWidth=e.width;ctx.strokeStyle=e.color;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();switch(e.shape){case'rect':ctx.rect(x,y,w,h);break;case'ellipse':ctx.ellipse(x+w/2,y+h/2,Math.max(1,Math.abs(w/2)),Math.max(1,Math.abs(h/2)),0,0,Math.PI*2);break;case'triangle':ctx.moveTo(x+w/2,y);ctx.lineTo(x2,y2);ctx.lineTo(x,y2);ctx.closePath();break;case'arrow':ctx.moveTo(x,y);ctx.lineTo(x2,y2);const a=Math.atan2(h,w),r=Math.max(12,e.width*5);ctx.moveTo(x2-r*Math.cos(a-.45),y2-r*Math.sin(a-.45));ctx.lineTo(x2,y2);ctx.lineTo(x2-r*Math.cos(a+.45),y2-r*Math.sin(a+.45));break;default:ctx.moveTo(x,y);ctx.lineTo(x2,y2)}ctx.stroke();ctx.restore()}
 function wrapText(ctx,text,maxWidth){const output=[];String(text).split('\n').forEach(raw=>{const parts=raw.split(/\s+/);let line='';for(const part of parts){const candidate=line?line+' '+part:part;if(ctx.measureText(candidate).width>maxWidth&&line){output.push(line);line=part}else line=candidate}output.push(line)});return output}
@@ -336,7 +372,7 @@ function drawPage(index,finished=null){
   })().catch(error=>{console.error(error);if(canvas.isConnected){canvas.parentElement.dataset.loading=t('Could not render this page');toast('Could not render this page')}}).finally(()=>{canvas._painting=null});
 }
 function templateOnCanvas(ctx,template){ctx.save();ctx.fillStyle=template==='dark'?'#243340':'white';ctx.fillRect(0,0,PAGE_W,PAGE_H);ctx.lineWidth=1;ctx.strokeStyle='#d8e6f7';if(template==='ruled'){for(let y=31;y<PAGE_H;y+=32){ctx.beginPath();ctx.moveTo(0,y+.5);ctx.lineTo(PAGE_W,y+.5);ctx.stroke()}ctx.strokeStyle='#ffced0';ctx.beginPath();ctx.moveTo(72,0);ctx.lineTo(72,PAGE_H);ctx.stroke()}if(template==='graph'){for(let x=0;x<PAGE_W;x+=32){ctx.beginPath();ctx.moveTo(x+.5,0);ctx.lineTo(x+.5,PAGE_H);ctx.stroke()}for(let y=0;y<PAGE_H;y+=32){ctx.beginPath();ctx.moveTo(0,y+.5);ctx.lineTo(PAGE_W,y+.5);ctx.stroke()}}if(template==='dots'){ctx.fillStyle='#b8cde5';for(let x=12;x<PAGE_W;x+=24)for(let y=12;y<PAGE_H;y+=24){ctx.beginPath();ctx.arc(x,y,1.15,0,Math.PI*2);ctx.fill()}}if(template==='music'){for(let y0=19;y0<PAGE_H;y0+=168)for(let t=0;t<5;t++){const y=y0+t*12;ctx.beginPath();ctx.moveTo(0,y+.5);ctx.lineTo(PAGE_W,y+.5);ctx.stroke()}}ctx.restore()}
-async function pageToCanvas(page,index,scale=1,operation){
+async function pageToCanvas(page,index,scale=1,operation,background='paper'){
   const canvas=document.createElement('canvas');canvas.width=Math.round(PAGE_W*scale);canvas.height=Math.round(PAGE_H*scale);
   try{
     const ctx=canvas.getContext('2d');ctx.scale(scale,scale);let lastYield=performance.now();
@@ -345,7 +381,11 @@ async function pageToCanvas(page,index,scale=1,operation){
       if(item.kind==='image'){const image=await loadRaster(item.src);drawItem(ctx,item,index,image)}else drawItem(ctx,item,index);
       if(performance.now()-lastYield>8){await Runtime.yieldToMain(operation?.signal);lastYield=performance.now()}
     }
-    const paper=document.createElement('canvas');paper.width=canvas.width;paper.height=canvas.height;const paperCtx=paper.getContext('2d');paperCtx.scale(scale,scale);templateOnCanvas(paperCtx,page.template);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='destination-over';ctx.drawImage(paper,0,0);ctx.restore();paper.width=paper.height=1;
+    if(background!=='transparent'){
+      const paper=document.createElement('canvas');paper.width=canvas.width;paper.height=canvas.height;const paperCtx=paper.getContext('2d');paperCtx.scale(scale,scale);
+      if(background==='white'){paperCtx.fillStyle='white';paperCtx.fillRect(0,0,PAGE_W,PAGE_H)}else templateOnCanvas(paperCtx,page.template);
+      ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='destination-over';ctx.drawImage(paper,0,0);ctx.restore();paper.width=paper.height=1;
+    }
     return canvas;
   }catch(error){canvas.width=canvas.height=1;throw error}
 }
@@ -454,7 +494,7 @@ function bindDrawing(canvas,index){
     if(state.tool==='text'){canvas.releasePointerCapture(e.pointerId);startTextEdit(canvas,index,p);return}
     if(state.tool==='eraser'){const g=gesture('erase');if(eraseAt(page,p,()=>saveHistory())){g.changed=true;drawPage(index)}return}
     if(state.tool==='shape')gesture('shape',{start:p,end:p});
-    else{const g=gesture('draw',{points:[],visible:[],delay:state.tool==='pixel-eraser'?0:state.inkDelay,raf:0,stroke:{id:uid(),kind:state.tool==='pixel-eraser'?'erase':'stroke',inkVersion:2,tool:state.tool,color:state.color,width:state.tool==='pixel-eraser'?state.eraserWidth:state.width,points:[]}});sampleInk(g,e,canvas);animateInk(g,index)}
+    else{const g=gesture('draw',{points:[],visible:[],delay:state.tool==='pixel-eraser'?0:state.inkDelay,raf:0,stroke:{id:uid(),kind:state.tool==='pixel-eraser'?'erase':'stroke',inkVersion:2,tool:state.tool,color:state.color,width:state.tool==='pixel-eraser'?state.eraserWidth:state.width,points:[]}});sampleInk(g,e,canvas);g.visible=g.points.slice(0,1);animateInk(g,index)}
     drawPage(index);
   }
   canvas._imageResize=pointerDown;canvas.addEventListener('pointerdown',pointerDown);
@@ -567,7 +607,7 @@ function moreMenu(anchor){showPopup(anchor,[
  {separator:true},{label:'User guide',icon:'book',fn:showManualGuide},{label:'Keyboard shortcuts',icon:'settings',fn:showHelp},
  {label:'About FreeInk',icon:'book',fn:()=>modal({title:'FreeInk · Prototype',desc:'A free, offline-first handwriting notebook inspired by the workflow of Windows inking apps. Your notes are stored in your browser/desktop app on this device. Export a .freeink backup for safekeeping.',action:'Close'})}
  ],'NOTE OPTIONS')}
-function showHelp(){modal({title:'Keyboard shortcuts',desc:'Use these while your focus is on the canvas.',content:`<div class="help-grid">${[['P','Pen'],['K','Pencil'],['H','Highlighter'],['E','Eraser'],['Shift + E','Pixel eraser'],['L','Lasso selection'],['S','Shapes'],['T','Text'],['V','Move images / pan'],['Arrows / Shift + arrows','Move selected image'],['Ctrl + A','Select all on page'],['Space (hold)','Pan'],['Ctrl + Z','Undo'],['Ctrl + Y','Redo'],['Ctrl + S','Save'],['Ctrl + N','New note'],['Delete','Delete selected'],['Ctrl + D','Duplicate selection']].map(x=>`<span><kbd>${esc(x[0])}</kbd>${esc(t(x[1]))}</span>`).join('')}</div>`,action:'Got it'})}
+function showHelp(){modal({title:'Keyboard shortcuts',desc:'Use these while your focus is on the canvas.',content:`<div class="help-grid">${[['P','Pen'],['K','Pencil'],['H','Highlighter'],['E','Eraser'],['Shift + E','Pixel eraser'],['L','Lasso selection'],['S','Shapes'],['T','Text'],['V','Move images / pan'],['Arrows / Shift + arrows','Move selected image'],['Ctrl + A','Select all on page'],['Space (hold)','Pan'],['Ctrl + Z','Undo'],['Ctrl + Y','Redo'],['Ctrl + S','Save'],['Ctrl + Shift + S','Save as .freeink'],['Ctrl + O','Open .freeink file'],['Ctrl + E','Export dialog'],['Ctrl + N','New note'],['Delete','Delete selected'],['Ctrl + D','Duplicate selection']].map(x=>`<span><kbd>${esc(x[0])}</kbd>${esc(t(x[1]))}</span>`).join('')}</div>`,action:'Got it'})}
 
 
 function showManualGuide(){
@@ -578,7 +618,7 @@ function showManualGuide(){
  <p><b>Nét bút ổn định:</b> Khi viết, nét mực theo sau đầu bút khoảng 24 ms để giảm rung; khi nhấc bút, nét hoàn thiện ngay. Bút hỗ trợ áp lực và độ nghiêng nếu phần cứng cung cấp. Có thể bật/tắt tại <b>Tùy chọn ghi chú → Làm mượt nét bút</b>.</p>
  <p><b>Chế độ tẩy:</b> Nhấn nút Tẩy để chọn Xóa đối tượng hoặc Tẩy từng phần trong cùng một menu. Phím <b>E</b> dùng chế độ đã chọn; <b>Shift+E</b> chọn tẩy từng phần. Tẩy từng phần chỉ xóa vùng đầu tẩy đi qua trên nét viết, hình, chữ và ảnh. Đổi kích thước bằng thanh độ dày. Có thể hoàn tác cả hai chế độ.</p>
  <h3>3. Chèn tài liệu</h3><p>Nhấn <b>Nhập tệp</b> để thêm ảnh, PDF, DOCX hoặc tệp <b>.freeink</b>. Dán ảnh chụp màn hình bằng <kbd>Ctrl/⌘ + V</kbd>. Ảnh tự được chọn trong vùng đang xem: kéo ảnh bằng công cụ Bàn tay (<kbd>V</kbd>), kéo cạnh hoặc góc để đổi kích thước tự do, giữ <kbd>Shift</kbd> để giữ tỉ lệ. Thanh chỉnh ảnh có kích thước, nhân bản, xóa, xếp trước/sau và khôi phục tỉ lệ gốc. Giữ <kbd>Space</kbd> hoặc nút chuột giữa để luôn cuộn trang. PDF và DOCX cần bản desktop có đủ thư viện; nội dung Word có thể mất định dạng phức tạp.</p>
- <h3>4. Lưu và xuất</h3><p>Ghi chú được tự động lưu trên <b>thiết bị hiện tại</b>, không đồng bộ đám mây. Nhấn <b>Xuất tệp → PDF vector</b> để giữ nét viết sắc nét ở mọi mức phóng to. Ảnh và trang PDF nhập vào vẫn phụ thuộc độ phân giải gốc. Xuất <b>.freeink</b> thường xuyên để sao lưu và chuyển máy. Bản cài Windows đăng ký đuôi .freeink; nhấp đúp để nhập bản sao có thể sửa vào ứng dụng. Thay đổi tự lưu trong FreeInk; xuất lại để cập nhật tệp sao lưu.</p>
+ <h3>4. Lưu và xuất</h3><p>Ghi chú tự động lưu trên <b>thiết bị hiện tại</b>. Nhấn biểu tượng <b>Lưu</b> hoặc <kbd>Ctrl/⌘ + Shift + S</kbd> để lưu thành tệp <b>.freeink</b> và liên kết trực tiếp: sau đó nhấn <kbd>Ctrl/⌘ + S</kbd> sẽ cập nhật ngay tệp .freeink đó. Bạn cũng có thể sao lưu toàn bộ ghi chú cùng lúc tại menu Lưu. Nhấn <b>Xuất tệp</b> (<kbd>Ctrl/⌘ + E</kbd>) để mở hộp thoại xuất <b>PDF vector</b> (chọn trang, bật/tắt nền giấy), <b>ảnh PNG/JPG</b> (1×/2×/3×, nền giấy/trắng/trong suốt, hoặc sao chép thẳng vào bộ nhớ tạm), hay tệp <b>.freeink</b>.</p>
  <h3>5. Trang, phóng to và cập nhật</h3><p>Nhấn <b>Thêm trang</b>, thay mẫu giấy, dùng nút +/− để phóng to. Bản cài đặt EXE Windows có nút Cập nhật từ GitHub Releases; bản MSI được nâng cấp bằng Windows Installer. Bản Mac dùng gói DMG; chức năng tự cập nhật cần ứng dụng đã ký và công chứng.</p>
  <h3>6. Phím tắt</h3><p><kbd>P</kbd> Bút · <kbd>K</kbd> Bút chì · <kbd>H</kbd> Đánh dấu · <kbd>E</kbd> Xóa · <kbd>L</kbd> Khoanh · <kbd>S</kbd> Hình · <kbd>T</kbd> Chữ · <kbd>Space</kbd> Di chuyển · <kbd>Ctrl/⌘ + S</kbd> Lưu · <kbd>Ctrl/⌘ + N</kbd> Tạo mới · <kbd>Ctrl/⌘ + Z</kbd> Hoàn tác · <kbd>Ctrl/⌘ + Y</kbd> Làm lại.</p>
  <p><b>Lưu ý:</b> Hãy sao lưu ghi chú trước khi gỡ cài đặt hoặc xóa dữ liệu ứng dụng. Đây là ứng dụng đang phát triển.</p>
@@ -588,7 +628,7 @@ function showManualGuide(){
  <p><b>Stabilized ink:</b> While writing, the visible ink trails the stylus by about 24 ms to reduce jitter. It catches up on pen-up. Pressure and tilt affect line width on compatible hardware. Turn it on/off in <b>Note options → Stroke stabilization</b>.</p>
  <p><b>Eraser modes:</b> Click Eraser to choose Object eraser or Pixel eraser in the same menu. <b>E</b> uses the remembered mode; <b>Shift+E</b> selects Pixel eraser. Pixel erasing removes only the area you touch on ink, shapes, text, and images. Adjust its size with the width slider. Both modes support undo.</p>
  <h3>3. Import documents</h3><p>Use <b>Import</b> for images, PDF, DOCX, and <b>.freeink</b> files. Paste screenshots with <kbd>Ctrl/⌘ + V</kbd>. Images appear selected in the visible area: drag with Hand (<kbd>V</kbd>), resize any edge or corner freely, and hold <kbd>Shift</kbd> to keep proportions. Image controls offer exact dimensions, duplication, deletion, layering, fit to view, and original proportions. Hold <kbd>Space</kbd> or the middle mouse button to pan even over images. PDF/DOCX import requires the installed desktop dependencies; complex Word layouts may change.</p>
- <h3>4. Save and export</h3><p>Notes auto-save <b>on this device</b>; there is no cloud sync. Choose <b>Export → Vector PDF</b> to keep handwriting and shapes sharp at any zoom. Imported images and PDF backgrounds have their original pixel resolution. Export <b>.freeink</b> backups regularly for safekeeping and transferring devices. Windows installers register .freeink files; double-click to import an editable local copy into FreeInk. Edits save inside the app; export again to update the backup file.</p>
+ <h3>4. Save and export</h3><p>Notes auto-save <b>on this device</b>. Use the <b>Save</b> menu or <kbd>Ctrl/⌘ + Shift + S</kbd> to save as a <b>.freeink</b> file and link it so future <kbd>Ctrl/⌘ + S</kbd> presses write straight back to that file. You can also back up all notebooks at once from the Save menu. Click <b>Export</b> (<kbd>Ctrl/⌘ + E</kbd>) to choose <b>Vector PDF</b> (page range, paper toggle), <b>PNG/JPG images</b> (1×/2×/3×, paper/white/transparent, or Copy image to clipboard), or editable <b>.freeink</b> files.</p>
  <h3>5. Pages, zoom, and updates</h3><p>Click <b>Add page</b>, change paper templates, or use +/− to zoom. The Windows NSIS EXE checks for GitHub updates; MSI upgrades use Windows Installer. On macOS, DMG builds require developer signing and notarization for smooth distribution and self-updating.</p>
  <h3>6. Keyboard shortcuts</h3><p><kbd>P</kbd> Pen · <kbd>K</kbd> Pencil · <kbd>H</kbd> Highlighter · <kbd>E</kbd> Eraser · <kbd>L</kbd> Lasso · <kbd>S</kbd> Shapes · <kbd>T</kbd> Text · <kbd>Space</kbd> Pan · <kbd>Ctrl/⌘ + S</kbd> Save · <kbd>Ctrl/⌘ + N</kbd> New · <kbd>Ctrl/⌘ + Z</kbd> Undo · <kbd>Ctrl/⌘ + Y</kbd> Redo.</p>
  <p><b>Important:</b> Back up notes before uninstalling or clearing application data. FreeInk is still in development.</p>
@@ -643,29 +683,324 @@ function runFileWorker(kind,payload,operation){
 function downloadBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 function canvasBlob(canvas,type='image/png',quality){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),type,quality))}
 function blobDataUrl(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||Error('Could not read image'));reader.readAsDataURL(blob)})}
-function exportPNG(){
-  const i=visiblePage(),note=current(),name=documentName();if(!note)return;
-  return runOperation('Exporting PNG…',async operation=>{
-    const canvas=await pageToCanvas(note.pages[i],i,2,operation);
-    try{const blob=await canvasBlob(canvas);Runtime.checkAbort(operation.signal);downloadBlob(blob,`${name} - page ${i+1}.png`);toast('PNG exported')}
-    finally{canvas.width=canvas.height=1}
-  });
+const PICKER_TYPES={
+  pdf:[{description:'PDF Document',accept:{'application/pdf':['.pdf']}}],
+  png:[{description:'PNG Image',accept:{'image/png':['.png']}}],
+  jpg:[{description:'JPEG Image',accept:{'image/jpeg':['.jpg','.jpeg']}}],
+  freeink:[{description:'FreeInk Notebook',accept:{'application/json':['.freeink']}}]
+};
+async function saveBytesToDisk({blob,defaultName,format,linkNoteId=null}){
+  if(window.freeinkDesktop?.saveFileDialog){
+    const bytes=new Uint8Array(await blob.arrayBuffer());
+    const result=await window.freeinkDesktop.saveFileDialog({defaultName,format,bytes,linkable:!!linkNoteId});
+    if(!result||result.canceled)return {canceled:true};
+    if(linkNoteId&&result.fileId){state.fileLinks.set(linkNoteId,{fileId:result.fileId,fileName:result.fileName,dirty:false});showSaved()}
+    return result;
+  }
+  if(typeof window.showSaveFilePicker==='function'){
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:defaultName,types:PICKER_TYPES[format]||PICKER_TYPES.freeink});
+      const writable=await handle.createWritable();
+      try{await writable.write(blob);await writable.close()}catch(error){await writable.abort().catch(()=>{});throw error}
+      if(linkNoteId){state.fileLinks.set(linkNoteId,{handle,fileName:handle.name,dirty:false});showSaved()}
+      return {canceled:false,fileName:handle.name};
+    }catch(error){
+      if(error?.name==='AbortError')return {canceled:true};
+    }
+  }
+  downloadBlob(blob,defaultName);
+  return {canceled:false,fileName:defaultName,fallback:true};
 }
-function exportFreeInk(){
-  const note=current(),name=documentName();if(!note)return;
+function showExportToast(message,vars,{exportId=null,openable=false}={}){
+  const actions=[];
+  if(exportId&&window.freeinkDesktop?.revealFile)actions.push({label:'Show in folder',fn:()=>window.freeinkDesktop.revealFile(exportId)});
+  if(exportId&&openable&&window.freeinkDesktop?.openExportedFile)actions.push({label:'Open',fn:()=>window.freeinkDesktop.openExportedFile(exportId)});
+  toast(message,{vars,actions});
+}
+async function saveToLinkedFile(noteId=state.currentId){
+  const note=state.notes.find(n=>n.id===noteId),link=state.fileLinks.get(noteId);
+  if(!note||!link)return false;
   return runOperation('Preparing editable backup…',async operation=>{
+    await flushSave();
     const blob=await runFileWorker('note-export',{note,exported:new Date().toISOString()},operation);
-    Runtime.checkAbort(operation.signal);downloadBlob(blob,`${name}.freeink`);toast('Editable note backed up');
+    Runtime.checkAbort(operation.signal);
+    if(link.fileId&&window.freeinkDesktop?.saveLinkedFile){
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      const res=await window.freeinkDesktop.saveLinkedFile({fileId:link.fileId,bytes});
+      link.dirty=false;if(res?.fileName)link.fileName=res.fileName;showSaved();
+      showExportToast('Saved to {file}',{file:link.fileName},{exportId:res?.exportId||link.fileId});
+      return;
+    }
+    if(link.handle){
+      const writable=await link.handle.createWritable();
+      try{await writable.write(blob);await writable.close()}catch(error){await writable.abort().catch(()=>{});throw error}
+      link.dirty=false;showSaved();
+      toast('Saved to {file}',{vars:{file:link.fileName}});
+      return;
+    }
+    state.fileLinks.delete(noteId);showSaved();
   });
 }
-function exportPDF(){
-  const note=current(),name=documentName();if(!note)return;
+async function saveAsFreeInk({link=true,filename=null}={}){
+  const note=current();if(!note)return false;
+  const name=documentName(filename??note.title);
+  return runOperation('Preparing editable backup…',async operation=>{
+    await flushSave();
+    const blob=await runFileWorker('note-export',{note,exported:new Date().toISOString()},operation);
+    Runtime.checkAbort(operation.signal);
+    const saved=await saveBytesToDisk({blob,defaultName:`${name}.freeink`,format:'freeink',linkNoteId:link?note.id:null});
+    if(saved.canceled)return;
+    showExportToast('Saved "{file}"',{file:saved.fileName},{exportId:saved.exportId});
+  });
+}
+async function backupAllNotes(filename=null){
+  if(!state.notes.length)return false;
+  const date=new Date().toISOString().slice(0,10);
+  const name=documentName(filename||`FreeInk-Backup-${date}`);
+  const count=state.notes.length;
+  return runOperation('Preparing full backup…',async operation=>{
+    await flushSave();
+    const notes=state.notes.map(note=>({...note,pages:Runtime.snapshotPages(note.pages)}));
+    const blob=await runFileWorker('backup-export',{notes,exported:new Date().toISOString()},operation);
+    Runtime.checkAbort(operation.signal);
+    const saved=await saveBytesToDisk({blob,defaultName:`${name}.freeink`,format:'freeink'});
+    if(saved.canceled)return;
+    showExportToast('Backed up {count} notes',{count},{exportId:saved.exportId});
+  });
+}
+async function openFreeInkFile(){
+  if(window.freeinkDesktop?.openFileDialog){
+    try{
+      const picked=await window.freeinkDesktop.openFileDialog();
+      if(!picked||picked.canceled)return;
+      await importFile(new File([picked.bytes],picked.name,{type:'application/json'}),{fileId:picked.fileId,fileName:picked.name});
+    }catch(error){console.error(error);toast(error.message||'Could not import this file')}
+    return;
+  }
+  $('file-import').click();
+}
+async function smartSave(){
+  if(state.fileLinks.get(state.currentId)){await saveToLinkedFile(state.currentId);return}
+  try{await flushSave();toast('Saved in FreeInk · Press Ctrl+Shift+S to save as a .freeink file')}catch{}
+}
+function saveMenu(anchor){
+  const link=state.fileLinks.get(state.currentId);
+  const items=[
+    {label:link?t('Save to {file}',{file:link.fileName}):'Save now',icon:'save',hint:'Ctrl+S',fn:smartSave},
+    {label:link?'Save a copy as…':'Save to .freeink file…',icon:'file',hint:'Ctrl+Shift+S',fn:()=>saveAsFreeInk({link:!link})}
+  ];
+  if(link&&window.freeinkDesktop?.revealFile)items.push({label:'Show file in folder',icon:'book',fn:()=>window.freeinkDesktop.revealFile(link.fileId)});
+  if(link)items.push({label:'Unlink file',icon:'close',fn:()=>{state.fileLinks.delete(state.currentId);showSaved();toast('File unlinked · note remains saved in FreeInk')}});
+  items.push({separator:true},
+    {label:'Open .freeink file…',icon:'file',hint:'Ctrl+O',fn:openFreeInkFile},
+    {label:'Back up all notes…',icon:'export',fn:()=>backupAllNotes()}
+  );
+  showPopup(anchor,items,'SAVE & BACKUP');
+}
+function exportPNG(options={}){
+  const note=current();if(!note)return;
+  const format=options.format==='jpg'?'jpg':'png',mime=format==='jpg'?'image/jpeg':'image/png',ext=format==='jpg'?'jpg':'png';
+  const scale=clamp(Number(options.scale)||2,1,3);
+  const background=format==='jpg'&&options.background==='transparent'?'white':(options.background||'paper');
+  const indices=Array.isArray(options.pageIndices)&&options.pageIndices.length?options.pageIndices:[visiblePage()];
+  const name=documentName(options.filename??note.title);
+  if(indices.length===1){
+    const i=indices[0];
+    return runOperation('Exporting PNG…',async operation=>{
+      const canvas=await pageToCanvas(note.pages[i],i,scale,operation,background);
+      try{
+        const blob=await canvasBlob(canvas,mime,format==='jpg'?.94:undefined);
+        Runtime.checkAbort(operation.signal);
+        const defaultName=note.pages.length>1?`${name} - page ${i+1}.${ext}`:`${name}.${ext}`;
+        const saved=await saveBytesToDisk({blob,defaultName,format});
+        if(saved.canceled)return;
+        showExportToast('Exported "{file}"',{file:saved.fileName},{exportId:saved.exportId,openable:true});
+      }finally{canvas.width=canvas.height=1}
+    });
+  }
+  return runOperation('Exporting images…',async operation=>{
+    const outputs=[];
+    for(let k=0;k<indices.length;k++){
+      const i=indices[k];
+      operation.update(t('Exporting image {current} of {total}…',{current:k+1,total:indices.length}),k,indices.length);
+      const canvas=await pageToCanvas(note.pages[i],i,scale,operation,background);
+      try{
+        const blob=await canvasBlob(canvas,mime,format==='jpg'?.94:undefined);
+        Runtime.checkAbort(operation.signal);
+        outputs.push({name:`${name} - page ${i+1}.${ext}`,blob});
+      }finally{canvas.width=canvas.height=1}
+    }
+    if(window.freeinkDesktop?.saveFolderFiles){
+      const items=[];for(const out of outputs)items.push({name:out.name,bytes:new Uint8Array(await out.blob.arrayBuffer())});
+      const res=await window.freeinkDesktop.saveFolderFiles({items});
+      if(!res||res.canceled)return;
+      showExportToast('Exported {count} images to "{folder}"',{count:res.count,folder:res.folderName},{exportId:res.exportId});
+      return;
+    }
+    for(const out of outputs){downloadBlob(out.blob,out.name);await Runtime.yieldToMain(operation.signal)}
+    toast('Exported {count} images',{vars:{count:outputs.length}});
+  });
+}
+function copyPageImage(options={}){
+  const note=current();if(!note)return;
+  const i=Number.isInteger(options.index)?options.index:visiblePage();
+  const scale=clamp(Number(options.scale)||2,1,3);
+  const background=options.background||'paper';
+  return runOperation('Copying page image…',async operation=>{
+    if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error(t('Clipboard image copy is not supported in this browser'));
+    const canvas=await pageToCanvas(note.pages[i],i,scale,operation,background);
+    try{
+      const blob=await canvasBlob(canvas,'image/png');
+      Runtime.checkAbort(operation.signal);
+      await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+      toast('Page copied to clipboard');
+    }finally{canvas.width=canvas.height=1}
+  });
+}
+function exportFreeInk(options={}){
+  if(options.scope==='all')return backupAllNotes(options.filename);
+  return saveAsFreeInk({link:options.link!==false,filename:options.filename});
+}
+function exportPDF(options={}){
+  const note=current();if(!note)return;
+  const indices=Array.isArray(options.pageIndices)&&options.pageIndices.length?options.pageIndices:note.pages.map((_,i)=>i);
+  const pages=indices.map(i=>note.pages[i]).filter(Boolean);
+  const includeBackground=options.includeBackground!==false;
+  const name=documentName(options.filename??note.title);
   return runOperation('Exporting vector PDF…',async operation=>{
-    const pdf=await runFileWorker('pdf-export',{note},operation);
-    Runtime.checkAbort(operation.signal);downloadBlob(pdf,`${name}.pdf`);toast('Vector PDF saved · ink remains sharp at any zoom');
+    const pdf=await runFileWorker('pdf-export',{note,pages,includeBackground},operation);
+    Runtime.checkAbort(operation.signal);
+    const saved=await saveBytesToDisk({blob:pdf,defaultName:`${name}.pdf`,format:'pdf'});
+    if(saved.canceled)return;
+    showExportToast('Exported "{file}"',{file:saved.fileName},{exportId:saved.exportId,openable:true});
   });
 }
-function exportMenu(anchor){showPopup(anchor,[{label:'Vector PDF · all pages, sharp ink',icon:'file',fn:exportPDF},{label:'PNG image · current page',icon:'image',fn:exportPNG},{separator:true},{label:'FreeInk file · editable backup',icon:'save',fn:exportFreeInk}],'EXPORT NOTE')}
+function loadExportPrefs(){
+  const defaults={tab:'pdf',pdfScope:'all',pdfBg:true,imgScope:'current',imgFormat:'png',imgScale:2,imgBg:'paper',freeinkScope:'current'};
+  try{return {...defaults,...JSON.parse(localStorage.getItem('freeink-export-prefs')||'{}')}}catch{return defaults}
+}
+function saveExportPrefs(prefs){try{localStorage.setItem('freeink-export-prefs',JSON.stringify(prefs))}catch{}}
+function showExportModal(){
+  const note=current();if(!note)return;
+  hidePopup();
+  const total=note.pages.length,pageNum=visiblePage()+1;
+  const prefs=loadExportPrefs();
+  if(total===1&&prefs.imgScope==='all')prefs.imgScope='current';
+  const backdrop=document.createElement('div');backdrop.className='modal-backdrop';
+  backdrop.innerHTML=`<div class="modal export-modal" role="dialog" aria-modal="true" aria-label="${esc(t('Export note'))}">
+    <h2>${esc(t('Export note'))}</h2>
+    <div class="export-subtitle">${esc(note.title)} · ${esc(t(total===1?'{count} page':'{count} pages',{count:total}))}</div>
+    <div class="export-tabs" role="tablist">
+      <button type="button" class="export-tab" data-tab="pdf" role="tab"><span class="export-tab-head"><svg><use href="#i-file"/></svg>${esc(t('PDF'))}</span><small>${esc(t('Sharp vector ink for sharing & printing'))}</small></button>
+      <button type="button" class="export-tab" data-tab="image" role="tab"><span class="export-tab-head"><svg><use href="#i-image"/></svg>${esc(t('Image'))}</span><small>${esc(t('PNG / JPG for slides, docs & chat'))}</small></button>
+      <button type="button" class="export-tab" data-tab="freeink" role="tab"><span class="export-tab-head"><svg><use href="#i-save"/></svg>FreeInk</span><small>${esc(t('Editable notebook or full backup'))}</small></button>
+    </div>
+    <div class="export-field">
+      <label class="export-field-label" for="export-filename">${esc(t('File name'))}</label>
+      <div class="export-name-row"><input id="export-filename" type="text" maxlength="90" value="${esc(documentName(note.title))}"><span class="export-ext" id="export-ext">.pdf</span></div>
+    </div>
+    <div id="export-options"></div>
+    <div class="export-footer">
+      <button type="button" class="export-secondary" id="export-copy" hidden><svg><use href="#i-copy"/></svg>${esc(t('Copy image'))}</button>
+      <div class="export-footer-right">
+        <button type="button" class="cancel">${esc(t('Cancel'))}</button>
+        <button type="button" class="primary confirm" id="export-confirm">${esc(t('Export PDF'))}</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(backdrop);
+  const box=backdrop.querySelector('.modal'),optsEl=box.querySelector('#export-options'),nameInput=box.querySelector('#export-filename'),extEl=box.querySelector('#export-ext'),copyBtn=box.querySelector('#export-copy'),confirmBtn=box.querySelector('#export-confirm');
+  let customRange=total>1?`1-${total}`:'1',rangeError='';
+  const close=()=>backdrop.remove();
+  const updateMeta=()=>{
+    const ext=prefs.tab==='pdf'?'.pdf':prefs.tab==='image'?(prefs.imgFormat==='jpg'?'.jpg':'.png'):'.freeink';
+    extEl.textContent=ext;
+    if(prefs.tab==='freeink'&&prefs.freeinkScope==='all'&&nameInput.value===documentName(note.title)){
+      nameInput.value=`FreeInk-Backup-${new Date().toISOString().slice(0,10)}`;
+    }else if(!(prefs.tab==='freeink'&&prefs.freeinkScope==='all')&&/^FreeInk-Backup-\d{4}-\d{2}-\d{2}$/.test(nameInput.value)){
+      nameInput.value=documentName(note.title);
+    }
+    copyBtn.hidden=!(prefs.tab==='image'&&prefs.imgScope==='current');
+    confirmBtn.textContent=t(prefs.tab==='pdf'?'Export PDF':prefs.tab==='image'?(prefs.imgFormat==='jpg'?'Export JPG':'Export PNG'):(prefs.freeinkScope==='all'?'Save backup':'Save .freeink'));
+  };
+  const renderOptions=()=>{
+    box.querySelectorAll('.export-tab').forEach(btn=>{const active=btn.dataset.tab===prefs.tab;btn.classList.toggle('active',active);btn.setAttribute('aria-selected',String(active))});
+    if(prefs.tab==='pdf'){
+      optsEl.innerHTML=`
+        ${total>1?`<div class="export-field"><span class="export-field-label">${esc(t('Pages'))}</span><div class="export-pills">
+          <button type="button" class="export-pill ${prefs.pdfScope==='all'?'active':''}" data-pdf-scope="all">${esc(t('All pages (1–{total})',{total}))}</button>
+          <button type="button" class="export-pill ${prefs.pdfScope==='current'?'active':''}" data-pdf-scope="current">${esc(t('Current page ({page})',{page:pageNum}))}</button>
+          <button type="button" class="export-pill ${prefs.pdfScope==='custom'?'active':''}" data-pdf-scope="custom">${esc(t('Custom range'))}</button>
+        </div>${prefs.pdfScope==='custom'?`<div class="export-range-wrap"><input id="export-range" type="text" value="${esc(customRange)}" placeholder="${esc(t('e.g. 1-3, 5'))}">${rangeError?`<div class="export-error">${esc(rangeError)}</div>`:''}</div>`:''}</div>`:''}
+        <div class="export-field"><label class="export-check"><input id="export-pdf-bg" type="checkbox" ${prefs.pdfBg?'checked':''}><span>${esc(t('Include paper lines & background'))}</span></label></div>`;
+      optsEl.querySelectorAll('[data-pdf-scope]').forEach(b=>b.onclick=()=>{prefs.pdfScope=b.dataset.pdfScope;rangeError='';renderOptions()});
+      optsEl.querySelector('#export-range')?.addEventListener('input',e=>{customRange=e.target.value;if(rangeError){rangeError='';optsEl.querySelector('.export-error')?.remove()}});
+      optsEl.querySelector('#export-pdf-bg').onchange=e=>{prefs.pdfBg=e.target.checked};
+    }else if(prefs.tab==='image'){
+      if(prefs.imgFormat==='jpg'&&prefs.imgBg==='transparent')prefs.imgBg='white';
+      optsEl.innerHTML=`
+        ${total>1?`<div class="export-field"><span class="export-field-label">${esc(t('Pages'))}</span><div class="export-pills">
+          <button type="button" class="export-pill ${prefs.imgScope==='current'?'active':''}" data-img-scope="current">${esc(t('Current page ({page})',{page:pageNum}))}</button>
+          <button type="button" class="export-pill ${prefs.imgScope==='all'?'active':''}" data-img-scope="all">${esc(t('All pages ({total} files)',{total}))}</button>
+        </div></div>`:''}
+        <div class="export-grid">
+          <div class="export-field"><span class="export-field-label">${esc(t('Format'))}</span><div class="export-pills">
+            <button type="button" class="export-pill ${prefs.imgFormat==='png'?'active':''}" data-img-fmt="png">PNG</button>
+            <button type="button" class="export-pill ${prefs.imgFormat==='jpg'?'active':''}" data-img-fmt="jpg">JPEG</button>
+          </div></div>
+          <div class="export-field"><span class="export-field-label">${esc(t('Resolution'))}</span><div class="export-pills">
+            <button type="button" class="export-pill ${prefs.imgScale===1?'active':''}" data-img-scale="1">1×</button>
+            <button type="button" class="export-pill ${prefs.imgScale===2?'active':''}" data-img-scale="2">2×</button>
+            <button type="button" class="export-pill ${prefs.imgScale===3?'active':''}" data-img-scale="3">3×</button>
+          </div></div>
+        </div>
+        <div class="export-field"><span class="export-field-label">${esc(t('Background'))}</span><div class="export-pills">
+          <button type="button" class="export-pill ${prefs.imgBg==='paper'?'active':''}" data-img-bg="paper">${esc(t('Paper style'))}</button>
+          <button type="button" class="export-pill ${prefs.imgBg==='white'?'active':''}" data-img-bg="white">${esc(t('White'))}</button>
+          <button type="button" class="export-pill ${prefs.imgBg==='transparent'?'active':''}" data-img-bg="transparent" ${prefs.imgFormat==='jpg'?'disabled':''}>${esc(t('Transparent'))}</button>
+        </div></div>`;
+      optsEl.querySelectorAll('[data-img-scope]').forEach(b=>b.onclick=()=>{prefs.imgScope=b.dataset.imgScope;renderOptions()});
+      optsEl.querySelectorAll('[data-img-fmt]').forEach(b=>b.onclick=()=>{prefs.imgFormat=b.dataset.imgFmt;renderOptions()});
+      optsEl.querySelectorAll('[data-img-scale]').forEach(b=>b.onclick=()=>{prefs.imgScale=Number(b.dataset.imgScale);renderOptions()});
+      optsEl.querySelectorAll('[data-img-bg]').forEach(b=>b.onclick=()=>{prefs.imgBg=b.dataset.imgBg;renderOptions()});
+    }else{
+      optsEl.innerHTML=`
+        <div class="export-field"><span class="export-field-label">${esc(t('Scope'))}</span><div class="export-pills">
+          <button type="button" class="export-pill ${prefs.freeinkScope==='current'?'active':''}" data-fi-scope="current">${esc(t('Current note (.freeink)'))}</button>
+          <button type="button" class="export-pill ${prefs.freeinkScope==='all'?'active':''}" data-fi-scope="all">${esc(t('All notes backup ({count})',{count:state.notes.length}))}</button>
+        </div></div>
+        <div class="export-hint">${esc(t('Keeps every stroke, shape, text box, image, and eraser mask fully editable.'))}</div>`;
+      optsEl.querySelectorAll('[data-fi-scope]').forEach(b=>b.onclick=()=>{prefs.freeinkScope=b.dataset.fiScope;renderOptions()});
+    }
+    updateMeta();
+  };
+  const submit=()=>{
+    const filename=nameInput.value.trim()||documentName(note.title);
+    saveExportPrefs(prefs);
+    if(prefs.tab==='pdf'){
+      let pageIndices=note.pages.map((_,i)=>i);
+      if(total>1&&prefs.pdfScope==='current')pageIndices=[visiblePage()];
+      else if(total>1&&prefs.pdfScope==='custom'){
+        try{pageIndices=Runtime.parsePageRange(customRange,total)}
+        catch(error){rangeError=error.message;renderOptions();box.querySelector('#export-range')?.focus();return}
+      }
+      close();exportPDF({filename,pageIndices,includeBackground:prefs.pdfBg});
+    }else if(prefs.tab==='image'){
+      const pageIndices=total>1&&prefs.imgScope==='all'?note.pages.map((_,i)=>i):[visiblePage()];
+      close();exportPNG({filename,pageIndices,format:prefs.imgFormat,scale:prefs.imgScale,background:prefs.imgBg});
+    }else{
+      close();exportFreeInk({filename,scope:prefs.freeinkScope,link:prefs.freeinkScope==='current'});
+    }
+  };
+  box.querySelectorAll('.export-tab').forEach(btn=>btn.onclick=()=>{prefs.tab=btn.dataset.tab;rangeError='';renderOptions()});
+  box.querySelector('.cancel').onclick=close;
+  confirmBtn.onclick=submit;
+  copyBtn.onclick=()=>{saveExportPrefs(prefs);close();copyPageImage({index:visiblePage(),scale:prefs.imgScale,background:prefs.imgBg})};
+  backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});
+  backdrop.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}});
+  renderOptions();nameInput.focus();nameInput.select();
+}
+function exportMenu(){showExportModal()}
 function insertionView(index){
   const rect=pageShells[index]?.getBoundingClientRect(),view=area.getBoundingClientRect();if(!rect)return {x:0,y:0,w:PAGE_W,h:PAGE_H};
   const x=clamp((Math.max(rect.left,view.left)-rect.left)/state.zoom,0,PAGE_W),y=clamp((Math.max(rect.top,view.top)-rect.top)/state.zoom,0,PAGE_H);
@@ -679,9 +1014,29 @@ async function importImage(file,operation,placement){
   saveHistory();page.items.push(item);setTool('hand');state.selection=[item.id];state.selectionPage=index;redrawSelection();markChanged();
   operation.focusTarget=()=>pageShells[index]?.querySelector('canvas');toast('Image inserted · drag to move, use handles to resize');
 }
-function importNote(note){
-  const n={...note,id:uid(),title:note.title+' (imported)',created:Date.now(),modified:Date.now(),pages:note.pages.map(page=>Runtime.duplicatePage(page,uid))};
-  state.notes.unshift(n);switchNote(n.id);queueSave(n.id);toast('Editable note imported');
+function importNote(note,{fileId=null,fileName=null}={}){
+  if(fileId){
+    for(const [noteId,link] of state.fileLinks){
+      if(link.fileId===fileId&&state.notes.some(n=>n.id===noteId)){
+        switchNote(noteId);
+        const existing=state.notes.find(n=>n.id===noteId);
+        toast('Switched to open note "{title}"',{vars:{title:existing.title}});
+        return;
+      }
+    }
+  }
+  const n={...note,id:uid(),title:note.title||'Untitled note',created:Date.now(),modified:Date.now(),pages:note.pages.map(page=>Runtime.duplicatePage(page,uid))};
+  state.notes.unshift(n);
+  if(fileId)state.fileLinks.set(n.id,{fileId,fileName:fileName||`${documentName(n.title)}.freeink`,dirty:false});
+  switchNote(n.id);queueSave(n.id);toast('Editable note imported');
+}
+function importLibraryBackup(notes){
+  const restored=notes.map(note=>({...note,id:uid(),title:note.title||'Untitled note',created:Date.now(),modified:Date.now(),pages:note.pages.map(page=>Runtime.duplicatePage(page,uid))}));
+  if(!restored.length)return;
+  state.notes.unshift(...restored);
+  for(const n of restored)state.dirtyNotes.add(n.id);
+  switchNote(restored[0].id);queueSave(restored[0].id);
+  toast('Restored {count} notes from backup',{vars:{count:restored.length}});
 }
 async function importPDF(file,operation){
   let pdfjs,worker='./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs';
@@ -768,7 +1123,7 @@ async function importFile(file,placement=null){
     if(file.type.startsWith('image/')||/\.(png|jpe?g|webp|gif)$/i.test(file.name))await importImage(file,operation,target);
     else if(file.type==='application/pdf'||/\.pdf$/i.test(file.name))await importPDF(file,operation);
     else if(/\.docx$/i.test(file.name))await importDOCX(file,operation);
-    else if(/\.(json|freeink)$/i.test(file.name)){const note=await runFileWorker('note-import',{file},operation);Runtime.checkAbort(operation.signal);importNote(note)}
+    else if(/\.(json|freeink)$/i.test(file.name)){const imported=await runFileWorker('note-import',{file},operation);Runtime.checkAbort(operation.signal);if(imported?.kind==='library-backup')importLibraryBackup(imported.notes);else importNote(imported,{fileId:placement?.fileId||null,fileName:placement?.fileName||file.name})}
     else throw Error('Supported: PDF, DOCX, PNG, JPG, WebP, .freeink');
   });
 }
@@ -818,11 +1173,12 @@ function addEvents(){
  document.addEventListener('freeink:language',()=>{I.apply();renderGallery();updateHeader();showSaved(state.saveError?'Save failed':state.saving?'Saving…':'Saved');syncWidth();updateToolButtons();updatePalette();const status=latestUpdateStatus;const labels={idle:'Updates',checking:'Checking…',available:'Download update',downloading:'Downloading…',downloaded:'Restart to update',msi:'MSI updates'};$('update-label').textContent=t(labels[status]||'Updates');});
  $('gallery-toggle').onclick=()=>toggleSidebar();$('sidebar-close').onclick=()=>toggleSidebar(false);$('sidebar-backdrop').onclick=()=>toggleSidebar(false);
  $('new-note').onclick=$('sidebar-new').onclick=showNewNoteModal;
- $('save-note').onclick=saveAll;$('undo').onclick=undo;$('redo').onclick=redo;
+ $('save-note').onclick=e=>saveMenu(e.currentTarget);$('undo').onclick=undo;$('redo').onclick=redo;
+ $('saved-indicator').onclick=()=>{if(state.saveError)flushSave().catch(()=>{});else if(state.fileLinks.get(state.currentId)?.dirty)smartSave()};
  $('note-search').addEventListener('input',renderGallery);
  $('note-title').addEventListener('change',e=>{const value=e.target.value.trim()||'Untitled note';if(value!==current().title){saveHistory();current().title=value;markChanged();renderGallery();updateHeader()}});
  $('template-btn').onclick=e=>templateMenu(e.currentTarget);
- $('export-btn').onclick=e=>exportMenu(e.currentTarget);
+ $('export-btn').onclick=()=>showExportModal();
  $('options-btn').onclick=e=>moreMenu(e.currentTarget);
  $('import-btn').onclick=()=>$('file-import').click();
  $('file-import').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};$('image-import').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};
@@ -859,7 +1215,9 @@ function addEvents(){
  for(const type of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(type,event=>{const g=state.gesture;if(g?.viewport&&g.pointerId===event.pointerId)g.finish()});
  document.addEventListener('keydown',e=>{if(state.closing){e.preventDefault();return}if(state.operation){if(e.key==='Escape'){e.preventDefault();state.operation.cancel()}else if(e.ctrlKey||e.metaKey)e.preventDefault();return}const editing=['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable;
   if(e.key==='Escape'){if(state.popup){hidePopup(true);return}finishGesture();if(state.selection.length){state.selection=[];redrawSelection();focusSelectedPage()}return}
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveAll();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(e.shiftKey)saveAsFreeInk();else smartSave();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='o'){e.preventDefault();openFreeInkFile();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='e'&&!editing){e.preventDefault();if(!document.querySelector('.modal-backdrop'))showExportModal();return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!document.querySelector('.modal-backdrop'))showNewNoteModal();return}
   if(editing||document.querySelector('.modal-backdrop'))return;
   if(!e.key.startsWith('Arrow'))state.nudgeKey=null;
@@ -885,7 +1243,7 @@ let drainingDocuments=false,documentsPending=false;
 async function drainNativeDocuments(){
  const desktop=window.freeinkDesktop;if(!desktop)return;if(drainingDocuments){documentsPending=true;return}
  drainingDocuments=true;documentsPending=false;
- try{while(!state.closing){if(state.operation)await state.operation.done;const file=await desktop.nextDocument();if(!file)break;if(file.error){toast(file.error);continue}await importFile(new File([file.bytes],file.name,{type:'application/json'}))}}
+ try{while(!state.closing){if(state.operation)await state.operation.done;const file=await desktop.nextDocument();if(!file)break;if(file.error){toast(file.error);continue}await importFile(new File([file.bytes],file.name,{type:'application/json'}),{fileId:file.fileId||null,fileName:file.name})}}
  catch(error){console.error(error);toast(error.message)}finally{drainingDocuments=false;if(documentsPending&&!state.closing)queueMicrotask(drainNativeDocuments)}
 }
 function connectDesktop(){

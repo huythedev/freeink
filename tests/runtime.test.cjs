@@ -36,4 +36,15 @@ assert.throws(()=>R.validateNote({pages:[{items:[{kind:'text',text:'a'.repeat(25
 function zip(expanded){const bytes=new ArrayBuffer(68),v=new DataView(bytes);v.setUint32(0,0x02014b50,true);v.setUint32(24,expanded,true);v.setUint32(46,0x06054b50,true);v.setUint16(56,1,true);return bytes}
 R.checkDocxZip(zip(100));assert.throws(()=>R.checkDocxZip(zip(101*1024*1024)),/100 MB/);
 const abort=new AbortController();abort.abort();assert.throws(()=>R.checkAbort(abort.signal),{name:'AbortError'});
-console.log('Runtime: viewport limits, shared history, long strokes, pixel masks, resource budgets and cancellation pass.');
+assert.deepEqual(R.parsePageRange('1-3, 5, 2',6),[0,1,2,4]);
+assert.deepEqual(R.parsePageRange('4',4),[3]);
+assert.throws(()=>R.parsePageRange('',4),/page number/);
+assert.throws(()=>R.parsePageRange('5-2',6),/between 1 and 6/);
+assert.throws(()=>R.parsePageRange('1, 9',6),/between 1 and 6/);
+assert.throws(()=>R.parsePageRange('abc',6),/Invalid page range/);
+const single=R.validateBackup({note:{title:'One',pages:[{items:[]}]}});
+assert.equal(single.kind,'note');assert.equal(single.note.title,'One');
+const multi=R.validateBackup({kind:'library-backup',notes:[{title:'A',pages:[{items:[]}]},{title:'B',pages:[{items:[]}]}]});
+assert.equal(multi.kind,'library-backup');assert.equal(multi.notes.length,2);assert.equal(multi.notes[1].title,'B');
+assert.throws(()=>R.validateBackup({kind:'library-backup',notes:[]}),/between 1 and 200/);
+console.log('Runtime: viewport limits, shared history, long strokes, pixel masks, resource budgets, page ranges and backup validation pass.');

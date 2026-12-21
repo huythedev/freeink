@@ -50,17 +50,17 @@
         <div class="app-logo" title="FreeInk — free handwriting"><span class="logo-mark">f<span>.</span></span><span class="app-name">FreeInk</span></div>
         <span class="header-divider"></span>
         <button class="icon-button top-control" id="new-note" title="New note (Ctrl+N)" data-i18n-title="New note (Ctrl+N)"><svg><use href="#i-plus"/></svg></button>
-        <button class="icon-button top-control" id="save-note" title="Save note (Ctrl+S)" data-i18n-title="Save note (Ctrl+S)"><svg><use href="#i-save"/></svg></button>
+        <button class="icon-button top-control" id="save-note" title="Save note (Ctrl+S)" data-i18n-title="Save note (Ctrl+S)" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-save"/></svg></button>
         <button class="icon-button top-control" id="undo" title="Undo (Ctrl+Z)" data-i18n-title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
         <button class="icon-button top-control" id="redo" title="Redo (Ctrl+Y)" data-i18n-title="Redo (Ctrl+Y)"><svg><use href="#i-redo"/></svg></button>
       </div>
-      <div class="top-middle"><input id="note-title" aria-label="Note title" data-i18n-aria="Note title" value="Untitled note" spellcheck="false"><span class="saved-indicator" id="saved-indicator"><span class="saved-dot"></span> Saved</span></div>
+      <div class="top-middle"><input id="note-title" aria-label="Note title" data-i18n-aria="Note title" value="Untitled note" spellcheck="false"><button type="button" class="saved-indicator" id="saved-indicator" data-state="saved" title="Auto-saved on this device"><span class="saved-dot"></span> Saved</button></div>
       <div class="top-right">
         <label class="lang-control" title="Language / Ngôn ngữ"><span data-i18n="Language">Language</span><select id="language-select" aria-label="Language / Ngôn ngữ"><option value="en">EN</option><option value="vi">VI</option></select></label>
         <button class="text-button guide-button" id="guide-btn" type="button" data-i18n-title="User guide" title="User guide"><svg><use href="#i-book"/></svg><span data-i18n="Guide">Guide</span></button>
         <button class="text-button update-button" id="update-btn" title="Check for updates from GitHub Releases" data-i18n-title="Check for updates from GitHub Releases"><svg class="update-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-update"/></svg><span id="update-label" data-i18n="Updates">Updates</span></button>
         <button class="text-button" id="import-btn" title="Import image, PDF, DOCX or FreeInk note" data-i18n-title="Import image, PDF, DOCX or FreeInk note"><svg><use href="#i-file"/></svg><span data-i18n="Import">Import</span></button>
-        <button class="primary-button" id="export-btn" title="Export note" data-i18n-title="Export note"><svg><use href="#i-export"/></svg><span data-i18n="Export">Export</span><svg class="chevron"><use href="#i-chevron"/></svg></button>
+        <button class="primary-button" id="export-btn" title="Export note (Ctrl+E)" data-i18n-title="Export note (Ctrl+E)"><svg><use href="#i-export"/></svg><span data-i18n="Export">Export</span></button>
         <button class="icon-button" id="options-btn" title="More options" data-i18n-title="More options"><svg><use href="#i-dots"/></svg></button>
       </div>
     </header>
