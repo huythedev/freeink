@@ -1,0 +1,898 @@
+use eframe::egui::{self, TextureHandle, Vec2};
+use freeink_core::{
+    hex_to_hsv, hsv_to_hex, parse_page_range, tr, ErasureMask, HistorySnapshot, HistoryStack,
+    Item, Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind, ValidatedBackup, PAGE_H,
+    PAGE_W,
+};
+use freeink_ink::{InkTool, RawSample, SmoothingLevel};
+use freeink_input::LiveStrokeBuffer;
+use freeink_io::{
+    create_vector_pdf, import_docx_file, import_image_file, load_freeink_file, sanitize_file_name,
+    save_library_backup, save_note_file, write_atomic, NotebookStore, PdfExportOptions,
+};
+use freeink_render::{
+    render_page_export, DirtyRect, ExportBackground, ExportImageFormat, RenderResources,
+    WetDrySurface,
+};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
+
+pub const PALETTE: &[&str] = &[
+    "#262e3a", "#db464c", "#f0a829", "#49b976", "#397cda", "#9359cb", "#ec78ad", "#ffffff",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveTool {
+    Pen,
+    Pencil,
+    Highlighter,
+    ObjectEraser,
+    PixelEraser,
+    Lasso,
+    Shape,
+    Text,
+    Hand,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportTab {
+    Pdf,
+    Image,
+    FreeInk,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PdfScope {
+    All,
+    Current,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageScope {
+    Current,
+    All,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FreeInkScope {
+    Current,
+    AllNotes,
+}
+
+#[derive(Debug, Clone)]
+pub struct LinkedFile {
+    pub path: PathBuf,
+    pub dirty: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ToastItem {
+    pub message: String,
+    pub reveal_path: Option<PathBuf>,
+    pub open_path: Option<PathBuf>,
+    pub expires_at: Instant,
+}
+
+pub struct TextEditSession {
+    pub item_id: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub size: f64,
+    pub weight: u16,
+    pub color: String,
+    pub text: String,
+}
+
+pub struct ExportModalState {
+    pub open: bool,
+    pub tab: ExportTab,
+    pub filename: String,
+    pub pdf_scope: PdfScope,
+    pub pdf_range: String,
+    pub pdf_range_error: String,
+    pub pdf_include_bg: bool,
+    pub img_scope: ImageScope,
+    pub img_format: ExportImageFormat,
+    pub img_scale: f32,
+    pub img_bg: ExportBackground,
+    pub freeink_scope: FreeInkScope,
+}
+
+pub struct ColorPickerState {
+    pub open: bool,
+    pub h: f32,
+    pub s: f32,
+    pub v: f32,
+    pub hex_input: String,
+}
+
+pub struct NewNoteModalState {
+    pub open: bool,
+    pub title: String,
+    pub template: PageTemplate,
+}
+
+pub struct RenameModalState {
+    pub open: bool,
+    pub note_id: String,
+    pub title: String,
+}
+
+pub struct FreeInkApp {
+    pub store: Option<NotebookStore>,
+    pub notes: Vec<Note>,
+    pub current_note_idx: usize,
+    pub current_page_idx: usize,
+    pub linked_files: HashMap<String, LinkedFile>,
+    pub history: HistoryStack,
+    pub lang: Language,
+
+    pub resources: RenderResources,
+    pub surface: WetDrySurface,
+    pub texture: Option<TextureHandle>,
+    pub needs_full_upload: bool,
+
+    pub tool: ActiveTool,
+    pub last_eraser: ActiveTool,
+    pub shape_kind: ShapeKind,
+    pub color: String,
+    pub width: f64,
+    pub eraser_width: f64,
+    pub smoothing: SmoothingLevel,
+    pub ruler: bool,
+    pub zoom: f32,
+    pub pan: Vec2,
+
+    pub sidebar_open: bool,
+    pub search_query: String,
+    pub selection: Vec<String>,
+    pub live_stroke: Option<LiveStrokeBuffer>,
+    pub live_tool: InkTool,
+    pub live_erase_pts: Vec<RawSample>,
+    pub live_shape: Option<((f64, f64), (f64, f64))>,
+    pub live_lasso: Vec<(f64, f64)>,
+    pub drag_move_last: Option<(f64, f64)>,
+    pub drag_move_recorded: bool,
+    pub stroke_started: Instant,
+    pub text_edit: Option<TextEditSession>,
+
+    pub export_modal: ExportModalState,
+    pub color_picker: ColorPickerState,
+    pub new_note_modal: NewNoteModalState,
+    pub rename_modal: RenameModalState,
+    pub show_shortcuts: bool,
+    pub save_status: String,
+    pub save_failed: bool,
+    pub toast: Option<ToastItem>,
+
+    pub show_hud: bool,
+    pub last_frame_at: Instant,
+    pub frame_ms: f64,
+    pub wet_draw_us: u128,
+    pub input_count_window: usize,
+    pub input_hz: f64,
+    pub input_window_start: Instant,
+}
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+pub fn new_id() -> String {
+    Uuid::new_v4().to_string()
+}
+
+pub fn doc_stem(title: &str) -> String {
+    sanitize_file_name(title, "FreeInk Note")
+}
+
+impl FreeInkApp {
+    pub fn new(_cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
+        let store = NotebookStore::open_default().ok();
+        let mut notes = Vec::new();
+        let mut linked_files = HashMap::new();
+        let mut initial_current_id: Option<String> = None;
+
+        if let Some(st) = &store {
+            if let Ok((loaded, cur)) = st.load_all() {
+                initial_current_id = cur;
+                for (note, linked) in loaded {
+                    if let (Some(id), Some(path)) = (&note.id, linked) {
+                        linked_files.insert(id.clone(), LinkedFile { path, dirty: false });
+                    }
+                    notes.push(note);
+                }
+            }
+        }
+
+        if notes.is_empty() {
+            let n = Note::welcome(new_id(), now_ms());
+            if let Some(st) = &store {
+                let _ = st.save_note(&n, None);
+            }
+            notes.push(n);
+        }
+
+        let current_note_idx = initial_current_id
+            .as_deref()
+            .and_then(|cid| notes.iter().position(|n| n.id.as_deref() == Some(cid)))
+            .unwrap_or(0);
+
+        let now = Instant::now();
+        let default_color = PALETTE[0].to_string();
+        let hsv = hex_to_hsv(&default_color, 0.0).unwrap_or(freeink_core::Hsv { h: 215.0, s: 0.35, v: 0.23 });
+        let mut app = Self {
+            store,
+            notes,
+            current_note_idx,
+            current_page_idx: 0,
+            linked_files,
+            history: HistoryStack::new(),
+            lang: Language::En,
+            resources: RenderResources::new(),
+            surface: WetDrySurface::new(1.0),
+            texture: None,
+            needs_full_upload: true,
+            tool: ActiveTool::Pen,
+            last_eraser: ActiveTool::ObjectEraser,
+            shape_kind: ShapeKind::Line,
+            color: default_color.clone(),
+            width: 3.0,
+            eraser_width: 20.0,
+            smoothing: SmoothingLevel::Natural,
+            ruler: false,
+            zoom: 1.0,
+            pan: Vec2::ZERO,
+            sidebar_open: false,
+            search_query: String::new(),
+            selection: Vec::new(),
+            live_stroke: None,
+            live_tool: InkTool::Pen,
+            live_erase_pts: Vec::new(),
+            live_shape: None,
+            live_lasso: Vec::new(),
+            drag_move_last: None,
+            drag_move_recorded: false,
+            stroke_started: now,
+            text_edit: None,
+            export_modal: ExportModalState {
+                open: false,
+                tab: ExportTab::Pdf,
+                filename: "FreeInk Note".into(),
+                pdf_scope: PdfScope::All,
+                pdf_range: "1".into(),
+                pdf_range_error: String::new(),
+                pdf_include_bg: true,
+                img_scope: ImageScope::Current,
+                img_format: ExportImageFormat::Png,
+                img_scale: 2.0,
+                img_bg: ExportBackground::Paper,
+                freeink_scope: FreeInkScope::Current,
+            },
+            color_picker: ColorPickerState {
+                open: false,
+                h: hsv.h as f32,
+                s: hsv.s as f32,
+                v: hsv.v as f32,
+                hex_input: default_color,
+            },
+            new_note_modal: NewNoteModalState {
+                open: false,
+                title: "Untitled note".into(),
+                template: PageTemplate::Ruled,
+            },
+            rename_modal: RenameModalState {
+                open: false,
+                note_id: String::new(),
+                title: String::new(),
+            },
+            show_shortcuts: false,
+            save_status: "Saved".into(),
+            save_failed: false,
+            toast: None,
+            show_hud: false,
+            last_frame_at: now,
+            frame_ms: 0.0,
+            wet_draw_us: 0,
+            input_count_window: 0,
+            input_hz: 0.0,
+            input_window_start: now,
+        };
+
+        for file in startup_files {
+            app.import_path(&file);
+        }
+        app.rebuild_page();
+        app
+    }
+
+    pub fn t(&self, key: &str) -> String {
+        tr(self.lang, key)
+    }
+
+    pub fn current_note(&self) -> &Note {
+        &self.notes[self.current_note_idx.min(self.notes.len() - 1)]
+    }
+
+    pub fn current_note_mut(&mut self) -> &mut Note {
+        let idx = self.current_note_idx.min(self.notes.len() - 1);
+        &mut self.notes[idx]
+    }
+
+    pub fn current_page(&self) -> &Page {
+        let n = self.current_note();
+        &n.pages[self.current_page_idx.min(n.pages.len() - 1)]
+    }
+
+    pub fn current_page_mut(&mut self) -> &mut Page {
+        let p = self.current_page_idx;
+        let n = self.current_note_mut();
+        let idx = p.min(n.pages.len() - 1);
+        &mut n.pages[idx]
+    }
+
+    pub fn current_link(&self) -> Option<&LinkedFile> {
+        let id = self.current_note().id.as_deref()?;
+        self.linked_files.get(id)
+    }
+
+    pub fn show_toast(&mut self, message: impl Into<String>, reveal: Option<PathBuf>, open: Option<PathBuf>) {
+        let dur = if reveal.is_some() || open.is_some() { 6 } else { 3 };
+        self.toast = Some(ToastItem {
+            message: message.into(),
+            reveal_path: reveal,
+            open_path: open,
+            expires_at: Instant::now() + std::time::Duration::from_secs(dur),
+        });
+    }
+
+    pub fn snapshot(&self) -> HistorySnapshot {
+        let n = self.current_note();
+        HistorySnapshot {
+            title: n.title.clone(),
+            pages: n
+                .pages
+                .iter()
+                .map(|p| PageSnapshot {
+                    template: p.template,
+                    items: p.items.iter().cloned().map(Arc::new).collect(),
+                })
+                .collect(),
+        }
+    }
+
+    pub fn push_history(&mut self) {
+        let snap = self.snapshot();
+        self.history.push(snap);
+    }
+
+    pub fn undo(&mut self) {
+        let cur = self.snapshot();
+        if let Some(prev) = self.history.undo(cur) {
+            self.restore_snapshot(prev);
+        }
+    }
+
+    pub fn redo(&mut self) {
+        let cur = self.snapshot();
+        if let Some(next) = self.history.redo(cur) {
+            self.restore_snapshot(next);
+        }
+    }
+
+    fn restore_snapshot(&mut self, snap: HistorySnapshot) {
+        let n = self.current_note_mut();
+        n.title = snap.title;
+        n.pages = snap
+            .pages
+            .into_iter()
+            .map(|p| Page {
+                id: None,
+                template: p.template,
+                items: p.items.into_iter().map(|a| (*a).clone()).collect(),
+            })
+            .collect();
+        if self.current_page_idx >= self.current_note().pages.len() {
+            self.current_page_idx = self.current_note().pages.len().saturating_sub(1);
+        }
+        self.selection.clear();
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
+    pub fn mark_changed(&mut self) {
+        let ts = now_ms();
+        let note_id = {
+            let n = self.current_note_mut();
+            n.modified = ts;
+            n.id.clone()
+        };
+        if let Some(id) = note_id {
+            if let Some(link) = self.linked_files.get_mut(&id) {
+                link.dirty = true;
+            }
+        }
+        self.persist_current_note();
+    }
+
+    pub fn persist_current_note(&mut self) {
+        let note = self.current_note().clone();
+        let link_path = note.id.as_deref().and_then(|id| self.linked_files.get(id)).map(|l| l.path.as_path());
+        if let Some(st) = &self.store {
+            match st.save_note(&note, link_path) {
+                Ok(()) => {
+                    if let Some(id) = &note.id {
+                        let _ = st.set_meta("current_note_id", id);
+                    }
+                    self.save_failed = false;
+                    self.save_status = "Saved".into();
+                }
+                Err(e) => {
+                    self.save_failed = true;
+                    self.save_status = format!("Save failed: {e}");
+                }
+            }
+        }
+    }
+
+    pub fn rebuild_page(&mut self) {
+        let page = self.current_page().clone();
+        self.surface.resize_scale(self.zoom.clamp(0.4, 3.0));
+        self.surface.rebuild_dry_with_resources(&page, &mut self.resources);
+        self.needs_full_upload = true;
+    }
+
+    pub fn set_zoom(&mut self, next: f32) {
+        let clamped = next.clamp(0.4, 3.0);
+        if (clamped - self.zoom).abs() > 0.01 {
+            self.zoom = clamped;
+            self.rebuild_page();
+        }
+    }
+
+    pub fn set_color(&mut self, hex: &str) {
+        if let Some(norm) = freeink_core::normalize_hex(hex) {
+            self.color = norm.clone();
+            if let Ok(hsv) = hex_to_hsv(&norm, self.color_picker.h as f64) {
+                self.color_picker.h = hsv.h as f32;
+                self.color_picker.s = hsv.s as f32;
+                self.color_picker.v = hsv.v as f32;
+            }
+            self.color_picker.hex_input = norm;
+        }
+    }
+
+    pub fn sync_picker_hex(&mut self) {
+        let hex = hsv_to_hex(self.color_picker.h as f64, self.color_picker.s as f64, self.color_picker.v as f64);
+        self.color = hex.clone();
+        self.color_picker.hex_input = hex;
+    }
+
+    pub fn switch_note(&mut self, idx: usize) {
+        if idx >= self.notes.len() {
+            return;
+        }
+        self.commit_text_edit();
+        self.current_note_idx = idx;
+        self.current_page_idx = 0;
+        self.history.clear();
+        self.selection.clear();
+        self.resources.images.clear();
+        self.pan = Vec2::ZERO;
+        if let (Some(st), Some(id)) = (&self.store, &self.notes[idx].id) {
+            let _ = st.set_meta("current_note_id", id);
+        }
+        self.rebuild_page();
+    }
+
+    pub fn create_note(&mut self, title: String, template: PageTemplate) {
+        let note = Note::new(new_id(), if title.trim().is_empty() { "Untitled note".into() } else { title }, template, now_ms());
+        self.notes.insert(0, note);
+        self.switch_note(0);
+        self.persist_current_note();
+        self.show_toast(self.t("New note created"), None, None);
+    }
+
+    pub fn delete_note(&mut self, idx: usize) {
+        if idx >= self.notes.len() {
+            return;
+        }
+        let removed = self.notes.remove(idx);
+        if let Some(id) = removed.id {
+            self.linked_files.remove(&id);
+            if let Some(st) = &self.store {
+                let _ = st.delete_note(&id);
+            }
+        }
+        if self.notes.is_empty() {
+            self.notes.push(Note::new(new_id(), "Untitled note", PageTemplate::Ruled, now_ms()));
+        }
+        self.switch_note(0);
+        self.persist_current_note();
+        self.show_toast(self.t("Note deleted"), None, None);
+    }
+
+    pub fn commit_text_edit(&mut self) {
+        let Some(sess) = self.text_edit.take() else { return };
+        let trimmed = sess.text.trim();
+        if let Some(existing_id) = sess.item_id {
+            self.push_history();
+            let page = self.current_page_mut();
+            if trimmed.is_empty() {
+                page.items.retain(|it| it.id() != Some(existing_id.as_str()));
+            } else if let Some(Item::Text { text, w, .. }) =
+                page.items.iter_mut().find(|it| it.id() == Some(existing_id.as_str()))
+            {
+                *text = sess.text;
+                *w = sess.w;
+            }
+            self.mark_changed();
+            self.rebuild_page();
+        } else if !trimmed.is_empty() {
+            self.push_history();
+            self.current_page_mut().items.push(Item::Text {
+                id: Some(new_id()),
+                text: sess.text,
+                x: sess.x,
+                y: sess.y,
+                w: sess.w,
+                size: sess.size,
+                weight: sess.weight,
+                color: sess.color,
+                erasures: Vec::new(),
+            });
+            self.mark_changed();
+            self.rebuild_page();
+        }
+    }
+
+    pub fn smart_save(&mut self) {
+        self.commit_text_edit();
+        self.persist_current_note();
+        if let Some(id) = self.current_note().id.clone() {
+            if let Some(path) = self.linked_files.get(&id).map(|l| l.path.clone()) {
+                let note = self.current_note().clone();
+                match save_note_file(&path, &note) {
+                    Ok(()) => {
+                        if let Some(link) = self.linked_files.get_mut(&id) {
+                            link.dirty = false;
+                        }
+                        self.persist_current_note();
+                        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file.freeink");
+                        self.show_toast(format!("Saved to {name}"), Some(path), None);
+                    }
+                    Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
+                }
+                return;
+            }
+        }
+        self.show_toast("Saved in FreeInk · Ctrl+Shift+S to save as .freeink", None, None);
+    }
+
+    pub fn save_as_freeink(&mut self, link: bool) {
+        self.commit_text_edit();
+        let default_name = format!("{}.freeink", doc_stem(&self.current_note().title));
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .add_filter("FreeInk Notebook", &["freeink"])
+            .save_file()
+        else {
+            return;
+        };
+        let note = self.current_note().clone();
+        match save_note_file(&path, &note) {
+            Ok(()) => {
+                if link {
+                    if let Some(id) = note.id.clone() {
+                        self.linked_files.insert(id, LinkedFile { path: path.clone(), dirty: false });
+                    }
+                }
+                self.persist_current_note();
+                let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file.freeink");
+                self.show_toast(format!("Saved \"{name}\""), Some(path), None);
+            }
+            Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
+        }
+    }
+
+    pub fn backup_all_notes(&mut self) {
+        self.commit_text_edit();
+        let default_name = format!("FreeInk-Backup-{}.freeink", now_ms() / 1000);
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .add_filter("FreeInk Backup", &["freeink"])
+            .save_file()
+        else {
+            return;
+        };
+        match save_library_backup(&path, &self.notes) {
+            Ok(()) => {
+                let count = self.notes.len();
+                self.show_toast(format!("Backed up {count} notes"), Some(path), None);
+            }
+            Err(e) => self.show_toast(format!("Backup failed: {e}"), None, None),
+        }
+    }
+
+    pub fn open_file_dialog(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("FreeInk / DOCX / Image", &["freeink", "json", "docx", "png", "jpg", "jpeg", "webp", "gif"])
+            .pick_file()
+        else {
+            return;
+        };
+        self.import_path(&path);
+    }
+
+    pub fn import_path(&mut self, path: &Path) {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        match ext.as_str() {
+            "freeink" | "json" => {
+                if let Some((idx, _)) = self.notes.iter().enumerate().find(|(_, n)| {
+                    n.id.as_deref()
+                        .and_then(|id| self.linked_files.get(id))
+                        .is_some_and(|l| l.path == path)
+                }) {
+                    self.switch_note(idx);
+                    let title = self.notes[idx].title.clone();
+                    self.show_toast(format!("Switched to open note \"{title}\""), None, None);
+                    return;
+                }
+                match load_freeink_file(path) {
+                    Ok(ValidatedBackup::Note(mut note)) => {
+                        let id = new_id();
+                        note.id = Some(id.clone());
+                        note.created = now_ms();
+                        note.modified = now_ms();
+                        if ext == "freeink" {
+                            self.linked_files.insert(id, LinkedFile { path: path.to_path_buf(), dirty: false });
+                        }
+                        self.notes.insert(0, note);
+                        self.switch_note(0);
+                        self.persist_current_note();
+                        self.show_toast(self.t("Editable note imported"), None, None);
+                    }
+                    Ok(ValidatedBackup::LibraryBackup(restored)) => {
+                        let count = restored.len();
+                        for mut n in restored.into_iter().rev() {
+                            n.id = Some(new_id());
+                            n.created = now_ms();
+                            n.modified = now_ms();
+                            if let Some(st) = &self.store {
+                                let _ = st.save_note(&n, None);
+                            }
+                            self.notes.insert(0, n);
+                        }
+                        self.switch_note(0);
+                        self.show_toast(format!("Restored {count} notes from backup"), None, None);
+                    }
+                    Err(e) => self.show_toast(e.to_string(), None, None),
+                }
+            }
+            "docx" => match import_docx_file(path) {
+                Ok(note) => {
+                    self.notes.insert(0, note);
+                    self.switch_note(0);
+                    self.persist_current_note();
+                    self.show_toast("DOCX imported", None, None);
+                }
+                Err(e) => self.show_toast(e.to_string(), None, None),
+            },
+            "png" | "jpg" | "jpeg" | "webp" | "gif" => match import_image_file(path) {
+                Ok(img) => {
+                    let view = freeink_core::BoxRect { x: 0.0, y: 0.0, w: PAGE_W, h: PAGE_H };
+                    let rect = freeink_core::place_image(img.w as f64, img.h as f64, view, None, 0.0);
+                    self.push_history();
+                    let id = new_id();
+                    self.current_page_mut().items.push(Item::Image {
+                        id: Some(id.clone()),
+                        src: img.data_url,
+                        x: rect.x,
+                        y: rect.y,
+                        w: rect.w,
+                        h: rect.h,
+                        locked: false,
+                        erasures: Vec::new(),
+                    });
+                    self.selection = vec![id];
+                    self.tool = ActiveTool::Hand;
+                    self.mark_changed();
+                    self.rebuild_page();
+                    self.show_toast("Image inserted", None, None);
+                }
+                Err(e) => self.show_toast(e.to_string(), None, None),
+            },
+            _ => self.show_toast("Supported: .freeink, .docx, PNG, JPG, WebP, GIF", None, None),
+        }
+    }
+
+    pub fn open_export_modal(&mut self) {
+        self.commit_text_edit();
+        let total = self.current_note().pages.len();
+        self.export_modal.filename = doc_stem(&self.current_note().title);
+        self.export_modal.pdf_range = if total > 1 { format!("1-{total}") } else { "1".into() };
+        self.export_modal.pdf_range_error.clear();
+        if total == 1 {
+            self.export_modal.img_scope = ImageScope::Current;
+        }
+        self.export_modal.open = true;
+    }
+
+    pub fn run_export_modal(&mut self) {
+        let note = self.current_note().clone();
+        let total = note.pages.len();
+        let stem = doc_stem(&self.export_modal.filename);
+
+        match self.export_modal.tab {
+            ExportTab::Pdf => {
+                let indices = match self.export_modal.pdf_scope {
+                    PdfScope::All => (0..total).collect(),
+                    PdfScope::Current => vec![self.current_page_idx.min(total - 1)],
+                    PdfScope::Custom => match parse_page_range(&self.export_modal.pdf_range, total) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            self.export_modal.pdf_range_error = e.to_string();
+                            return;
+                        }
+                    },
+                };
+                let pages: Vec<Page> = indices.into_iter().map(|i| note.pages[i].clone()).collect();
+                let include_bg = self.export_modal.pdf_include_bg;
+                let Some(path) = rfd::FileDialog::new()
+                    .set_file_name(format!("{stem}.pdf"))
+                    .add_filter("PDF Document", &["pdf"])
+                    .save_file()
+                else {
+                    return;
+                };
+                match create_vector_pdf(&pages, PdfExportOptions { include_background: include_bg })
+                    .and_then(|bytes| write_atomic(&path, &bytes))
+                {
+                    Ok(()) => {
+                        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("export.pdf");
+                        self.export_modal.open = false;
+                        self.show_toast(format!("Exported \"{name}\""), Some(path.clone()), Some(path));
+                    }
+                    Err(e) => self.show_toast(e.to_string(), None, None),
+                }
+            }
+            ExportTab::Image => {
+                let fmt = self.export_modal.img_format;
+                let ext = if fmt == ExportImageFormat::Jpeg { "jpg" } else { "png" };
+                let scale = self.export_modal.img_scale;
+                let bg = self.export_modal.img_bg;
+                let indices: Vec<usize> = if total > 1 && self.export_modal.img_scope == ImageScope::All {
+                    (0..total).collect()
+                } else {
+                    vec![self.current_page_idx.min(total - 1)]
+                };
+                if indices.len() == 1 {
+                    let i = indices[0];
+                    let default_name = if total > 1 {
+                        format!("{stem} - page {}.{ext}", i + 1)
+                    } else {
+                        format!("{stem}.{ext}")
+                    };
+                    let Some(path) = rfd::FileDialog::new()
+                        .set_file_name(&default_name)
+                        .add_filter(if fmt == ExportImageFormat::Jpeg { "JPEG Image" } else { "PNG Image" }, &[ext])
+                        .save_file()
+                    else {
+                        return;
+                    };
+                    match render_page_export(&note.pages[i], scale, bg, fmt, &mut self.resources)
+                        .and_then(|b| write_atomic(&path, &b).map_err(|e| e.to_string()))
+                    {
+                        Ok(()) => {
+                            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("page.png");
+                            self.export_modal.open = false;
+                            self.show_toast(format!("Exported \"{name}\""), Some(path.clone()), Some(path));
+                        }
+                        Err(e) => self.show_toast(e, None, None),
+                    }
+                } else {
+                    let Some(dir) = rfd::FileDialog::new().pick_folder() else { return };
+                    let mut first: Option<PathBuf> = None;
+                    for i in &indices {
+                        let target = dir.join(format!("{stem} - page {}.{ext}", i + 1));
+                        match render_page_export(&note.pages[*i], scale, bg, fmt, &mut self.resources)
+                            .and_then(|b| write_atomic(&target, &b).map_err(|e| e.to_string()))
+                        {
+                            Ok(()) => {
+                                if first.is_none() {
+                                    first = Some(target);
+                                }
+                            }
+                            Err(e) => {
+                                self.show_toast(e, None, None);
+                                return;
+                            }
+                        }
+                    }
+                    self.export_modal.open = false;
+                    self.show_toast(format!("Exported {} images", indices.len()), first, None);
+                }
+            }
+            ExportTab::FreeInk => {
+                self.export_modal.open = false;
+                if self.export_modal.freeink_scope == FreeInkScope::AllNotes {
+                    self.backup_all_notes();
+                } else {
+                    self.save_as_freeink(true);
+                }
+            }
+        }
+    }
+
+    pub fn copy_current_page_image(&mut self) {
+        let page = self.current_page().clone();
+        let scale = self.export_modal.img_scale;
+        let bg = self.export_modal.img_bg;
+        match render_page_export(&page, scale, bg, ExportImageFormat::Png, &mut self.resources) {
+            Ok(bytes) => {
+                if let Ok(img) = image::load_from_memory(&bytes) {
+                    let rgba = img.to_rgba8();
+                    let data = arboard::ImageData {
+                        width: rgba.width() as usize,
+                        height: rgba.height() as usize,
+                        bytes: std::borrow::Cow::Owned(rgba.into_raw()),
+                    };
+                    if let Ok(mut cb) = arboard::Clipboard::new() {
+                        if cb.set_image(data).is_ok() {
+                            self.show_toast(self.t("Page copied to clipboard"), None, None);
+                            return;
+                        }
+                    }
+                }
+                self.show_toast("Clipboard copy failed", None, None);
+            }
+            Err(e) => self.show_toast(e, None, None),
+        }
+    }
+
+    pub fn apply_pixel_eraser(&mut self, pts: Vec<RawSample>) {
+        if pts.is_empty() {
+            return;
+        }
+        let mask = ErasureMask {
+            width: self.eraser_width,
+            points: pts.into_iter().map(|p| freeink_core::model::MaskPoint { x: p.x, y: p.y }).collect(),
+            aspect: None,
+        };
+        let (items, changed) = freeink_core::erase_items(&self.current_page().items, mask, freeink_core::item_bounds);
+        if changed {
+            self.push_history();
+            self.current_page_mut().items = items;
+            self.mark_changed();
+            self.rebuild_page();
+        }
+    }
+
+    pub fn upload_dirty(&mut self, ctx: &egui::Context, dirty: Option<DirtyRect>) {
+        if self.needs_full_upload || self.texture.is_none() {
+            let full = self.surface.full_rect();
+            let rgba = self.surface.composite_rgba_patch(full);
+            let img = egui::ColorImage::from_rgba_unmultiplied([full.w as usize, full.h as usize], &rgba);
+            if let Some(tex) = &mut self.texture {
+                tex.set(img, egui::TextureOptions::LINEAR);
+            } else {
+                self.texture = Some(ctx.load_texture("freeink_page", img, egui::TextureOptions::LINEAR));
+            }
+            self.needs_full_upload = false;
+            return;
+        }
+        if let (Some(tex), Some(rect)) = (&mut self.texture, dirty) {
+            let rgba = self.surface.composite_rgba_patch(rect);
+            let img = egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
+            tex.set_partial([rect.x as usize, rect.y as usize], img, egui::TextureOptions::LINEAR);
+        }
+    }
+}

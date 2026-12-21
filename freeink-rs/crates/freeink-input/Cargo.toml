@@ -1,0 +1,13 @@
+[package]
+name = "freeink-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Low-latency stylus/mouse input pipeline, velocity pressure simulation, prediction and Win32 WM_POINTER support"
+
+[dependencies]
+freeink-ink.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

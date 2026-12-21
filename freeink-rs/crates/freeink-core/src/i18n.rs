@@ -1,0 +1,164 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Vi,
+}
+
+impl Language {
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::En => "en",
+            Language::Vi => "vi",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Self {
+        if code.eq_ignore_ascii_case("vi") {
+            Language::Vi
+        } else {
+            Language::En
+        }
+    }
+}
+
+pub fn tr(lang: Language, key: &str) -> String {
+    if lang == Language::En {
+        return key.to_string();
+    }
+    let mapped = match key {
+        "My notes" => "Ghi chú của tôi",
+        "YOUR WORKSPACE" => "KHÔNG GIAN CỦA BẠN",
+        "ALL NOTES" => "TẤT CẢ GHI CHÚ",
+        "New note" => "Ghi chú mới",
+        "Search notes…" => "Tìm ghi chú…",
+        "No matching notes" => "Không có ghi chú phù hợp",
+        "Saved locally on this device" => "Được lưu trên thiết bị này",
+        "Free forever · No account needed" => "Miễn phí mãi mãi · Không cần tài khoản",
+        "Untitled note" => "Ghi chú chưa đặt tên",
+        "Saved" => "Đã lưu",
+        "Saving…" => "Đang lưu…",
+        "Save failed" => "Lưu thất bại",
+        "Save" => "Lưu",
+        "Save now" => "Lưu ngay",
+        "Save to .freeink file…" => "Lưu thành tệp .freeink…",
+        "Save a copy as…" => "Lưu bản sao mới…",
+        "Show in folder" => "Mở thư mục",
+        "Open" => "Mở tệp",
+        "Unlink file" => "Hủy liên kết tệp",
+        "Open .freeink file…" => "Mở tệp .freeink…",
+        "Back up all notes…" => "Sao lưu tất cả ghi chú…",
+        "Import" => "Nhập tệp",
+        "Export" => "Xuất tệp",
+        "Export note" => "Xuất ghi chú",
+        "Export PDF" => "Xuất PDF",
+        "Export PNG" => "Xuất PNG",
+        "Export JPG" => "Xuất JPG",
+        "Save .freeink" => "Lưu .freeink",
+        "Save backup" => "Lưu bản sao lưu",
+        "Copy image" => "Sao chép ảnh",
+        "Cancel" => "Hủy",
+        "Close" => "Đóng",
+        "Create note" => "Tạo ghi chú",
+        "Rename" => "Đổi tên",
+        "Delete" => "Xóa",
+        "Duplicate" => "Nhân bản",
+        "Add page" => "Thêm trang",
+        "Delete page" => "Xóa trang",
+        "Clear page" => "Xóa nội dung trang",
+        "Duplicate page" => "Nhân bản trang",
+        "Pen" => "Bút mực",
+        "Pencil" => "Bút chì",
+        "Highlighter" => "Bút đánh dấu",
+        "Object eraser" => "Xóa đối tượng",
+        "Pixel eraser" => "Tẩy từng phần",
+        "Lasso" => "Khoanh chọn",
+        "Shapes" => "Hình dạng",
+        "Text" => "Văn bản",
+        "Pan" => "Di chuyển",
+        "Ruler" => "Thước",
+        "Paper" => "Giấy",
+        "Width" => "Độ dày",
+        "Ink smoothing" => "Làm mượt nét",
+        "Natural" => "Tự nhiên",
+        "Smooth" => "Mượt cao",
+        "Off" => "Tắt",
+        "Ruled paper" => "Giấy kẻ dòng",
+        "Blank paper" => "Giấy trắng",
+        "Graph paper" => "Giấy ô vuông",
+        "Dot grid" => "Giấy chấm",
+        "Blackboard" => "Bảng đen",
+        "Music staff" => "Khuông nhạc",
+        "Apply to all pages" => "Áp dụng cho mọi trang",
+        "File name" => "Tên tệp",
+        "Pages" => "Trang xuất",
+        "All pages" => "Tất cả trang",
+        "Current page" => "Trang hiện tại",
+        "Custom range" => "Chọn trang",
+        "Include paper lines & background" => "Bao gồm mẫu giấy và nền",
+        "Format" => "Định dạng",
+        "Resolution" => "Độ phân giải",
+        "Background" => "Nền trang",
+        "Paper style" => "Theo mẫu giấy",
+        "White" => "Nền trắng",
+        "Transparent" => "Trong suốt",
+        "Current note (.freeink)" => "Ghi chú hiện tại (.freeink)",
+        "All notes backup" => "Sao lưu tất cả ghi chú",
+        "Keyboard shortcuts" => "Phím tắt",
+        "Performance HUD" => "Hiển thị hiệu năng",
+        "Custom color" => "Màu tùy chỉnh",
+        "Hex color" => "Mã màu hex",
+        "Hue" => "Sắc màu",
+        "Saturation" => "Độ bão hòa",
+        "Brightness" => "Độ sáng",
+        "Page copied to clipboard" => "Đã sao chép ảnh trang vào bộ nhớ tạm",
+        "Note deleted" => "Đã xóa ghi chú",
+        "New note created" => "Đã tạo ghi chú mới",
+        "Note duplicated" => "Đã nhân bản ghi chú",
+        "Page added" => "Đã thêm trang",
+        "Editable note imported" => "Đã nhập ghi chú có thể chỉnh sửa",
+        "File unlinked · note remains saved in FreeInk" => "Đã hủy liên kết · ghi chú vẫn lưu trong FreeInk",
+        "Undo" => "Hoàn tác",
+        "Redo" => "Làm lại",
+        "Fit" => "Vừa trang",
+        "Options" => "Tùy chọn",
+        "Line" => "Đường thẳng",
+        "Arrow" => "Mũi tên",
+        "Rectangle" => "Hình chữ nhật",
+        "Ellipse" => "Hình elip",
+        "Triangle" => "Hình tam giác",
+        "Type your note…" => "Nhập nội dung…",
+        "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
+            "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."
+        }
+        other => other,
+    };
+    mapped.to_string()
+}
+
+pub fn tr_fmt(lang: Language, key: &str, vars: &[(&str, &str)]) -> String {
+    let mut out = tr(lang, key);
+    for (k, v) in vars {
+        out = out.replace(&format!("{{{k}}}"), v);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translates_en_and_vi() {
+        assert_eq!(tr(Language::En, "My notes"), "My notes");
+        assert_eq!(tr(Language::Vi, "My notes"), "Ghi chú của tôi");
+        assert_eq!(tr(Language::Vi, "Export PDF"), "Xuất PDF");
+        assert_eq!(
+            tr_fmt(Language::Vi, "Saved · {file}", &[("file", "abc.freeink")]),
+            "Saved · abc.freeink"
+        );
+    }
+}

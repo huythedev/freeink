@@ -1,0 +1,12 @@
+[package]
+name = "freeink-ink"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Platform-neutral stabilized spline ribbon ink engine for FreeInk (1:1 port of ink-engine.js)"
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

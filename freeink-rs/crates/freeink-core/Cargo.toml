@@ -1,0 +1,12 @@
+[package]
+name = "freeink-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core FreeInk data model (.freeink v2), CoW history, runtime helpers, image math and color picker"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+freeink-ink.workspace = true

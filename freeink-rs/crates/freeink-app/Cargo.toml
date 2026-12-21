@@ -1,0 +1,20 @@
+[package]
+name = "freeink-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FreeInk v1.0.0 native Rust desktop handwriting app (eframe + egui + wgpu + tiny-skia)"
+
+[dependencies]
+eframe.workspace = true
+egui.workspace = true
+freeink-ink.workspace = true
+freeink-core.workspace = true
+freeink-input.workspace = true
+freeink-render.workspace = true
+freeink-io.workspace = true
+rfd.workspace = true
+arboard.workspace = true
+opener.workspace = true
+uuid.workspace = true
+image.workspace = true

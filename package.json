@@ -39,6 +39,8 @@
       "!*.bat",
       "!FreeInk-Standalone.html",
       "!node_modules/.cache/**",
+      "!freeink-rs/**",
+      "!docs/**",
       "!node_modules/@napi-rs/canvas/**",
       "!node_modules/@napi-rs/canvas-*/**"
     ],

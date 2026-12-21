@@ -1,0 +1,23 @@
+{"fn":"parsePageRange","input":{"input":"1-3, 5, 2","total":6},"expected":{"ok":[0,1,2,4]}}
+{"fn":"parsePageRange","input":{"input":"4","total":4},"expected":{"ok":[3]}}
+{"fn":"parsePageRange","input":{"input":"2-4, 4-5","total":5},"expected":{"ok":[1,2,3,4]}}
+{"fn":"parsePageRange","input":{"input":"","total":4},"expected":{"err":"Enter at least one page number (e.g. 1-3, 5)"}}
+{"fn":"parsePageRange","input":{"input":"5-2","total":6},"expected":{"err":"Page numbers must be between 1 and 6"}}
+{"fn":"parsePageRange","input":{"input":"1, 9","total":6},"expected":{"err":"Page numbers must be between 1 and 6"}}
+{"fn":"parsePageRange","input":{"input":"abc","total":6},"expected":{"err":"Invalid page range. Use numbers like 1-3, 5"}}
+{"fn":"fittedImage","input":{"w":800,"h":600},"expected":{"w":800,"h":600}}
+{"fn":"fittedImage","input":{"w":10000,"h":10000},"expected":{"w":2000,"h":2000}}
+{"fn":"fittedImage","input":{"w":12000,"h":1000},"expected":{"w":4096,"h":341}}
+{"fn":"fittedImage","input":{"w":4096,"h":100},"expected":{"w":4096,"h":100}}
+{"fn":"pageWindow","input":{"count":200,"scrollTop":0,"height":800,"pageHeight":1056},"expected":{"start":0,"end":1,"current":0}}
+{"fn":"pageWindow","input":{"count":200,"scrollTop":54100,"height":800,"pageHeight":1056},"expected":{"start":48,"end":51,"current":50}}
+{"fn":"pageWindow","input":{"count":200,"scrollTop":215318,"height":800,"pageHeight":1056},"expected":{"start":197,"end":199,"current":199}}
+{"fn":"pageWindow","input":{"count":0,"scrollTop":0,"height":800,"pageHeight":1056},"expected":{"start":0,"end":-1,"current":0}}
+{"fn":"strokeBounds","input":{"kind":"stroke","width":3,"tool":"pen","points":[{"x":10,"y":20},{"x":110,"y":80}]},"expected":{"x":1.6999999999999993,"y":11.7,"w":116.6,"h":76.6}}
+{"fn":"strokeBounds","input":{"kind":"stroke","width":6,"tool":"highlighter","points":[{"x":50,"y":50},{"x":200,"y":120}]},"expected":{"x":30,"y":30,"w":190,"h":110}}
+{"fn":"eraseItems","input":{"items":[{"id":"ink","kind":"stroke","width":3,"tool":"pen","points":[{"x":0,"y":50},{"x":100,"y":50}]},{"id":"far","kind":"image","x":0,"y":500,"w":10,"h":10}],"mask":{"width":20,"points":[{"x":20,"y":50},{"x":40,"y":50}]}},"expected":{"changed":true,"maskedIndices":[0]}}
+{"fn":"validateBackup","id":"valid-note","input":{"note":{"title":"Sample","pages":[{"template":"ruled","items":[{"kind":"stroke","inkVersion":2,"tool":"pen","color":"#1260a5","width":3,"smoothing":"smooth","points":[{"x":10,"y":20,"p":0.5}],"erasures":[{"width":20,"points":[{"x":20,"y":50},{"x":40,"y":50}]}]},{"kind":"shape","shape":"ellipse","x":10,"y":10,"x2":100,"y2":60,"width":2,"color":"#db464c"},{"kind":"text","text":"Xin chào","x":20,"y":30,"w":400,"size":22,"weight":600,"color":"#262e3a"}]}]}},"expected":{"ok":{"kind":"note","noteCount":1}}}
+{"fn":"validateBackup","id":"valid-backup","input":{"kind":"library-backup","notes":[{"title":"A","pages":[{"template":"blank","items":[]}]},{"title":"B","pages":[{"template":"dots","items":[]}]}]},"expected":{"ok":{"kind":"library-backup","noteCount":2}}}
+{"fn":"validateBackup","id":"invalid-image-url","input":{"pages":[{"items":[{"kind":"image","src":"https://example.com/a.png","x":0,"y":0,"w":10,"h":10}]}]},"expected":{"err":"Notes may contain embedded raster images only"}}
+{"fn":"validateBackup","id":"invalid-infinity","input":{"pages":[{"items":[{"kind":"stroke","points":[{"x":null,"y":0}]}]}]},"expected":{"err":"Invalid note coordinates or dimensions"}}
+{"fn":"validateBackup","id":"empty-backup","input":{"kind":"library-backup","notes":[]},"expected":{"err":"Backup must contain between 1 and 200 notes"}}

@@ -1,0 +1,305 @@
+use freeink_ink::{InkTool, RawSample, SmoothingLevel};
+use serde::{Deserialize, Serialize};
+
+pub const PAGE_W: f64 = 816.0;
+pub const PAGE_H: f64 = 1056.0;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub pages: usize,
+    pub items: usize,
+    pub points: usize,
+    pub text: usize,
+    pub image_pixels: u64,
+    pub image_edge: u32,
+    pub zip_bytes: u64,
+}
+
+pub const LIMITS: Limits = Limits {
+    pages: 200,
+    items: 20_000,
+    points: 1_000_000,
+    text: 250_000,
+    image_pixels: 4_000_000,
+    image_edge: 4_096,
+    zip_bytes: 100 * 1024 * 1024,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PageTemplate {
+    #[default]
+    Ruled,
+    Blank,
+    Graph,
+    Dots,
+    Dark,
+    Music,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShapeKind {
+    #[default]
+    Line,
+    Arrow,
+    Rect,
+    Triangle,
+    Ellipse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MaskPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErasureMask {
+    pub width: f64,
+    pub points: Vec<MaskPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Item {
+    Stroke {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        #[serde(rename = "inkVersion", default = "default_ink_version")]
+        ink_version: u8,
+        #[serde(default)]
+        tool: InkTool,
+        #[serde(default = "default_color")]
+        color: String,
+        #[serde(default = "default_width")]
+        width: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        smoothing: Option<SmoothingLevel>,
+        points: Vec<RawSample>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        erasures: Vec<ErasureMask>,
+    },
+    Shape {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        #[serde(default)]
+        shape: ShapeKind,
+        x: f64,
+        y: f64,
+        x2: f64,
+        y2: f64,
+        #[serde(default = "default_width")]
+        width: f64,
+        #[serde(default = "default_color")]
+        color: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        erasures: Vec<ErasureMask>,
+    },
+    Text {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        text: String,
+        x: f64,
+        y: f64,
+        #[serde(default = "default_text_width")]
+        w: f64,
+        #[serde(default = "default_text_size")]
+        size: f64,
+        #[serde(default = "default_text_weight")]
+        weight: u16,
+        #[serde(default = "default_color")]
+        color: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        erasures: Vec<ErasureMask>,
+    },
+    Image {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        src: String,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        #[serde(default)]
+        locked: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        erasures: Vec<ErasureMask>,
+    },
+}
+
+const fn default_ink_version() -> u8 {
+    2
+}
+fn default_color() -> String {
+    "#262e3a".to_string()
+}
+const fn default_width() -> f64 {
+    3.0
+}
+const fn default_text_width() -> f64 {
+    500.0
+}
+const fn default_text_size() -> f64 {
+    22.0
+}
+const fn default_text_weight() -> u16 {
+    400
+}
+
+impl Item {
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Item::Stroke { id, .. }
+            | Item::Shape { id, .. }
+            | Item::Text { id, .. }
+            | Item::Image { id, .. } => id.as_deref(),
+        }
+    }
+
+    pub fn set_id(&mut self, new_id: Option<String>) {
+        match self {
+            Item::Stroke { id, .. }
+            | Item::Shape { id, .. }
+            | Item::Text { id, .. }
+            | Item::Image { id, .. } => *id = new_id,
+        }
+    }
+
+    pub fn is_locked(&self) -> bool {
+        matches!(self, Item::Image { locked: true, .. })
+    }
+
+    pub fn erasures(&self) -> &[ErasureMask] {
+        match self {
+            Item::Stroke { erasures, .. }
+            | Item::Shape { erasures, .. }
+            | Item::Text { erasures, .. }
+            | Item::Image { erasures, .. } => erasures,
+        }
+    }
+
+    pub fn erasures_mut(&mut self) -> &mut Vec<ErasureMask> {
+        match self {
+            Item::Stroke { erasures, .. }
+            | Item::Shape { erasures, .. }
+            | Item::Text { erasures, .. }
+            | Item::Image { erasures, .. } => erasures,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Page {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub template: PageTemplate,
+    #[serde(default)]
+    pub items: Vec<Item>,
+}
+
+impl Page {
+    pub fn new(template: PageTemplate) -> Self {
+        Self {
+            id: None,
+            template,
+            items: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default = "default_title")]
+    pub title: String,
+    #[serde(default)]
+    pub created: i64,
+    #[serde(default)]
+    pub modified: i64,
+    pub pages: Vec<Page>,
+}
+
+impl Note {
+    pub fn new(id: String, title: impl Into<String>, template: PageTemplate, now_ms: i64) -> Self {
+        Self {
+            id: Some(id),
+            title: title.into(),
+            created: now_ms,
+            modified: now_ms,
+            pages: vec![Page::new(template)],
+        }
+    }
+
+    pub fn welcome(id: String, now_ms: i64) -> Self {
+        let mut note = Self::new(id, "Welcome to FreeInk", PageTemplate::Ruled, now_ms);
+        note.pages[0].items = vec![
+            Item::Text {
+                id: Some("welcome-title".into()),
+                text: "Your ideas, in your own handwriting.".into(),
+                x: 107.0,
+                y: 104.0,
+                w: 620.0,
+                size: 28.0,
+                weight: 600,
+                color: "#233751".into(),
+                erasures: Vec::new(),
+            },
+            Item::Stroke {
+                id: Some("welcome-line".into()),
+                ink_version: 2,
+                tool: InkTool::Pen,
+                color: "#397cda".into(),
+                width: 3.5,
+                smoothing: Some(SmoothingLevel::Natural),
+                points: vec![
+                    RawSample::new(108.0, 185.0, 0.42),
+                    RawSample::new(180.0, 190.0, 0.56),
+                    RawSample::new(260.0, 184.0, 0.68),
+                    RawSample::new(340.0, 190.0, 0.54),
+                    RawSample::new(430.0, 185.0, 0.36),
+                ],
+                erasures: Vec::new(),
+            },
+            Item::Text {
+                id: Some("welcome-body".into()),
+                text: "Native Rust engine — zero-lag Wet/Dry ink, SQLite autosave, and full .freeink v2 compatibility.".into(),
+                x: 108.0,
+                y: 230.0,
+                w: 600.0,
+                size: 18.0,
+                weight: 400,
+                color: "#60738b".into(),
+                erasures: Vec::new(),
+            },
+        ];
+        note
+    }
+}
+
+fn default_title() -> String {
+    "Untitled note".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SingleNoteEnvelope {
+    pub app: String,
+    pub version: u32,
+    #[serde(default)]
+    pub exported: String,
+    pub note: Note,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LibraryBackupEnvelope {
+    pub app: String,
+    pub version: u32,
+    pub kind: String,
+    #[serde(default)]
+    pub exported: String,
+    pub notes: Vec<Note>,
+}

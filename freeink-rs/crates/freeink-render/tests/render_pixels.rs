@@ -1,0 +1,140 @@
+use freeink_core::{ErasureMask, Item, MaskPoint, Page, PageTemplate, ShapeKind};
+use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
+use freeink_render::{
+    draw_item, draw_paper_template, draw_stroke_on_pixmap, render_page_export, ExportBackground,
+    ExportImageFormat, PageRenderer, RenderResources, WetDrySurface,
+};
+use tiny_skia::Pixmap;
+
+fn pixel_rgb(pm: &Pixmap, x: u32, y: u32) -> [u8; 3] {
+    let p = pm.pixel(x, y).expect("pixel in bounds");
+    [p.red(), p.green(), p.blue()]
+}
+
+#[test]
+fn straight_40px_pen_stroke_covers_expected_pixels() {
+    let mut pm = Pixmap::new(816, 1056).unwrap();
+    draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
+    let pts = vec![RawSample::new(50.0, 100.0, 0.5), RawSample::new(300.0, 100.0, 0.5)];
+    draw_stroke_on_pixmap(
+        &mut pm,
+        &pts,
+        StrokeStyle { tool: InkTool::Pen, width: 40.0, smoothing: SmoothingLevel::Natural },
+        "#000000",
+        PageTemplate::Blank,
+        1.0,
+        &[],
+    );
+    assert_eq!(pixel_rgb(&pm, 150, 100), [0, 0, 0]);
+    assert_eq!(pixel_rgb(&pm, 150, 118), [0, 0, 0]);
+    assert_eq!(pixel_rgb(&pm, 150, 125), [255, 255, 255]);
+}
+
+#[test]
+fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
+    let mut pm = Pixmap::new(816, 1056).unwrap();
+    draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
+    let wide = Item::Stroke {
+        id: None,
+        ink_version: 2,
+        tool: InkTool::Pen,
+        color: "#000000".into(),
+        width: 40.0,
+        smoothing: None,
+        points: vec![RawSample::new(50.0, 100.0, 0.5), RawSample::new(300.0, 100.0, 0.5)],
+        erasures: vec![ErasureMask {
+            width: 8.0,
+            points: vec![MaskPoint { x: 90.0, y: 100.0 }, MaskPoint { x: 210.0, y: 100.0 }],
+            aspect: None,
+        }],
+    };
+    draw_item(&mut pm, &wide, PageTemplate::Blank, 1.0);
+    assert_eq!(pixel_rgb(&pm, 150, 100), [255, 255, 255], "erased strip reveals paper");
+    assert_eq!(pixel_rgb(&pm, 150, 112), [0, 0, 0], "outer edge of wide stroke survives");
+
+    let shape = Item::Shape {
+        id: None,
+        shape: ShapeKind::Rect,
+        x: 50.0,
+        y: 350.0,
+        x2: 300.0,
+        y2: 450.0,
+        width: 10.0,
+        color: "#000000".into(),
+        erasures: vec![ErasureMask {
+            width: 24.0,
+            points: vec![MaskPoint { x: 150.0, y: 330.0 }, MaskPoint { x: 150.0, y: 370.0 }],
+            aspect: None,
+        }],
+    };
+    draw_item(&mut pm, &shape, PageTemplate::Blank, 1.0);
+    assert_eq!(pixel_rgb(&pm, 150, 350), [255, 255, 255]);
+    assert_eq!(pixel_rgb(&pm, 80, 350), [0, 0, 0]);
+}
+
+#[test]
+fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
+    let mut surface = WetDrySurface::new(1.0);
+    let page = Page::new(PageTemplate::Ruled);
+    surface.rebuild_dry(&page);
+    let pts = vec![
+        RawSample::new(100.0, 100.0, 0.5),
+        RawSample::new(140.0, 120.0, 0.5),
+        RawSample::new(180.0, 105.0, 0.5),
+    ];
+    let style = StrokeStyle { tool: InkTool::Pen, width: 4.0, smoothing: SmoothingLevel::Natural };
+    let dirty = surface.paint_wet(&pts, style, "#262e3a", PageTemplate::Ruled).unwrap();
+    assert!(dirty.w < 200 && dirty.h < 200);
+    assert!(surface.last_wet_dirty.is_some());
+
+    let item = Item::Stroke {
+        id: None,
+        ink_version: 2,
+        tool: InkTool::Pen,
+        color: "#262e3a".into(),
+        width: 4.0,
+        smoothing: Some(SmoothingLevel::Natural),
+        points: pts,
+        erasures: Vec::new(),
+    };
+    let committed = surface.commit_stroke(&item, PageTemplate::Ruled).unwrap();
+    assert!(committed.w > 0 && committed.h > 0);
+    assert!(surface.last_wet_dirty.is_none());
+}
+
+#[test]
+fn highlighter_multiply_preserves_black_ink_underneath() {
+    let mut pm = Pixmap::new(816, 1056).unwrap();
+    draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
+    let ink = vec![RawSample::new(100.0, 100.0, 0.5), RawSample::new(200.0, 100.0, 0.5)];
+    draw_stroke_on_pixmap(
+        &mut pm,
+        &ink,
+        StrokeStyle { tool: InkTool::Pen, width: 6.0, smoothing: SmoothingLevel::Natural },
+        "#000000",
+        PageTemplate::Blank,
+        1.0,
+        &[],
+    );
+    draw_stroke_on_pixmap(
+        &mut pm,
+        &ink,
+        StrokeStyle { tool: InkTool::Highlighter, width: 6.0, smoothing: SmoothingLevel::Natural },
+        "#f0a829",
+        PageTemplate::Blank,
+        1.0,
+        &[],
+    );
+    assert_eq!(pixel_rgb(&pm, 150, 100), [0, 0, 0]);
+    assert_ne!(pixel_rgb(&pm, 150, 110), [255, 255, 255]);
+}
+
+#[test]
+fn exports_transparent_png_and_jpeg() {
+    let page = Page::new(PageTemplate::Ruled);
+    let mut res = RenderResources::new();
+    let png = render_page_export(&page, 1.0, ExportBackground::Transparent, ExportImageFormat::Png, &mut res).unwrap();
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let jpg = render_page_export(&page, 1.0, ExportBackground::Transparent, ExportImageFormat::Jpeg, &mut res).unwrap();
+    assert_eq!(&jpg[..3], &[0xff, 0xd8, 0xff]);
+}

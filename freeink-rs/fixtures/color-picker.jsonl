@@ -1,0 +1,20 @@
+{"fn":"normalizeHex","input":"#fff","expected":"#ffffff"}
+{"fn":"normalizeHex","input":"#AbC","expected":"#aabbcc"}
+{"fn":"normalizeHex","input":" 262e3a ","expected":"#262e3a"}
+{"fn":"normalizeHex","input":"#397CDA","expected":"#397cda"}
+{"fn":"normalizeHex","input":"#12","expected":null}
+{"fn":"normalizeHex","input":"nope","expected":null}
+{"fn":"normalizeHex","input":"","expected":null}
+{"fn":"hsvToHex","input":{"h":0,"s":1,"v":1},"expected":"#ff0000"}
+{"fn":"hsvToHex","input":{"h":120,"s":1,"v":1},"expected":"#00ff00"}
+{"fn":"hsvToHex","input":{"h":240,"s":1,"v":1},"expected":"#0000ff"}
+{"fn":"hsvToHex","input":{"h":215,"s":0.74,"v":0.85},"expected":"#387bd9"}
+{"fn":"hsvToHex","input":{"h":360,"s":0,"v":0},"expected":"#000000"}
+{"fn":"hsvToHex","input":{"h":30,"s":0.5,"v":0.8},"expected":"#cc9966"}
+{"fn":"hexToHsv","input":{"hex":"#262e3a","previousHue":42},"expected":{"h":216,"s":0.344828,"v":0.227451}}
+{"fn":"hexToHsv","input":{"hex":"#db464c","previousHue":42},"expected":{"h":357.583893,"s":0.680365,"v":0.858824}}
+{"fn":"hexToHsv","input":{"hex":"#f0a829","previousHue":42},"expected":{"h":38.291457,"s":0.829167,"v":0.941176}}
+{"fn":"hexToHsv","input":{"hex":"#49b976","previousHue":42},"expected":{"h":144.107143,"s":0.605405,"v":0.72549}}
+{"fn":"hexToHsv","input":{"hex":"#397cda","previousHue":42},"expected":{"h":215.031056,"s":0.738532,"v":0.854902}}
+{"fn":"hexToHsv","input":{"hex":"#ffffff","previousHue":42},"expected":{"h":42,"s":0,"v":1}}
+{"fn":"hexToHsv","input":{"hex":"#000000","previousHue":42},"expected":{"h":42,"s":0,"v":0}}
