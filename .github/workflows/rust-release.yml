@@ -36,6 +36,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: freeink-rs
+      - name: Validate and stamp workspace version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Version must be stable SemVer (e.g. 1.0.1)"
+            exit 1
+          fi
+          perl -0777 -pi -e 's/(\[workspace\.package\][^\[]*?version\s*=\s*")[^"]+(")/$1.$ENV{VERSION}.$2/s' Cargo.toml
+          grep -q "^version = \"${VERSION}\"" Cargo.toml
       - name: Test workspace
         run: cargo test --workspace
       - name: Build release binary

@@ -169,6 +169,9 @@ pub struct FreeInkApp {
     pub save_failed: bool,
     pub toast: Option<ToastItem>,
 
+    pub updater: crate::updater::UpdaterController,
+    pub should_close_for_update: bool,
+
     pub show_hud: bool,
     pub last_frame_at: Instant,
     pub frame_ms: f64,
@@ -301,6 +304,8 @@ impl FreeInkApp {
             save_status: "Saved".into(),
             save_failed: false,
             toast: None,
+            updater: crate::updater::UpdaterController::new(),
+            should_close_for_update: false,
             show_hud: false,
             last_frame_at: now,
             frame_ms: 0.0,
@@ -1035,6 +1040,81 @@ impl FreeInkApp {
                 img,
                 egui::TextureOptions::LINEAR,
             );
+        }
+    }
+
+    pub fn poll_updater(&mut self, ctx: &egui::Context) {
+        let notices = self.updater.poll();
+        for notice in notices {
+            match notice {
+                crate::updater::UpdaterNotification::Available(offer) => {
+                    self.show_toast(
+                        format!("FreeInk {} is available", offer.version),
+                        None,
+                        None,
+                    );
+                }
+                crate::updater::UpdaterNotification::UpToDate { quiet } => {
+                    if !quiet {
+                        self.show_toast(self.t("You have the latest FreeInk version."), None, None);
+                    }
+                }
+                crate::updater::UpdaterNotification::Ready(offer) => {
+                    self.show_toast(
+                        format!("{} (v{})", self.t("Update ready to install"), offer.version),
+                        None,
+                        None,
+                    );
+                }
+                crate::updater::UpdaterNotification::Error { message, quiet } => {
+                    if !quiet {
+                        self.show_toast(
+                            format!("{}: {message}", self.t("Update failed")),
+                            None,
+                            None,
+                        );
+                    }
+                }
+            }
+        }
+        if self.updater.is_busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(120));
+        }
+    }
+
+    pub fn handle_update_click(&mut self) {
+        match &self.updater.stage {
+            crate::updater::UpdateStage::Idle
+            | crate::updater::UpdateStage::UpToDate
+            | crate::updater::UpdateStage::Error(_) => {
+                self.updater.start_check(false);
+            }
+            crate::updater::UpdateStage::Available(_) => {
+                self.updater.start_download();
+            }
+            crate::updater::UpdateStage::ReadyToInstall { .. } => {
+                self.commit_text_edit();
+                self.persist_current_note();
+                if self.save_failed {
+                    self.show_toast(self.t("Could not save notes before updating"), None, None);
+                    return;
+                }
+                match self.updater.apply_and_restart() {
+                    Ok(crate::updater::ApplyOutcome::Restarting) => {
+                        self.should_close_for_update = true;
+                    }
+                    Ok(crate::updater::ApplyOutcome::OpenedExternally(path)) => {
+                        let reveal = if path.exists() { Some(path) } else { None };
+                        self.show_toast(self.t("Update ready to install"), reveal, None);
+                    }
+                    Err(e) => {
+                        self.show_toast(format!("{}: {e}", self.t("Update failed")), None, None);
+                    }
+                }
+            }
+            crate::updater::UpdateStage::Checking
+            | crate::updater::UpdateStage::Downloading { .. }
+            | crate::updater::UpdateStage::Installing => {}
         }
     }
 }

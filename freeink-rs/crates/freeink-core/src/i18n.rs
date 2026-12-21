@@ -136,6 +136,15 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
             "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."
         }
+        "Updates" => "Cập nhật",
+        "Checking…" => "Đang kiểm tra…",
+        "Download update" => "Tải cập nhật",
+        "Downloading…" => "Đang tải…",
+        "Restart to update" => "Khởi động lại để cập nhật",
+        "You have the latest FreeInk version." => "Bạn đang dùng phiên bản FreeInk mới nhất.",
+        "Update ready to install" => "Bản cập nhật đã sẵn sàng cài đặt",
+        "Could not save notes before updating" => "Không thể lưu ghi chú trước khi cập nhật",
+        "Update failed" => "Cập nhật thất bại",
         other => other,
     };
     mapped.to_string()

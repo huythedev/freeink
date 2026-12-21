@@ -226,6 +226,79 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.open_file_dialog();
                     }
 
+                    let (upd_label, upd_fill, upd_text, upd_tip, upd_enabled) =
+                        match &app.updater.stage {
+                            crate::updater::UpdateStage::Idle
+                            | crate::updater::UpdateStage::UpToDate => (
+                                tr(lang, "Updates"),
+                                None,
+                                None,
+                                format!(
+                                    "FreeInk v{} · {}",
+                                    crate::updater::CURRENT_VERSION,
+                                    tr(lang, "Updates")
+                                ),
+                                true,
+                            ),
+                            crate::updater::UpdateStage::Checking => (
+                                tr(lang, "Checking…"),
+                                None,
+                                None,
+                                format!("FreeInk v{}", crate::updater::CURRENT_VERSION),
+                                false,
+                            ),
+                            crate::updater::UpdateStage::Available(offer) => (
+                                format!("⬇ v{}", offer.version),
+                                Some(Color32::from_rgb(0x28, 0x6a, 0xc4)),
+                                Some(Color32::WHITE),
+                                format!("{} · v{}", tr(lang, "Download update"), offer.version),
+                                true,
+                            ),
+                            crate::updater::UpdateStage::Downloading { percent, .. } => (
+                                format!("{} {percent}%", tr(lang, "Downloading…")),
+                                None,
+                                None,
+                                format!("{} {percent}%", tr(lang, "Downloading…")),
+                                false,
+                            ),
+                            crate::updater::UpdateStage::ReadyToInstall { offer, .. } => (
+                                tr(lang, "Restart to update"),
+                                Some(Color32::from_rgb(0x2e, 0x8b, 0x57)),
+                                Some(Color32::WHITE),
+                                format!("FreeInk v{}", offer.version),
+                                true,
+                            ),
+                            crate::updater::UpdateStage::Installing => (
+                                tr(lang, "Restart to update"),
+                                None,
+                                None,
+                                tr(lang, "Restart to update"),
+                                false,
+                            ),
+                            crate::updater::UpdateStage::Error(msg) => (
+                                tr(lang, "Updates"),
+                                None,
+                                Some(Color32::from_rgb(0xd9, 0x4b, 0x54)),
+                                format!("{}: {msg}", tr(lang, "Update failed")),
+                                true,
+                            ),
+                        };
+                    let mut rt = RichText::new(upd_label);
+                    if let Some(c) = upd_text {
+                        rt = rt.color(c).strong();
+                    }
+                    let mut upd_btn = egui::Button::new(rt);
+                    if let Some(fill) = upd_fill {
+                        upd_btn = upd_btn.fill(fill);
+                    }
+                    if ui
+                        .add_enabled(upd_enabled, upd_btn)
+                        .on_hover_text(upd_tip)
+                        .clicked()
+                    {
+                        app.handle_update_click();
+                    }
+
                     egui::ComboBox::from_id_salt("lang_sel")
                         .width(46.0)
                         .selected_text(app.lang.code().to_uppercase())

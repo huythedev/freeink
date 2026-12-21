@@ -32,6 +32,7 @@ arboard = "3.4"
 opener = { version = "0.7", features = ["reveal"] }
 directories = "5.0"
 uuid = { version = "1", features = ["v4"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_UI_Input_Pointer",
