@@ -52,16 +52,15 @@ jobs:
         run: cargo test --workspace
       - name: Build release binary
         run: cargo build --release -p freeink-app
-      - name: Package Windows zip
+      - name: Package Windows standalone EXE
         if: runner.os == 'Windows'
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/freeink-app.exe dist/FreeInk.exe
-          Compress-Archive -Path dist/FreeInk.exe -DestinationPath "dist/FreeInk-$env:VERSION-rust-windows-x64.zip" -Force
-      - name: Package macOS .app, ZIP, and DMG
+          Copy-Item target/release/freeink-app.exe "dist/FreeInk-$env:VERSION-rust-windows-x64.exe" -Force
+      - name: Package macOS .app, PKG installer, and auto-update ZIP
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -112,18 +111,20 @@ jobs:
           </dict>
           </plist>
           PLIST
+          pkgbuild \
+            --component dist/FreeInk.app \
+            --install-location /Applications \
+            --identifier org.freeink.native \
+            --version "${VERSION}" \
+            "dist/FreeInk-${VERSION}-rust-macos-arm64.pkg"
           ditto -c -k --sequesterRsrc --keepParent dist/FreeInk.app "dist/FreeInk-${VERSION}-rust-macos-arm64.zip"
-          mkdir -p dist/dmg-root
-          cp -R dist/FreeInk.app dist/dmg-root/FreeInk.app
-          ln -s /Applications dist/dmg-root/Applications
-          hdiutil create -volname "FreeInk ${VERSION}" -srcfolder dist/dmg-root -ov -format UDZO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
-          rm -rf dist/dmg-root
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.label }}
           path: |
+            freeink-rs/dist/*.exe
+            freeink-rs/dist/*.pkg
             freeink-rs/dist/*.zip
-            freeink-rs/dist/*.dmg
 
   publish:
     needs: build

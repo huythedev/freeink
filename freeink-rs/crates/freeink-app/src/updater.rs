@@ -81,27 +81,67 @@ pub struct GhRelease {
     pub assets: Vec<GhAsset>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    Exe,
+    Zip,
+    Pkg,
+    Dmg,
+    Other,
+}
+
+impl AssetKind {
+    pub fn from_filename(name: &str) -> Self {
+        let lower = name.to_ascii_lowercase();
+        if lower.ends_with(".exe") {
+            AssetKind::Exe
+        } else if lower.ends_with(".zip") {
+            AssetKind::Zip
+        } else if lower.ends_with(".pkg") {
+            AssetKind::Pkg
+        } else if lower.ends_with(".dmg") {
+            AssetKind::Dmg
+        } else {
+            AssetKind::Other
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateOffer {
     pub version: String,
     pub asset_name: String,
     pub download_url: String,
     pub release_url: String,
-    pub is_zip: bool,
+    pub kind: AssetKind,
     pub size: u64,
 }
 
 fn match_asset_for_platform(assets: &[GhAsset], platform: TargetPlatform) -> Option<&GhAsset> {
     match platform {
-        TargetPlatform::Windows => assets.iter().find(|a| {
-            let n = a.name.to_ascii_lowercase();
-            n.contains("rust-windows") && n.ends_with(".zip")
-        }),
+        TargetPlatform::Windows => assets
+            .iter()
+            .find(|a| {
+                let n = a.name.to_ascii_lowercase();
+                n.contains("rust-windows") && n.ends_with(".exe")
+            })
+            .or_else(|| {
+                assets.iter().find(|a| {
+                    let n = a.name.to_ascii_lowercase();
+                    n.contains("rust-windows") && n.ends_with(".zip")
+                })
+            }),
         TargetPlatform::MacOs => assets
             .iter()
             .find(|a| {
                 let n = a.name.to_ascii_lowercase();
                 n.contains("rust-macos") && n.ends_with(".zip")
+            })
+            .or_else(|| {
+                assets.iter().find(|a| {
+                    let n = a.name.to_ascii_lowercase();
+                    n.contains("rust-macos") && n.ends_with(".pkg")
+                })
             })
             .or_else(|| {
                 assets.iter().find(|a| {
@@ -142,7 +182,7 @@ pub fn pick_best_release(
             asset_name: asset.name.clone(),
             download_url: asset.browser_download_url.clone(),
             release_url: rel.html_url.clone(),
-            is_zip: asset.name.to_ascii_lowercase().ends_with(".zip"),
+            kind: AssetKind::from_filename(&asset.name),
             size: asset.size,
         };
         if best.as_ref().is_none_or(|(bver, _)| ver > *bver) {
@@ -340,11 +380,25 @@ impl UpdaterController {
                 if downloaded == 0 {
                     return Err("Downloaded file is empty".into());
                 }
-                if offer.is_zip {
-                    let check =
-                        File::open(&dest).map_err(|e| format!("Failed to reopen archive: {e}"))?;
-                    zip::ZipArchive::new(check)
-                        .map_err(|e| format!("Downloaded archive is corrupted: {e}"))?;
+                match offer.kind {
+                    AssetKind::Zip => {
+                        let check = File::open(&dest)
+                            .map_err(|e| format!("Failed to reopen archive: {e}"))?;
+                        zip::ZipArchive::new(check)
+                            .map_err(|e| format!("Downloaded archive is corrupted: {e}"))?;
+                    }
+                    AssetKind::Exe => {
+                        let mut check = File::open(&dest)
+                            .map_err(|e| format!("Failed to reopen executable: {e}"))?;
+                        let mut magic = [0u8; 2];
+                        check
+                            .read_exact(&mut magic)
+                            .map_err(|e| format!("Downloaded executable is too small: {e}"))?;
+                        if &magic != b"MZ" {
+                            return Err("Downloaded file is not a valid Windows executable".into());
+                        }
+                    }
+                    AssetKind::Pkg | AssetKind::Dmg | AssetKind::Other => {}
                 }
                 Ok(dest)
             })();
@@ -461,20 +515,25 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(std::env::temp_dir);
-    let new_exe = temp_dir.join("FreeInk-new.exe");
-    let found = extract_file_from_zip(
-        archive_path,
-        |name| {
-            let lower = name.to_ascii_lowercase();
-            lower == "freeink.exe"
-                || lower.ends_with("/freeink.exe")
-                || lower.ends_with("freeink-app.exe")
-        },
-        &new_exe,
-    )?;
-    if !found {
-        return Err("Update archive does not contain FreeInk.exe".into());
-    }
+    let new_exe = if offer.kind == AssetKind::Exe {
+        archive_path.to_path_buf()
+    } else {
+        let extracted = temp_dir.join("FreeInk-new.exe");
+        let found = extract_file_from_zip(
+            archive_path,
+            |name| {
+                let lower = name.to_ascii_lowercase();
+                lower == "freeink.exe"
+                    || lower.ends_with("/freeink.exe")
+                    || lower.ends_with("freeink-app.exe")
+            },
+            &extracted,
+        )?;
+        if !found {
+            return Err("Update archive does not contain FreeInk.exe".into());
+        }
+        extracted
+    };
     let current_exe =
         std::env::current_exe().map_err(|e| format!("Could not locate current executable: {e}"))?;
     let Some(parent) = current_exe.parent() else {
@@ -555,8 +614,12 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
-    if !offer.is_zip {
-        opener::open(archive_path).map_err(|e| format!("Failed to open DMG: {e}"))?;
+    if matches!(offer.kind, AssetKind::Pkg | AssetKind::Dmg) {
+        opener::open(archive_path).map_err(|e| format!("Failed to open installer: {e}"))?;
+        return Ok(ApplyOutcome::OpenedExternally(archive_path.to_path_buf()));
+    }
+    if offer.kind != AssetKind::Zip {
+        let _ = opener::reveal(archive_path);
         return Ok(ApplyOutcome::OpenedExternally(archive_path.to_path_buf()));
     }
 
@@ -574,10 +637,6 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
             let _ = opener::reveal(archive_path);
             return Ok(ApplyOutcome::OpenedExternally(archive_path.to_path_buf()));
         };
-        if !dir_is_writable(parent) {
-            let _ = opener::reveal(archive_path);
-            return Ok(ApplyOutcome::OpenedExternally(archive_path.to_path_buf()));
-        }
         let extracted = temp_dir.join("extracted");
         let _ = fs::remove_dir_all(&extracted);
         fs::create_dir_all(&extracted).map_err(|e| format!("Failed to create extract dir: {e}"))?;
@@ -598,8 +657,9 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
             return Err("Update archive does not contain FreeInk.app".into());
         }
         let bak_app = parent.join(".FreeInk.app.bak");
-        let script = format!(
-            "#!/bin/sh\n\
+        let script = if dir_is_writable(parent) {
+            format!(
+                "#!/bin/sh\n\
 PID={pid}\n\
 APP={app}\n\
 BAK={bak}\n\
@@ -619,12 +679,47 @@ else\n\
   mv \"$BAK\" \"$APP\"\n\
 fi\n\
 rm -rf \"$TMP\"\n",
-            pid = pid,
-            app = sh_quote(&app_bundle.to_string_lossy()),
-            bak = sh_quote(&bak_app.to_string_lossy()),
-            new = sh_quote(&new_app.to_string_lossy()),
-            tmp = sh_quote(&temp_dir.to_string_lossy()),
-        );
+                pid = pid,
+                app = sh_quote(&app_bundle.to_string_lossy()),
+                bak = sh_quote(&bak_app.to_string_lossy()),
+                new = sh_quote(&new_app.to_string_lossy()),
+                tmp = sh_quote(&temp_dir.to_string_lossy()),
+            )
+        } else {
+            // `/Applications/FreeInk.app` installed via .pkg is typically owned by root.
+            // Request macOS administrator privileges once to atomically replace the bundle.
+            let inner = format!(
+                "rm -rf {} && mv {} {} && (mv {} {} || mv {} {}) && rm -rf {}",
+                sh_quote(&bak_app.to_string_lossy()),
+                sh_quote(&app_bundle.to_string_lossy()),
+                sh_quote(&bak_app.to_string_lossy()),
+                sh_quote(&new_app.to_string_lossy()),
+                sh_quote(&app_bundle.to_string_lossy()),
+                sh_quote(&bak_app.to_string_lossy()),
+                sh_quote(&app_bundle.to_string_lossy()),
+                sh_quote(&bak_app.to_string_lossy()),
+            );
+            let osa_inner = inner.replace('\\', "\\\\").replace('"', "\\\"");
+            format!(
+                "#!/bin/sh\n\
+PID={pid}\n\
+APP={app}\n\
+TMP={tmp}\n\
+i=0\n\
+while kill -0 \"$PID\" 2>/dev/null && [ \"$i\" -lt 30 ]; do\n\
+  sleep 0.5\n\
+  i=$((i + 1))\n\
+done\n\
+if /usr/bin/osascript -e 'do shell script \"{osa_inner}\" with administrator privileges'; then\n\
+  open \"$APP\" &\n\
+fi\n\
+rm -rf \"$TMP\"\n",
+                pid = pid,
+                app = sh_quote(&app_bundle.to_string_lossy()),
+                tmp = sh_quote(&temp_dir.to_string_lossy()),
+                osa_inner = osa_inner,
+            )
+        };
         fs::write(&script_path, script)
             .map_err(|e| format!("Failed to write update script: {e}"))?;
         Command::new("/bin/sh")
@@ -772,8 +867,8 @@ mod tests {
                 prerelease: true,
                 assets: vec![
                     GhAsset {
-                        name: "FreeInk-1.0.2-rust-macos-arm64.dmg".into(),
-                        browser_download_url: "https://example/mac.dmg".into(),
+                        name: "FreeInk-1.0.2-rust-macos-arm64.pkg".into(),
+                        browser_download_url: "https://example/mac.pkg".into(),
                         size: 200,
                     },
                     GhAsset {
@@ -786,17 +881,54 @@ mod tests {
                         browser_download_url: "https://example/win.zip".into(),
                         size: 190,
                     },
+                    GhAsset {
+                        name: "FreeInk-1.0.2-rust-windows-x64.exe".into(),
+                        browser_download_url: "https://example/win.exe".into(),
+                        size: 210,
+                    },
                 ],
             },
         ];
 
         let mac = pick_best_release(&releases, "1.0.0", TargetPlatform::MacOs).unwrap();
         assert_eq!(mac.version, "1.0.2");
-        assert!(mac.is_zip);
+        assert_eq!(mac.kind, AssetKind::Zip);
         assert_eq!(mac.asset_name, "FreeInk-1.0.2-rust-macos-arm64.zip");
 
         let win = pick_best_release(&releases, "1.0.0", TargetPlatform::Windows).unwrap();
-        assert_eq!(win.asset_name, "FreeInk-1.0.2-rust-windows-x64.zip");
+        assert_eq!(win.kind, AssetKind::Exe);
+        assert_eq!(win.asset_name, "FreeInk-1.0.2-rust-windows-x64.exe");
+
+        let pkg_only = vec![GhRelease {
+            tag_name: "v1.1.0".into(),
+            html_url: "https://example/pkg".into(),
+            draft: false,
+            prerelease: false,
+            assets: vec![
+                GhAsset {
+                    name: "FreeInk-1.1.0-rust-macos-arm64.pkg".into(),
+                    browser_download_url: "https://example/mac.pkg".into(),
+                    size: 200,
+                },
+                GhAsset {
+                    name: "FreeInk-1.1.0-rust-windows-x64.zip".into(),
+                    browser_download_url: "https://example/win.zip".into(),
+                    size: 190,
+                },
+            ],
+        }];
+        assert_eq!(
+            pick_best_release(&pkg_only, "1.0.0", TargetPlatform::MacOs)
+                .unwrap()
+                .kind,
+            AssetKind::Pkg
+        );
+        assert_eq!(
+            pick_best_release(&pkg_only, "1.0.0", TargetPlatform::Windows)
+                .unwrap()
+                .kind,
+            AssetKind::Zip
+        );
 
         assert!(pick_best_release(&releases, "1.0.2", TargetPlatform::Windows).is_none());
     }
