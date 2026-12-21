@@ -2443,8 +2443,13 @@ function importNote(note){
   state.notes.unshift(n);switchNote(n.id);queueSave(n.id);toast('Editable note imported');
 }
 async function importPDF(file,operation){
-  let pdfjs;try{pdfjs=await import('./node_modules/pdfjs-dist/build/pdf.mjs')}catch{throw Error('PDF import requires the desktop setup (npm install)')}
-  Runtime.checkAbort(operation.signal);pdfjs.GlobalWorkerOptions.workerSrc=new URL('./node_modules/pdfjs-dist/build/pdf.worker.mjs',location.href).href;
+  let pdfjs,worker='./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs';
+  try{pdfjs=await import('./node_modules/pdfjs-dist/legacy/build/pdf.mjs')}
+  catch{
+    worker='./node_modules/pdfjs-dist/build/pdf.worker.mjs';
+    try{pdfjs=await import('./node_modules/pdfjs-dist/build/pdf.mjs')}catch{throw Error('PDF import requires the desktop setup (npm install)')}
+  }
+  Runtime.checkAbort(operation.signal);pdfjs.GlobalWorkerOptions.workerSrc=new URL(worker,location.href).href;
   const base=new URL('./node_modules/pdfjs-dist/',location.href).href,bytes=await file.arrayBuffer();Runtime.checkAbort(operation.signal);
   const task=pdfjs.getDocument({data:new Uint8Array(bytes),standardFontDataUrl:base+'standard_fonts/',cMapUrl:base+'cmaps/',cMapPacked:true,wasmUrl:base+'wasm/'});
   let render=null;
@@ -2520,7 +2525,7 @@ async function importFile(file,placement=null){
   return runOperation('Importing file…',async operation=>{
     if(file.size>75*1024*1024)throw Error('File too large (75 MB limit)');
     if(file.type.startsWith('image/')||/\.(png|jpe?g|webp|gif)$/i.test(file.name))await importImage(file,operation,target);
-    else if(/\.pdf$/i.test(file.name))await importPDF(file,operation);
+    else if(file.type==='application/pdf'||/\.pdf$/i.test(file.name))await importPDF(file,operation);
     else if(/\.docx$/i.test(file.name))await importDOCX(file,operation);
     else if(/\.(json|freeink)$/i.test(file.name)){const note=await runFileWorker('note-import',{file},operation);Runtime.checkAbort(operation.signal);importNote(note)}
     else throw Error('Supported: PDF, DOCX, PNG, JPG, WebP, .freeink');
