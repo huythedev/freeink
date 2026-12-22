@@ -1,6 +1,6 @@
 # Print from the real print window of Windows 11: open it, cancel, open it again, look for the
 # preview, press Print and count the pages.
-#   powershell -File scripts/test-print.ps1 <FreeInk program> <folder for the pictures and the PDF>
+#   powershell -File freeink-rs/scripts/test-print.ps1 <FreeInk program> <folder for the pictures and the PDF>
 # It presses keys, answers the first questions of Windows and adds a printer: use a disposable computer.
 param([string]$Program, [string]$Out)
 $ErrorActionPreference = 'Stop'

@@ -13,8 +13,8 @@ Keep the original library and a backup until you have checked the transferred no
 
 ## Reproducing old behavior
 
-Run `npm ci` from the repository root with Node.js 22. Use `npm start` for Electron or `npm run dev` for the browser preview at `http://127.0.0.1:17873`. The standalone file opens directly and lacks desktop updates and PDF/DOCX import. Regenerate it with `npm run build:standalone` after intentional changes to the legacy editor.
+Run `npm ci` in this folder with Node.js 22. Use `npm start` for Electron or `npm run dev` for the browser preview at `http://127.0.0.1:17873`. The standalone HTML file and the Mac packages are no longer built. Their last sources are at the [1.2.0 tag](https://github.com/huythedev/freeink/tree/v1.2.0).
 
 The old editor used IndexedDB and rendered imported PDF pages as images. The native app uses SQLite and can retain original PDF vectors when importing the original document. Converting an old notebook cannot recover vector data already flattened into an image.
 
-[Historical feature and build notes](https://github.com/huythedev/freeink/blob/v1.1.1/README.md) · [Migration tests](../scripts/test-update.mjs) · [Release checklist](../GITHUB-RELEASES.md)
+[Historical feature and build notes](https://github.com/huythedev/freeink/blob/v1.1.1/README.md) · [Migration tests](../freeink-rs/scripts/test-update.mjs) · [Release checklist](../docs/GITHUB-RELEASES.md)

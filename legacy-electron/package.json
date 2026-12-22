@@ -9,12 +9,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "node server.js",
-    "dist:win": "node scripts/build-windows.cjs",
     "test": "node scripts/test.cjs",
-    "release:win": "node scripts/build-windows.cjs",
-    "dist:portable": "electron-builder --win portable --publish never",
-    "dist:mac": "bash scripts/make-macos-icon.sh && node scripts/build-macos.cjs",
-    "build:standalone": "node scripts/build-standalone.cjs"
+    "release:win": "node scripts/build-windows.cjs"
   },
   "dependencies": {
     "pdfjs-dist": "^5.3.93",
@@ -32,16 +28,11 @@
     "files": [
       "**/*",
       "!dist/**",
-      "!.github/**",
+      "!native/**",
       "!tests/**",
       "!scripts/**",
       "!*.md",
-      "!*.bat",
-      "!FreeInk-Standalone.html",
       "!node_modules/.cache/**",
-      "!freeink-rs/**",
-      "!native/**",
-      "!docs/**",
       "!node_modules/@napi-rs/canvas/**",
       "!node_modules/@napi-rs/canvas-*/**"
     ],
@@ -62,7 +53,7 @@
         "msi"
       ],
       "artifactName": "FreeInk-${version}-${arch}.${ext}",
-      "icon": "assets/app.ico"
+      "icon": "../assets/app.ico"
     },
     "directories": {
       "output": "dist"
@@ -81,14 +72,6 @@
       "runAfterFinish": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    },
-    "mac": {
-      "category": "public.app-category.productivity",
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "artifactName": "FreeInk-${version}-mac-${arch}.${ext}"
     },
     "fileAssociations": [
       {

@@ -31,13 +31,10 @@ pub fn tr(lang: Language, key: &str) -> String {
     }
     let mapped = match key {
         "My notes" => "Ghi chú của tôi",
-        "YOUR WORKSPACE" => "KHÔNG GIAN CỦA BẠN",
-        "ALL NOTES" => "TẤT CẢ GHI CHÚ",
         "New note" => "Ghi chú mới",
         "Search notes…" => "Tìm ghi chú…",
         "No matching notes" => "Không có ghi chú phù hợp",
         "Saved locally on this device" => "Được lưu trên thiết bị này",
-        "Free forever · No account needed" => "Miễn phí mãi mãi · Không cần tài khoản",
         "Untitled note" => "Ghi chú chưa đặt tên",
         "Unsaved" => "Chưa lưu",
         "Delete this note permanently?" => "Xóa vĩnh viễn ghi chú này?",
@@ -160,7 +157,6 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Note deleted" => "Đã xóa ghi chú",
         "New note created" => "Đã tạo ghi chú mới",
         "Note duplicated" => "Đã nhân bản ghi chú",
-        "Page added" => "Đã thêm trang",
         "Editable note imported" => "Đã nhập ghi chú có thể chỉnh sửa",
         "File unlinked · note remains saved in FreeInk" => {
             "Đã hủy liên kết · ghi chú vẫn lưu trong FreeInk"

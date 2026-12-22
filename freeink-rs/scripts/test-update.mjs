@@ -1,10 +1,10 @@
 /** Update an old installation the way its user does, and check that every note arrives.
  *
- *   node scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
- *   node scripts/test-update.mjs msi <old.msi> <new.msi>
- *   node scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
- *   node scripts/test-update.mjs setup <setup.exe of the native app>
- *   node scripts/test-update.mjs bridge <native program>      (any system, only the move)
+ *   node freeink-rs/scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
+ *   node freeink-rs/scripts/test-update.mjs msi <old.msi> <new.msi>
+ *   node freeink-rs/scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
+ *   node freeink-rs/scripts/test-update.mjs setup <setup.exe of the native app>
+ *   node freeink-rs/scripts/test-update.mjs bridge <native program>      (any system, only the move)
  *
  * "windows", "msi" and "setup" install programs and write to the profile: use a disposable computer.
  */
@@ -13,12 +13,13 @@ import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import {createRequire} from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
 const [mode,...args]=process.argv.slice(2);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const root=path.resolve(import.meta.dirname,'..');
+const root=path.resolve(import.meta.dirname,'../..'),oldApp=path.join(root,'legacy-electron');
 const pictures=path.join(root,'dist-test');fs.mkdirSync(pictures,{recursive:true});
 
 async function until(what,check,seconds=120){
@@ -252,9 +253,9 @@ async function setup([file]){
 async function bridge([program]){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'freeink-home-')),data=path.join(home,'old');
   const env={...process.env,HOME:home,CFFIXED_USER_HOME:home,LOCALAPPDATA:path.join(home,'Local')};
-  const {default:electron}=await import('electron');
-  const start=()=>spawn(electron,['.',`--user-data-dir=${data}`,'--remote-debugging-port=9222'],{cwd:root,env,stdio:'inherit'});
-  const place=path.join(root,'native');assert(!fs.existsSync(place),'remove native/ first');
+  const electron=createRequire(path.join(oldApp,'package.json'))('electron');
+  const start=()=>spawn(electron,['.',`--user-data-dir=${data}`,'--remote-debugging-port=9222'],{cwd:oldApp,env,stdio:'inherit'});
+  const place=path.join(oldApp,'native');assert(!fs.existsSync(place),'remove legacy-electron/native first');
   const notes=sampleNotes();
   let app=start();
   try{

@@ -10,7 +10,7 @@ const Runtime = require('../runtime.js');
 const Images = require('../image-tools.js');
 const Colors = require('../color-picker.js');
 
-const outDir = path.resolve(__dirname, '../freeink-rs/fixtures');
+const outDir = path.resolve(__dirname, '../../freeink-rs/fixtures');
 fs.mkdirSync(outDir, { recursive: true });
 
 function writeJsonl(name, records) {

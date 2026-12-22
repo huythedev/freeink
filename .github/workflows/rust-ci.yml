@@ -4,10 +4,12 @@ on:
     branches: [main]
     paths:
       - 'freeink-rs/**'
+      - 'assets/**'
       - '.github/workflows/rust-ci.yml'
   pull_request:
     paths:
       - 'freeink-rs/**'
+      - 'assets/**'
       - '.github/workflows/rust-ci.yml'
   workflow_dispatch:
 
@@ -95,7 +97,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build -p freeink-app
         working-directory: freeink-rs
-      - run: powershell -File scripts/test-print.ps1 freeink-rs/target/debug/freeink-app.exe print-window
+      - run: powershell -File freeink-rs/scripts/test-print.ps1 freeink-rs/target/debug/freeink-app.exe print-window
       - uses: actions/upload-artifact@v4
         if: always()
         with:

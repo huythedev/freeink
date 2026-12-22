@@ -1,0 +1,80 @@
+# FreeInk developer guide
+
+The Rust port became the main desktop app in **1.1.0**. The original port plan is [archived at the 1.1.1 tag](https://github.com/huythedev/freeink/blob/v1.1.1/docs/RUST-PORT-PLAN.md). This guide describes the shipping workspace.
+
+## Build and test
+
+Install [Rust stable](https://rustup.rs/). On Linux, see [Rust CI](../.github/workflows/rust-ci.yml) for the system packages used by the Ubuntu runner.
+
+```sh
+cd freeink-rs
+cargo fmt --all -- --check
+cargo test --workspace
+cargo run --release -p freeink-app
+```
+
+CI checks Windows, macOS and Linux. Public native downloads target Windows x64 and Apple silicon. Use the [release workflow](GITHUB-RELEASES.md) to make distribution packages.
+
+## Where things are
+
+| Folder | What belongs there |
+| --- | --- |
+| [freeink-rs](../freeink-rs/) | The app: its code in `crates/`, the Windows installer, test scripts and the reference data in `fixtures/` |
+| [legacy-electron](../legacy-electron/) | The old Electron app, kept only so that its users can update. No new features. |
+| [docs](.) | Everything written for people, except the README |
+| [assets](../assets/) | The logo |
+
+## Where changes belong
+
+| Crate | Responsibility |
+| --- | --- |
+| [freeink-app](../freeink-rs/crates/freeink-app/src/) | The program: windows, tools, saving, printing, file associations and updates |
+| [freeink-input](../freeink-rs/crates/freeink-input/src/) | Pointer events, pen history, pressure and palm handling |
+| [freeink-ink](../freeink-rs/crates/freeink-ink/src/) | The shape of a stroke: `smooth.rs` steadies the points, `ribbon.rs` gives them width and ends |
+| [freeink-core](../freeink-rs/crates/freeink-core/src/) | Notes, history, selection geometry, stroke splitting, validation and EN/VI strings |
+| [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress, plus text, PDF pages and image export |
+| [freeink-io](../freeink-rs/crates/freeink-io/src/) | SQLite, editable files, Word and image import, PDF import and vector export |
+
+Inside `freeink-app/src`:
+
+| Place | Job |
+| --- | --- |
+| `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
+| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `files`, `export`, `settings`, `update`, `old_notes` |
+| `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows |
+| `canvas.rs`, `canvas/` | The page area, and in `gesture.rs` what the pen does to it |
+| `print.rs`, `print_preview.rs` | Printing, and the print window of Windows |
+| `updater.rs`, `updater/` | Finding and downloading a new version, then putting it in place |
+| `file_type.rs`, `instance.rs` | `.freeink` files in Explorer, and one running app at a time |
+
+## Keep it tidy
+
+- A file does one job. Around 600 lines, look for a second job to move out. Do not split a file that has only one: many tiny files are as hard to follow as one huge file.
+- Tests sit at the end of the file they test. Tests that draw with made-up pen events are in `canvas/tests.rs`.
+- Delete code, files and options when nothing uses them. Git keeps the old version.
+- Files that programs create, such as `dist/` and `target/`, stay out of Git.
+
+## Keep notebooks readable
+
+- [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory. Keep unreadable rows intact. A database error must remain visible to the user.
+- [File handling](../freeink-rs/crates/freeink-app/src/state/files.rs) distinguishes the local library from a linked `.freeink` file. Test both save paths, reloads and undo when changing either one.
+- Imported PDFs keep the source document. The renderer uses hayro for display. [PDF export](../freeink-rs/crates/freeink-io/src/pdf_import.rs) uses lopdf to combine the original pages with the annotations. Check both rotated and upright pages.
+- Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
+
+## Electron compatibility
+
+[legacy-electron](../legacy-electron/) supports old notebooks and Windows upgrades. [bridge.js](../legacy-electron/bridge.js) copies the notes of the old app into a migration folder and starts the native app. [bridge-page.js](../legacy-electron/bridge-page.js) reads the old browser storage. The old editor opens again if that fails, so nobody loses notes. Preserve the old profile, origin, installer IDs and original notes.
+
+For changes to that path, run these checks with Node.js 22.
+
+```sh
+cd legacy-electron
+npm ci
+npm test
+```
+
+Releases normally reuse the installers that were built from this folder before. See the **bridge** option in the [release checklist](GITHUB-RELEASES.md#test-and-publish). When nobody updates from the old app any more, delete the folder, its workflow, `state/old_notes.rs` and the bridge steps of the release.
+
+The [golden fixtures](../freeink-rs/fixtures/) capture the reference JavaScript behavior. Regenerate them with `node legacy-electron/scripts/record-rust-fixtures.cjs` only after an intentional reference change. Review the diff and rerun the Rust tests.
+
+[Legacy editor](../legacy-electron/README.md) · [Performance checks](PERFORMANCE-AUDIT.md) · [Website](https://github.com/huythedev/freeink/tree/gh-pages)

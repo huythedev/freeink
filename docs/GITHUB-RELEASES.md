@@ -1,13 +1,13 @@
 # Publishing FreeInk
 
-Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installers that move older Windows users to it. The [workflow](.github/workflows/rust-release.yml) publishes all eight files together.
+Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installers that move older Windows users to it. The [workflow](../.github/workflows/rust-release.yml) publishes all eight files together.
 
 ## Prepare the release
 
 1. Choose the next version by [Semantic Versioning](https://semver.org): raise the last number for fixes only (`1.2.1`), the middle one for new features (`1.3.0`), and the first one when notes, files or updates of older versions stop working (`2.0.0`). Check both Git tags and GitHub Releases. Never reuse a version, even if its release has been removed.
-2. Update `[workspace.package]` in [Cargo.toml](freeink-rs/Cargo.toml), [package.json](package.json) and the corresponding lockfiles. Keep the workflow’s version default in sync. The workflow stamps its build checkout only.
+2. Update `[workspace.package]` in [Cargo.toml](../freeink-rs/Cargo.toml) and its lockfile. Keep the workflow’s version default in sync. The workflow stamps its build checkout only.
 3. Update [RELEASE-NOTES.md](RELEASE-NOTES.md) in English and Vietnamese. Include changes since the previous release, upgrade instructions, file names and known limitations. This file becomes the GitHub release body.
-4. Run the [developer checks](docs/RUST-PORT-PLAN.md#build-and-test) and review [signing status](CODE-SIGNING.md). Commit the release changes to the branch you intend to publish.
+4. Run the [developer checks](DEVELOPING.md#build-and-test) and review [signing status](CODE-SIGNING.md). Commit the release changes to the branch you intend to publish.
 
 ## Test and publish
 
@@ -15,7 +15,7 @@ Open **Run workflow**, select the branch and enter the version without a leading
 
 - Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
 - Two Windows jobs test native self-update and the native installer.
-- The installers for old Electron users come from the last release, unchanged. The app inside them then updates itself. After changing the files at the repository root that they are made from, enable **bridge**: this rebuilds them and tests the released 1.0.1 EXE updater and an MSI upgrade from 1.0.1.
+- The installers for old Electron users come from the last release, unchanged. The app inside them then updates itself. After changing anything in [legacy-electron](../legacy-electron/), enable **bridge**: this rebuilds them and tests the released 1.0.1 EXE updater and an MSI upgrade from 1.0.1.
 - Inspect the `update-test-pictures-*` artifacts if a job fails.
 - The final job checks all eight files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
 
@@ -34,8 +34,8 @@ Replace `V` with the version number, without `v`. `B` is the version whose relea
 | `latest.yml` | Electron updater metadata |
 | `FreeInk-B-x64.msi` | Existing MSI installations |
 
-Only one EXE may have `rust-windows` in its name, because installed apps replace themselves with it. Keep the Windows app ID `org.freeink.prototype`, the MSI upgrade code in `package.json` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break upgrades or hide old notebooks. The native updater also considers prereleases with matching assets.
+Only one EXE may have `rust-windows` in its name, because installed apps replace themselves with it. Keep the Windows app ID `org.freeink.prototype`, the MSI upgrade code in `legacy-electron/package.json` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break upgrades or hide old notebooks. The native updater also considers prereleases with matching assets.
 
 ## After publishing
 
-Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both native downloads. Update the versioned links in [README.md](README.md), then follow the [website checklist](https://github.com/huythedev/freeink/blob/gh-pages/README.md) to refresh the bilingual changelog, download fallbacks and screenshots. If a published version needs a fix, release a higher version.
+Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both native downloads. Update the versioned links in [README.md](../README.md), then follow the [website checklist](https://github.com/huythedev/freeink/blob/gh-pages/README.md) to refresh the bilingual changelog, download fallbacks and screenshots. If a published version needs a fix, release a higher version.

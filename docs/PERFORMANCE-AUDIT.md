@@ -6,12 +6,12 @@ This document covers the native FreeInk 1.1.1 release. The [Electron audit](http
 
 | Area | Implementation | Regression to watch for |
 | --- | --- | --- |
-| [Long notebooks](freeink-rs/crates/freeink-app/src/canvas.rs) | Keep the current page and nearby views. At effective scale up to 2×, allow an extra page on each side. At higher scales, drop that margin. | Texture memory growing with every page visited |
-| [Zoom](freeink-rs/crates/freeink-app/src/state.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
-| [Ink and undo](freeink-rs/crates/freeink-app/src/state.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
-| [Local saves](freeink-rs/crates/freeink-io/src/storage.rs) | Store changed notes in SQLite. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
-| [PDF](freeink-rs/crates/freeink-io/src/pdf_import.rs) | Retain source pages for export and store PDF data separately from note JSON. | A rotated page exporting with misplaced ink, duplicate source data or flattened text |
-| [Printing](freeink-rs/crates/freeink-app/src/print.rs) | Windows sends pages in a worker. A disconnected worker clears the active job. macOS prints via PDFKit. | An interrupted Windows job permanently disabling Print |
+| [Long notebooks](../freeink-rs/crates/freeink-app/src/canvas.rs) | Keep the current page and nearby views. At effective scale up to 2×, allow an extra page on each side. At higher scales, drop that margin. | Texture memory growing with every page visited |
+| [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
+| [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
+| [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed notes in SQLite. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
+| [PDF](../freeink-rs/crates/freeink-io/src/pdf_import.rs) | Retain source pages for export and store PDF data separately from note JSON. | A rotated page exporting with misplaced ink, duplicate source data or flattened text |
+| [Printing](../freeink-rs/crates/freeink-app/src/print.rs) | Windows sends pages in a worker. A disconnected worker clears the active job. macOS prints via PDFKit. | An interrupted Windows job permanently disabling Print |
 
 ## Automated checks
 

@@ -4,7 +4,7 @@ FreeInk 1.2.0 is distributed without a verified publisher signature. Windows or 
 
 ## What the release workflow does
 
-[Publish FreeInk Release](.github/workflows/rust-release.yml) builds both the native app and the migration packages.
+[Publish FreeInk Release](../.github/workflows/rust-release.yml) builds both the native app and the migration packages.
 
 | Output | Current workflow |
 | --- | --- |

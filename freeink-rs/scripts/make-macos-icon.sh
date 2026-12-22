@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 mkdir -p assets/FreeInk.iconset
 for size in 16 32 128 256 512; do
   sips -s format png -z "$size" "$size" assets/app.png --out "assets/FreeInk.iconset/icon_${size}x${size}.png" >/dev/null
