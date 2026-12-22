@@ -1,5 +1,6 @@
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 pub const PAGE_W: f64 = 816.0;
 pub const PAGE_H: f64 = 1056.0;
@@ -118,7 +119,7 @@ pub enum Item {
     Image {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<String>,
-        src: String,
+        src: Arc<str>,
         x: f64,
         y: f64,
         w: f64,
@@ -198,7 +199,8 @@ pub struct Page {
     #[serde(default)]
     pub template: PageTemplate,
     #[serde(default)]
-    pub items: Vec<Item>,
+    /// Shared with undo snapshots; edit through `Arc::make_mut`.
+    pub items: Vec<Arc<Item>>,
 }
 
 impl Page {
@@ -239,7 +241,7 @@ impl Note {
     pub fn ensure_item_ids(&mut self, mut next_id: impl FnMut() -> String) {
         for item in self.pages.iter_mut().flat_map(|p| &mut p.items) {
             if item.id().is_none() {
-                item.set_id(Some(next_id()));
+                Arc::make_mut(item).set_id(Some(next_id()));
             }
         }
     }
@@ -257,7 +259,8 @@ impl Note {
                 weight: 600,
                 color: "#233751".into(),
                 erasures: Vec::new(),
-            },
+            }
+            .into(),
             Item::Stroke {
                 id: Some("welcome-line".into()),
                 ink_version: 2,
@@ -273,7 +276,8 @@ impl Note {
                     RawSample::new(430.0, 185.0, 0.36),
                 ],
                 erasures: Vec::new(),
-            },
+            }
+            .into(),
             Item::Text {
                 id: Some("welcome-body".into()),
                 text: "Try the pen here, or press T and click anywhere to type.\nHold Space and drag to move the page.\nChoose New note to start with fresh paper.".into(),
@@ -284,7 +288,8 @@ impl Note {
                 weight: 400,
                 color: "#60738b".into(),
                 erasures: Vec::new(),
-            },
+            }
+            .into(),
         ];
         note
     }

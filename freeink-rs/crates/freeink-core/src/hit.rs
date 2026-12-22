@@ -2,6 +2,7 @@ use crate::image_tools::{transform_image, BoxRect};
 use crate::model::{Item, Page};
 use crate::runtime::{stroke_bounds, translate_erasures};
 use freeink_ink::InkTool;
+use std::sync::Arc;
 
 pub fn point_segment_distance(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let dx = bx - ax;
@@ -233,7 +234,7 @@ where
             .iter()
             .map(|it| {
                 let mut copy = it.clone();
-                copy.set_id(Some(next_id()));
+                Arc::make_mut(&mut copy).set_id(Some(next_id()));
                 copy
             })
             .collect(),

@@ -13,6 +13,7 @@ use freeink_ink::{
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy)]
 pub struct PdfExportOptions {
@@ -565,7 +566,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
     );
 
     let mut kids = Vec::with_capacity(pages.len());
-    let mut image_objects: HashMap<String, usize> = HashMap::new();
+    let mut image_objects: HashMap<Arc<str>, usize> = HashMap::new();
 
     for page in pages {
         let page_id = w.alloc();
@@ -578,7 +579,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
         );
 
         for item in &page.items {
-            match item {
+            match &**item {
                 Item::Stroke {
                     tool,
                     color,

@@ -83,6 +83,27 @@ impl DirtyRect {
     }
 }
 
+/// Pixels a stroke can touch, with room for anti-aliasing.
+fn stroke_rect(
+    points: &[RawSample],
+    width: f64,
+    tool: InkTool,
+    scale: f32,
+    pixmap: &Pixmap,
+) -> Option<DirtyRect> {
+    let b = stroke_bounds(points, width, tool);
+    let pad = (width * 3.0).max(12.0);
+    DirtyRect::from_page_box(
+        b.x - pad,
+        b.y - pad,
+        b.w + pad * 2.0,
+        b.h + pad * 2.0,
+        scale,
+        pixmap.width(),
+        pixmap.height(),
+    )
+}
+
 /// Backend-agnostic rendering seam so a future GPU-compute `Vello` backend
 /// can replace `tiny-skia` without changing app or input logic.
 pub trait PageRenderer {
@@ -291,7 +312,8 @@ pub fn draw_paper_template(pixmap: &mut Pixmap, template: PageTemplate, scale: f
     }
 }
 
-fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32) {
+/// `x` and `y` are where `pixmap` starts on the page, in pixels.
+fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32, x: f32, y: f32) {
     if erasures.is_empty() {
         return;
     }
@@ -314,7 +336,7 @@ fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32) {
                 smoothing: SmoothingLevel::Off,
             },
         );
-        let tf = Transform::from_scale(scale, scale * aspect as f32);
+        let tf = Transform::from_scale(scale, scale * aspect as f32).post_translate(-x, -y);
         for ribbon in &mo.ribbons {
             if let Some(path) = build_ribbon_path(ribbon) {
                 pixmap.fill_path(&path, &erase_paint, FillRule::Winding, tf, None);
@@ -353,9 +375,15 @@ pub fn draw_stroke_on_pixmap(
         return;
     }
 
-    let Some(mut scratch) = Pixmap::new(pixmap.width(), pixmap.height()) else {
+    // The layer covers only the stroke: a full-page one made pages of pencil take seconds.
+    let Some(rect) = stroke_rect(points, style.width, style.tool, scale, pixmap) else {
         return;
     };
+    let Some(mut scratch) = Pixmap::new(rect.w, rect.h) else {
+        return;
+    };
+    let (x, y) = (rect.x as f32, rect.y as f32);
+    let tf = tf.post_translate(-x, -y);
     let mut opaque = Paint::default();
     opaque.set_color(color_from_hex(color_hex, 1.0));
     opaque.anti_alias = true;
@@ -364,7 +392,7 @@ pub fn draw_stroke_on_pixmap(
             scratch.fill_path(&path, &opaque, FillRule::Winding, tf, None);
         }
     }
-    apply_erasures(&mut scratch, erasures, scale);
+    apply_erasures(&mut scratch, erasures, scale, x, y);
     let blend = if style.tool == InkTool::Highlighter && template != PageTemplate::Dark {
         BlendMode::Multiply
     } else {
@@ -375,7 +403,14 @@ pub fn draw_stroke_on_pixmap(
         blend_mode: blend,
         quality: FilterQuality::Nearest,
     };
-    pixmap.draw_pixmap(0, 0, scratch.as_ref(), &comp, Transform::identity(), None);
+    pixmap.draw_pixmap(
+        rect.x as i32,
+        rect.y as i32,
+        scratch.as_ref(),
+        &comp,
+        Transform::identity(),
+        None,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -541,7 +576,7 @@ pub fn draw_item_with_resources(
         draw_unmasked(pixmap, resources);
     } else if let Some(mut scratch) = Pixmap::new(pixmap.width(), pixmap.height()) {
         draw_unmasked(&mut scratch, resources);
-        apply_erasures(&mut scratch, erasures, scale);
+        apply_erasures(&mut scratch, erasures, scale, 0.0, 0.0);
         pixmap.draw_pixmap(
             0,
             0,
@@ -735,8 +770,6 @@ impl PageRenderer for WetDrySurface {
         let next = if points.is_empty() {
             None
         } else {
-            let b = stroke_bounds(points, style.width, style.tool);
-            let pad = (style.width * 3.0).max(12.0);
             draw_stroke_on_pixmap(
                 &mut self.wet,
                 points,
@@ -746,15 +779,7 @@ impl PageRenderer for WetDrySurface {
                 self.scale,
                 &[],
             );
-            DirtyRect::from_page_box(
-                b.x - pad,
-                b.y - pad,
-                b.w + pad * 2.0,
-                b.h + pad * 2.0,
-                self.scale,
-                self.wet.width(),
-                self.wet.height(),
-            )
+            stroke_rect(points, style.width, style.tool, self.scale, &self.wet)
         };
         self.last_wet_dirty = next;
         match (prev, next) {
@@ -774,19 +799,7 @@ impl PageRenderer for WetDrySurface {
                 width,
                 tool,
                 ..
-            } => {
-                let b = stroke_bounds(points, *width, *tool);
-                let pad = (width * 3.0).max(12.0);
-                DirtyRect::from_page_box(
-                    b.x - pad,
-                    b.y - pad,
-                    b.w + pad * 2.0,
-                    b.h + pad * 2.0,
-                    self.scale,
-                    self.dry.width(),
-                    self.dry.height(),
-                )
-            }
+            } => stroke_rect(points, *width, *tool, self.scale, &self.dry),
             _ => Some(self.full_rect()),
         };
         match (wet_dirty, item_dirty) {

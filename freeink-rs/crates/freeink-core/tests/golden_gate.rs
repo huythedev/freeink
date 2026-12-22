@@ -102,7 +102,7 @@ fn replay_runtime_golden_fixtures() {
                         }
                     }
                 }
-                let items: Vec<Item> = serde_json::from_value(raw_items).unwrap();
+                let items: Vec<std::sync::Arc<Item>> = serde_json::from_value(raw_items).unwrap();
                 let mask: ErasureMask =
                     serde_json::from_value(case["input"]["mask"].clone()).unwrap();
                 let (res, changed) = erase_items(&items, mask, |it| match it {
@@ -133,7 +133,7 @@ fn replay_runtime_golden_fixtures() {
                 let got_idx: Vec<usize> = res
                     .iter()
                     .enumerate()
-                    .filter_map(|(idx, it)| match it {
+                    .filter_map(|(idx, it)| match &**it {
                         Item::Stroke { erasures, .. } if !erasures.is_empty() => Some(idx),
                         _ => None,
                     })

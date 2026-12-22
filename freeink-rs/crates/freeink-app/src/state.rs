@@ -17,7 +17,7 @@ use freeink_render::{
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const PALETTE: &[&str] = &[
@@ -209,6 +209,10 @@ pub struct FreeInkApp {
     pub show_shortcuts: bool,
     /// Ids of notes with changes not yet in the database.
     pub unsaved: HashSet<String>,
+    /// When the oldest unsaved change was made.
+    pub unsaved_since: Option<Instant>,
+    /// When `autosave` writes next.
+    pub save_due: Option<Instant>,
     pub save_error: Option<String>,
     pub toast: Option<ToastItem>,
 
@@ -368,6 +372,8 @@ impl FreeInkApp {
             },
             show_shortcuts: false,
             unsaved: HashSet::new(),
+            unsaved_since: None,
+            save_due: None,
             save_error: None,
             toast: None,
             updater: crate::updater::UpdaterController::new(),
@@ -401,7 +407,7 @@ impl FreeInkApp {
         if let Some(message) = warning {
             app.show_toast(message, None, None);
             if let Some(toast) = &mut app.toast {
-                toast.expires_at = Instant::now() + std::time::Duration::from_secs(20);
+                toast.expires_at = Instant::now() + Duration::from_secs(20);
             }
         }
         app
@@ -452,7 +458,7 @@ impl FreeInkApp {
             message: message.into(),
             reveal_path: reveal,
             open_path: open,
-            expires_at: Instant::now() + std::time::Duration::from_secs(dur),
+            expires_at: Instant::now() + Duration::from_secs(dur),
         });
     }
 
@@ -465,7 +471,7 @@ impl FreeInkApp {
                 .iter()
                 .map(|p| PageSnapshot {
                     template: p.template,
-                    items: p.items.iter().cloned().map(Arc::new).collect(),
+                    items: p.items.clone(),
                 })
                 .collect(),
         }
@@ -501,7 +507,7 @@ impl FreeInkApp {
             .map(|p| Page {
                 id: None,
                 template: p.template,
-                items: p.items.into_iter().map(|a| (*a).clone()).collect(),
+                items: p.items,
             })
             .collect();
         if self.current_page_idx >= self.current_note().pages.len() {
@@ -512,7 +518,7 @@ impl FreeInkApp {
         self.rebuild_all_pages();
     }
 
-    /// Record an edit without writing it yet; `save_pending` writes it.
+    /// Record an edit. `autosave` writes it 1 s after the last one, or 10 s after the first.
     pub fn touch_note(&mut self, id: &str) {
         if let Some(n) = self.notes.iter_mut().find(|n| n.id.as_deref() == Some(id)) {
             n.modified = now_ms();
@@ -521,6 +527,22 @@ impl FreeInkApp {
             link.dirty = true;
         }
         self.unsaved.insert(id.to_string());
+        let now = Instant::now();
+        let since = *self.unsaved_since.get_or_insert(now);
+        self.save_due = Some((now + Duration::from_secs(1)).min(since + Duration::from_secs(10)));
+    }
+
+    /// Write recent edits once the user pauses, so saving never interrupts writing.
+    pub fn autosave(&mut self, ctx: &egui::Context) {
+        let Some(due) = self.save_due.filter(|_| self.drawing.is_none()) else {
+            return;
+        };
+        let wait = due.saturating_duration_since(Instant::now());
+        if wait.is_zero() || !ctx.input(|i| i.focused) {
+            self.save_pending();
+        } else {
+            ctx.request_repaint_after(wait);
+        }
     }
 
     pub fn touch_current(&mut self) {
@@ -531,7 +553,6 @@ impl FreeInkApp {
 
     pub fn mark_changed(&mut self) {
         self.touch_current();
-        self.save_pending();
     }
 
     pub fn persist_current_note(&mut self) {
@@ -558,6 +579,11 @@ impl FreeInkApp {
                 Err(e) => error = Some(e),
             }
         }
+        self.unsaved_since = None;
+        // A failed save is tried again, but not on every frame.
+        self.save_due = error
+            .as_ref()
+            .map(|_| Instant::now() + Duration::from_secs(5));
         self.save_error = error;
     }
 
@@ -762,6 +788,7 @@ impl FreeInkApp {
                 .items
                 .iter_mut()
                 .find(|it| it.id() == Some(existing_id.as_str()))
+                .map(Arc::make_mut)
             {
                 *text = sess.text;
                 *w = sess.w;
@@ -770,7 +797,7 @@ impl FreeInkApp {
             self.rebuild_page();
         } else if !trimmed.is_empty() {
             self.push_history();
-            self.current_page_mut().items.push(Item::Text {
+            self.current_page_mut().items.push(Arc::new(Item::Text {
                 id: Some(new_id()),
                 text: sess.text,
                 x: sess.x,
@@ -780,7 +807,7 @@ impl FreeInkApp {
                 weight: sess.weight,
                 color: sess.color,
                 erasures: Vec::new(),
-            });
+            }));
             self.mark_changed();
             self.rebuild_page();
         }
@@ -963,16 +990,16 @@ impl FreeInkApp {
                         freeink_core::place_image(img.w as f64, img.h as f64, view, None, 0.0);
                     self.push_history();
                     let id = new_id();
-                    self.current_page_mut().items.push(Item::Image {
+                    self.current_page_mut().items.push(Arc::new(Item::Image {
                         id: Some(id.clone()),
-                        src: img.data_url,
+                        src: img.data_url.into(),
                         x: rect.x,
                         y: rect.y,
                         w: rect.w,
                         h: rect.h,
                         locked: false,
                         erasures: Vec::new(),
-                    });
+                    }));
                     self.selection = vec![id];
                     self.tool = ActiveTool::Hand;
                     self.mark_changed();
@@ -1240,7 +1267,7 @@ impl FreeInkApp {
             }
         }
         if self.updater.is_busy() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            ctx.request_repaint_after(Duration::from_millis(120));
         }
     }
 
@@ -1452,7 +1479,7 @@ mod tests {
             app.current_page()
                 .items
                 .iter()
-                .map(|it| match it {
+                .map(|it| match &**it {
                     Item::Stroke { points, .. } => points.iter().map(|p| (p.x, p.y)).collect(),
                     other => panic!("unexpected {other:?}"),
                 })
@@ -1590,7 +1617,7 @@ mod tests {
         let batch = [(Move, 720., 0.4, false), (Move, 740., 0.9, false)];
         frame(&mut app, &batch, &[]);
         frame(&mut app, &[(Up, 750., 0., false)], &[]);
-        let Item::Stroke { points, .. } = &app.current_page().items[0] else {
+        let Item::Stroke { points, .. } = &*app.current_page().items[0] else {
             panic!("expected a stroke");
         };
         let pressures: Vec<f64> = points.iter().map(|p| p.p).collect();
@@ -1639,6 +1666,40 @@ mod tests {
         assert_eq!(app.current_page().items.len(), 2);
     }
 
+    #[test]
+    fn edits_are_saved_after_a_pause_and_undo_shares_items() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(Default::default(), |_| {}); // starts out unfocused
+        let mut app = app();
+        let text = |app: &FreeInkApp| {
+            let (note, _) = &app.store.as_ref().unwrap().load_all().unwrap().notes[0];
+            has_text(note, "new")
+        };
+        let before = app.current_page().items.clone();
+        app.text_edit = typing(None, "new");
+        app.commit_text_edit();
+        app.autosave(&ctx);
+        assert!(!text(&app) && !app.unsaved.is_empty(), "not while editing");
+
+        app.drawing = Some(InputSource::Pen);
+        app.save_due = Some(Instant::now());
+        app.autosave(&ctx);
+        assert!(!text(&app), "never while the pen is down");
+        app.drawing = None;
+        app.autosave(&ctx);
+        assert!(text(&app) && app.unsaved.is_empty() && app.save_due.is_none());
+
+        // Writing without a pause still saves within 10 s of the first change.
+        app.mark_changed();
+        app.unsaved_since = Instant::now().checked_sub(Duration::from_secs(10));
+        app.mark_changed();
+        assert!(app.save_due.unwrap() <= Instant::now());
+
+        app.undo();
+        let after = &app.current_page().items;
+        assert!(before.iter().zip(after).all(|(a, b)| Arc::ptr_eq(a, b)));
+    }
+
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {
         Some(TextEditSession {
             item_id,
@@ -1656,7 +1717,7 @@ mod tests {
         note.pages
             .iter()
             .flat_map(|p| &p.items)
-            .any(|i| matches!(i, Item::Text { text, .. } if text == wanted))
+            .any(|i| matches!(&**i, Item::Text { text, .. } if text == wanted))
     }
 
     #[test]
@@ -1677,6 +1738,7 @@ mod tests {
         assert!(app.save_error.is_some());
         app.store = store;
         app.mark_changed();
+        app.save_pending();
         assert!(app.save_error.is_none() && app.unsaved.is_empty());
         let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
         assert!(saved.iter().any(|(n, _)| n.id.as_ref() == Some(&first)));

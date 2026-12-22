@@ -6,6 +6,7 @@ use freeink_core::{
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
 use freeink_render::PageRenderer;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Pointer samples of this frame in window points, with times in ms spread over the frame.
@@ -106,7 +107,7 @@ impl FreeInkApp {
             // Not on lift: one tap must not take two stacked items.
             ActiveTool::ObjectEraser if phase == PointerPhase::Up => {}
             ActiveTool::ObjectEraser => {
-                let hit = |it: &Item| hit_item(it, px, py);
+                let hit = |it: &Arc<Item>| hit_item(it, px, py);
                 if let Some(idx) = self.current_page().items.iter().rposition(hit) {
                     self.push_history();
                     self.current_page_mut().items.remove(idx);
@@ -151,7 +152,7 @@ impl FreeInkApp {
                         let sel = self.selection.clone();
                         for it in &mut self.current_page_mut().items {
                             if it.id().is_some_and(|id| sel.iter().any(|s| s == id)) {
-                                move_item(it, dx, dy);
+                                move_item(Arc::make_mut(it), dx, dy);
                             }
                         }
                         self.drag_move_last = Some(p);
@@ -198,7 +199,7 @@ impl FreeInkApp {
                         view.upload(ctx, rect);
                     }
                 }
-                self.current_page_mut().items.push(item);
+                self.current_page_mut().items.push(Arc::new(item));
                 self.mark_changed();
             }
         }
@@ -212,7 +213,7 @@ impl FreeInkApp {
                 let shape_kind = self.shape_kind;
                 let width = self.width;
                 let color = self.color.clone();
-                self.current_page_mut().items.push(Item::Shape {
+                self.current_page_mut().items.push(Arc::new(Item::Shape {
                     id: Some(new_id()),
                     shape: shape_kind,
                     x,
@@ -222,7 +223,7 @@ impl FreeInkApp {
                     width,
                     color,
                     erasures: Vec::new(),
-                });
+                }));
                 self.mark_changed();
                 self.rebuild_page();
             }
@@ -240,7 +241,7 @@ impl FreeInkApp {
                 if it.is_locked() {
                     continue;
                 }
-                let hit = match it {
+                let hit = match &**it {
                     Item::Stroke { points, .. } => {
                         points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
                     }
@@ -526,7 +527,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         .items
                         .iter()
                         .rev()
-                        .find(|it| matches!(it, Item::Text { .. }) && hit_item(it, px, py))
+                        .find(|it| matches!(***it, Item::Text { .. }) && hit_item(it, px, py))
                     {
                         if let Item::Text {
                             id,
@@ -538,7 +539,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             color,
                             text,
                             ..
-                        } = existing
+                        } = &**existing
                         {
                             app.text_edit = Some(TextEditSession {
                                 item_id: id.clone(),

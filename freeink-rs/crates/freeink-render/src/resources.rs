@@ -5,15 +5,18 @@ use cosmic_text::{
 };
 use freeink_core::parse_rgba8;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use tiny_skia::{ColorU8, Pixmap};
 
 const MAX_CACHE_ENTRIES: usize = 8;
 const MAX_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Bounded LRU decoded-image cache (matches `Runtime.LruCache` limits in JS).
+/// Keyed by address, which stays unique while the entry holds the `Arc`: hashing the data
+/// itself reads megabytes on every draw.
 pub struct ImageCache {
-    map: HashMap<String, (Pixmap, usize)>,
-    order: VecDeque<String>,
+    map: HashMap<usize, (Pixmap, usize, Arc<str>)>,
+    order: VecDeque<usize>,
     weight: usize,
 }
 
@@ -38,11 +41,12 @@ impl ImageCache {
         self.weight = 0;
     }
 
-    pub fn get_or_decode(&mut self, src: &str) -> Option<&Pixmap> {
-        if self.map.contains_key(src) {
-            self.order.retain(|k| k != src);
-            self.order.push_back(src.to_string());
-            return self.map.get(src).map(|(p, _)| p);
+    pub fn get_or_decode(&mut self, src: &Arc<str>) -> Option<&Pixmap> {
+        let key = src.as_ptr() as usize;
+        if self.map.contains_key(&key) {
+            self.order.retain(|k| *k != key);
+            self.order.push_back(key);
+            return self.map.get(&key).map(|(p, ..)| p);
         }
         let (_, b64) = src.split_once(',')?;
         let raw = BASE64.decode(b64).ok()?;
@@ -60,20 +64,20 @@ impl ImageCache {
         }
         let bytes = (w as usize) * (h as usize) * 4;
         self.weight += bytes;
-        self.map.insert(src.to_string(), (pixmap, bytes));
-        self.order.push_back(src.to_string());
+        self.map.insert(key, (pixmap, bytes, src.clone()));
+        self.order.push_back(key);
         while self.map.len() > MAX_CACHE_ENTRIES
             || (self.weight > MAX_CACHE_BYTES && self.map.len() > 1)
         {
             if let Some(oldest) = self.order.pop_front() {
-                if let Some((_, w_bytes)) = self.map.remove(&oldest) {
+                if let Some((_, w_bytes, _)) = self.map.remove(&oldest) {
                     self.weight = self.weight.saturating_sub(w_bytes);
                 }
             } else {
                 break;
             }
         }
-        self.map.get(src).map(|(p, _)| p)
+        self.map.get(&key).map(|(p, ..)| p)
     }
 }
 

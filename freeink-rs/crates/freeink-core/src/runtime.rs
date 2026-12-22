@@ -5,6 +5,7 @@ use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -172,7 +173,11 @@ pub fn scale_erasures(erasures: &mut [ErasureMask], scale: f64, ox: f64, oy: f64
     }
 }
 
-pub fn erase_items<F>(items: &[Item], mask: ErasureMask, mut bounds: F) -> (Vec<Item>, bool)
+pub fn erase_items<F>(
+    items: &[Arc<Item>],
+    mask: ErasureMask,
+    mut bounds: F,
+) -> (Vec<Arc<Item>>, bool)
 where
     F: FnMut(&Item) -> BoxRect,
 {
@@ -196,12 +201,7 @@ where
         }
         changed = true;
         let mut next = item.clone();
-        match &mut next {
-            Item::Stroke { erasures, .. }
-            | Item::Shape { erasures, .. }
-            | Item::Text { erasures, .. }
-            | Item::Image { erasures, .. } => erasures.push(mask.clone()),
-        }
+        Arc::make_mut(&mut next).erasures_mut().push(mask.clone());
         result.push(next);
     }
     (result, changed)
@@ -407,11 +407,10 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                             RuntimeError::Invalid(
                                 "Notes may contain embedded raster images only".into(),
                             )
-                        })?
-                        .to_string();
+                        })?;
                     Item::Image {
                         id: None,
-                        src,
+                        src: src.into(),
                         x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
                         y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
                         w: check_number(raw_item.get("w"), Some(1.0), 1.0, 10000.0)?,
@@ -425,7 +424,7 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                 }
                 _ => return Err(RuntimeError::Invalid("Unsupported note item".into())),
             };
-            items.push(item);
+            items.push(Arc::new(item));
         }
         pages.push(Page {
             id: None,
@@ -490,12 +489,7 @@ pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
                     validated_masks.push(value);
                 }
             }
-            match item {
-                Item::Stroke { erasures, .. }
-                | Item::Shape { erasures, .. }
-                | Item::Text { erasures, .. }
-                | Item::Image { erasures, .. } => *erasures = validated_masks,
-            }
+            *Arc::make_mut(item).erasures_mut() = validated_masks;
         }
     }
 
@@ -543,7 +537,7 @@ pub fn validate_backup(data: &Value) -> Result<ValidatedBackup, RuntimeError> {
                         ));
                     }
                     for item in &page.items {
-                        match item {
+                        match &**item {
                             Item::Stroke {
                                 points, erasures, ..
                             } => {

@@ -5,6 +5,7 @@ use quick_xml::Reader;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 use zip::ZipArchive;
@@ -152,7 +153,7 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
             page = Page::new(PageTemplate::Blank);
             y = 64.0;
         }
-        page.items.push(Item::Text {
+        page.items.push(Arc::new(Item::Text {
             id: Some(Uuid::new_v4().to_string()),
             text,
             x: margin,
@@ -162,7 +163,7 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
             weight: if heading { 600 } else { 400 },
             color: "#273449".into(),
             erasures: Vec::new(),
-        });
+        }));
         y += block_h;
     }
     pages.push(page);

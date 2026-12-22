@@ -113,6 +113,7 @@ impl eframe::App for FreeInkApp {
         }
 
         self.draw_workspace(ctx);
+        self.autosave(ctx);
     }
 
     fn on_exit(&mut self) {

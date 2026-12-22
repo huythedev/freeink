@@ -43,7 +43,7 @@ fn damaged_rows_are_skipped_and_kept() {
     let path = std::env::temp_dir().join(format!("freeink-db-{}.db", uuid::Uuid::new_v4()));
     let store = NotebookStore::open_path(&path).unwrap();
     let mut good = Note::welcome("good".into(), 1);
-    good.pages[0].items[0].set_id(None);
+    std::sync::Arc::make_mut(&mut good.pages[0].items[0]).set_id(None);
     store.save_note(&good, None).unwrap();
     let raw = rusqlite::Connection::open(&path).unwrap();
     for (id, json) in [("broken", "{broken"), ("no-pages", r#"{"pages":[]}"#)] {
@@ -122,7 +122,8 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
                 points: vec![MaskPoint { x: 100.0, y: 110.0 }],
                 aspect: None,
             }],
-        },
+        }
+        .into(),
         Item::Stroke {
             id: Some("h1".into()),
             ink_version: 2,
@@ -135,7 +136,8 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
                 RawSample::new(200.0, 150.0, 0.5),
             ],
             erasures: Vec::new(),
-        },
+        }
+        .into(),
         Item::Shape {
             id: Some("sh1".into()),
             shape: ShapeKind::Ellipse,
@@ -146,7 +148,8 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
             width: 2.0,
             color: "#db464c".into(),
             erasures: Vec::new(),
-        },
+        }
+        .into(),
     ];
 
     let pdf = create_vector_pdf(
