@@ -643,25 +643,18 @@ pub fn render_items(
     Some(pixmap)
 }
 
-/// Export a page as PNG or JPEG bytes with selectable background (`Paper` / `White` / `Transparent`).
-pub fn render_page_export(
+/// A whole page with its ink, for files and printing.
+pub fn render_page(
     page: &Page,
     scale: f32,
     background: ExportBackground,
-    format: ExportImageFormat,
     resources: &mut RenderResources,
-) -> Result<Vec<u8>, String> {
+) -> Result<Pixmap, String> {
     let s = scale.clamp(0.5, 4.0);
     let (w, h) = page_pixels(page.height(), s);
     let mut pixmap =
         Pixmap::new(w, h).ok_or_else(|| "Failed to allocate export canvas".to_string())?;
-    let effective_bg =
-        if format == ExportImageFormat::Jpeg && background == ExportBackground::Transparent {
-            ExportBackground::White
-        } else {
-            background
-        };
-    match effective_bg {
+    match background {
         // The PDF is what was written on, not decoration.
         _ if page.pdf.is_some() => {
             draw_page_background(&mut pixmap, page, s, resources, true);
@@ -673,7 +666,25 @@ pub fn render_page_export(
     for item in &page.items {
         draw_item_with_resources(&mut pixmap, item, page.template, s, Some(resources));
     }
+    Ok(pixmap)
+}
 
+/// Export a page as PNG or JPEG bytes with selectable background (`Paper` / `White` / `Transparent`).
+pub fn render_page_export(
+    page: &Page,
+    scale: f32,
+    background: ExportBackground,
+    format: ExportImageFormat,
+    resources: &mut RenderResources,
+) -> Result<Vec<u8>, String> {
+    let background = match background {
+        ExportBackground::Transparent if format == ExportImageFormat::Jpeg => {
+            ExportBackground::White
+        }
+        other => other,
+    };
+    let pixmap = render_page(page, scale, background, resources)?;
+    let (w, h) = (pixmap.width(), pixmap.height());
     let mut out = Cursor::new(Vec::new());
     match format {
         ExportImageFormat::Png => {

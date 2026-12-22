@@ -324,6 +324,7 @@ pub struct FreeInkApp {
     pub new_note_modal: NewNoteModalState,
     pub rename_modal: RenameModalState,
     pub show_shortcuts: bool,
+    pub printing: Option<crate::print::Printing>,
     /// Ids of notes with changes not yet in the database.
     pub unsaved: HashSet<String>,
     /// When the oldest unsaved change was made.
@@ -557,6 +558,7 @@ impl FreeInkApp {
                 title: String::new(),
             },
             show_shortcuts: false,
+            printing: None,
             unsaved: HashSet::new(),
             unsaved_since: None,
             save_due: None,
@@ -610,7 +612,7 @@ impl FreeInkApp {
         tr(self.lang, key)
     }
 
-    fn tf(&self, key: &str, name: &str, value: impl ToString) -> String {
+    pub fn tf(&self, key: &str, name: &str, value: impl ToString) -> String {
         tr_fmt(self.lang, key, &[(name, &value.to_string())])
     }
 

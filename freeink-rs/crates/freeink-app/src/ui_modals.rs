@@ -336,6 +336,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ("Ctrl + Shift + S", "Save as .freeink"),
                             ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
                             ("Ctrl + E", "Export dialog"),
+                            ("Ctrl + P", "Print"),
                             ("Ctrl + Z / Ctrl + Shift + Z", "Undo / Redo"),
                             ("Ctrl + V", "Paste picture"),
                             ("Ctrl + Enter", "Finish typing"),

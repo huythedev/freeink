@@ -7,6 +7,7 @@ mod canvas;
 #[cfg(all(windows, not(debug_assertions)))]
 mod file_type;
 mod instance;
+mod print;
 mod state;
 mod ui;
 mod ui_modals;
@@ -44,6 +45,10 @@ impl eframe::App for FreeInkApp {
         if self.paste_requested(ctx) && !dialog_open && !wants_kb {
             self.paste_image();
         }
+        let print = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::P));
+        if print && !dialog_open && self.drawing.is_none() {
+            self.print(ctx);
+        }
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         for path in dropped.into_iter().filter_map(|f| f.path) {
             self.import_path(&path);
@@ -63,6 +68,7 @@ impl eframe::App for FreeInkApp {
             let _ = freeink_io::write_atomic(&path, report.as_bytes());
         }
 
+        self.poll_printing();
         self.poll_updater(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -83,6 +89,10 @@ impl eframe::App for FreeInkApp {
         self.save_settings();
         self.commit_text_edit();
         self.persist_current_note();
+        // Pages that are still on their way to the printer would be lost.
+        if let Some(printing) = self.printing.take() {
+            let _ = printing.recv();
+        }
         if self.save_error.is_none() {
             self.updater.apply_on_exit();
         }

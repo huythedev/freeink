@@ -407,6 +407,11 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.backup_all_notes();
             ui.memory_mut(|m| m.close_popup());
         }
+        ui.separator();
+        if entry(ui, app.t("Print…"), "P") {
+            ui.memory_mut(|m| m.close_popup());
+            app.print(ui.ctx());
+        }
     });
 }
 
