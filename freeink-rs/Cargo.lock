@@ -1296,7 +1296,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "arboard",
  "eframe",
@@ -1327,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64",
  "freeink-ink",
@@ -1338,7 +1338,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-ink"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1346,7 +1346,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-input"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "freeink-ink",
  "windows",
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-io"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64",
  "directories",
@@ -1375,7 +1375,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-render"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64",
  "cosmic-text",
