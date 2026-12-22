@@ -30,8 +30,8 @@ const JOB_PAGE_APPLICATION_DEFINED: u32 = u32::MAX;
 
 /// Set once this PC could not open the window.
 static UNAVAILABLE: AtomicBool = AtomicBool::new(false);
-/// The job for the window that opens next.
-static NEXT: Mutex<Option<Arc<Job>>> = Mutex::new(None);
+/// The job of the newest window. It stays, because Windows asks more than once.
+static NEWEST: Mutex<Option<Arc<Job>>> = Mutex::new(None);
 static MANAGER: OnceLock<PrintManager> = OnceLock::new();
 
 struct Job {
@@ -40,6 +40,8 @@ struct Job {
     current: usize,
     answer: Sender<std::result::Result<Printed, String>>,
     busy: Arc<AtomicBool>,
+    /// The window asked for the pages.
+    asked: AtomicBool,
     ctx: egui::Context,
 }
 
@@ -47,6 +49,11 @@ impl Job {
     fn tell(&self, answer: std::result::Result<Printed, String>) {
         let _ = self.answer.send(answer);
         self.ctx.request_repaint();
+    }
+
+    fn no_window(&self) {
+        UNAVAILABLE.store(true, Relaxed);
+        self.tell(Ok(Printed::NoWindow));
     }
 }
 
@@ -64,6 +71,7 @@ pub fn open(ctx: &egui::Context, title: &str, pages: &[Page], current: usize) ->
         current,
         answer,
         busy: busy.clone(),
+        asked: AtomicBool::new(false),
         ctx: ctx.clone(),
     });
     show(job).ok()?;
@@ -77,7 +85,7 @@ fn show(job: Arc<Job>) -> Result<()> {
         let manager: PrintManager = unsafe { interop.GetForWindow(window)? };
         manager.PrintTaskRequested(&TypedEventHandler::new(
             |_: &Option<PrintManager>, args: &Option<PrintTaskRequestedEventArgs>| {
-                let job = NEXT.lock().unwrap().take();
+                let job = NEWEST.lock().unwrap().clone();
                 if let (Some(job), Some(args)) = (job, args) {
                     if let Err(e) = offer(&job, args) {
                         job.tell(Err(e.message()));
@@ -88,12 +96,11 @@ fn show(job: Arc<Job>) -> Result<()> {
         ))?;
         let _ = MANAGER.set(manager);
     }
-    *NEXT.lock().unwrap() = Some(job.clone());
+    *NEWEST.lock().unwrap() = Some(job.clone());
     let shown: IAsyncOperation<bool> = unsafe { interop.ShowPrintUIForWindowAsync(window)? };
     let _ = shown.SetCompleted(&AsyncOperationCompletedHandler::new(move |shown, _| {
         if !shown.is_some_and(|s| s.GetResults().unwrap_or(false)) {
-            UNAVAILABLE.store(true, Relaxed);
-            job.tell(Ok(Printed::NoWindow));
+            job.no_window();
         }
         Ok(())
     }));
@@ -106,6 +113,7 @@ fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
     let task = args.Request()?.CreatePrintTask(
         &job.title,
         &PrintTaskSourceRequestedHandler::new(move |args| {
+            source.asked.store(true, Relaxed);
             let source: IPrintDocumentSource = Document::new(source.clone())?.into();
             args.map_or(Ok(()), |args| args.SetSource(&source))
         }),
@@ -116,6 +124,11 @@ fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
             let end = args.as_ref().map(|args| args.Completion());
             answer.tell(match end {
                 Some(Ok(PrintTaskCompletion::Submitted)) => Ok(Printed::Sent),
+                Some(Ok(PrintTaskCompletion::Failed)) if !answer.asked.load(Relaxed) => {
+                    // It closed at once.
+                    answer.no_window();
+                    return Ok(());
+                }
                 Some(Ok(PrintTaskCompletion::Failed)) => Err("The print job stopped".into()),
                 _ => Ok(Printed::Canceled),
             });
@@ -130,7 +143,7 @@ fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
 /// The window has no button for the settings of the printer, so it lists all that there are. It
 /// leaves out what the printer cannot do.
 fn choices(options: &PrintTaskOptions, first: &Page) -> Result<()> {
-    // Not among the choices: every page is turned the way that makes it largest.
+    // Other pages than the first are turned to fit.
     options.SetOrientation(if PAGE_W > first.height() {
         PrintOrientation::Landscape
     } else {
@@ -141,9 +154,12 @@ fn choices(options: &PrintTaskOptions, first: &Page) -> Result<()> {
     ranges.SetAllowCurrentPage(true)?;
     ranges.SetAllowCustomSetOfPages(true)?;
     use StandardPrintTaskOptions as Standard;
-    options.DisplayedOptions()?.ReplaceAll(&[
+    let shown = options.DisplayedOptions()?;
+    shown.Clear()?;
+    for choice in [
         Standard::Copies()?,
         Standard::CustomPageRanges()?,
+        Standard::Orientation()?,
         Standard::ColorMode()?,
         Standard::Duplex()?,
         Standard::MediaSize()?,
@@ -155,7 +171,10 @@ fn choices(options: &PrintTaskOptions, first: &Page) -> Result<()> {
         Standard::Staple()?,
         Standard::HolePunch()?,
         Standard::Binding()?,
-    ])
+    ] {
+        shown.Append(&choice)?;
+    }
+    Ok(())
 }
 
 /// Draws the pages for the preview and for the printer. Windows calls it from its own threads.
@@ -397,7 +416,9 @@ impl Sheet {
         }
         // These are the smallest and the largest picture that `render_page` draws. The large one
         // has 384 dots per inch on common paper: with 600, a page would take 130 MB.
-        let scale = scale.clamp(0.5 / fit, 4.0 / fit);
+        // Direct2D takes 16384 dots a side, and a roll of paper is long.
+        let longest = f64::from(paper.PageSize.Width.max(paper.PageSize.Height));
+        let scale = scale.min(16384.0 / longest).clamp(0.5 / fit, 4.0 / fit);
         let (w, h, picture) = windows_print::picture(page, (fit * scale) as f32, turn, resources)?;
         let dots = |length: f32| (f64::from(length) * scale).ceil() as usize;
         let (width, height) = (dots(paper.PageSize.Width), dots(paper.PageSize.Height));
@@ -518,6 +539,7 @@ mod tests {
                 current: 0,
                 answer: std::sync::mpsc::channel().0,
                 busy: Default::default(),
+                asked: Default::default(),
                 ctx: Default::default(),
             };
             let document = Document::new(Arc::new(job)).unwrap();
