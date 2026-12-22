@@ -268,6 +268,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Blue" => "Xanh dương",
         "Purple" => "Tím",
         "Pink" => "Hồng",
+        "Thinner / Thicker" => "Mảnh hơn / Dày hơn",
         "Zoom in / Zoom out / 100%" => "Phóng to / Thu nhỏ / 100%",
         "Previous page / Next page" => "Trang trước / Trang sau",
         "First page / Last page" => "Trang đầu / Trang cuối",

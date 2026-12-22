@@ -64,9 +64,10 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 | Chức năng | Phím |
 |---|---|
-| Bút mực / Bút chì / Đánh dấu | `P` / `K` / `H` |
+| Bút mực / Bút chì / Đánh dấu | `P` hoặc `B` / `K` / `H` |
 | Tẩy / Tẩy từng phần | `E` / `Shift + E` |
 | Khoanh chọn / Hình dạng / Văn bản / Di chuyển | `L` / `S` / `T` / `V` |
+| Nét mảnh hơn / dày hơn | `[` / `]` |
 | Kéo trang | Giữ `Space` |
 | Phóng to / Thu nhỏ / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
 | Trang trước / Trang sau | `Page Up` / `Page Down` |
@@ -138,9 +139,10 @@ On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an
 
 | What | Keys |
 |---|---|
-| Pen / Pencil / Highlighter | `P` / `K` / `H` |
+| Pen / Pencil / Highlighter | `P` or `B` / `K` / `H` |
 | Eraser / Pixel eraser | `E` / `Shift + E` |
 | Lasso / Shapes / Text / Pan | `L` / `S` / `T` / `V` |
+| Thinner / Thicker | `[` / `]` |
 | Drag the page | Hold `Space` |
 | Zoom in / Zoom out / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
 | Previous / Next page | `Page Up` / `Page Down` |

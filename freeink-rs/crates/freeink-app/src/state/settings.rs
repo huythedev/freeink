@@ -3,6 +3,7 @@
 use freeink_core::{hex_to_hsv, hsv_to_hex, Language};
 use freeink_ink::SmoothingLevel;
 use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
 
 use super::{ActiveTool, FreeInkApp, PALETTE};
 
@@ -66,6 +67,22 @@ impl FreeInkApp {
             self.set_color(&color);
         }
         self.width = width;
+    }
+
+    /// The width of the tool, or the size of its letters, and what it can be.
+    pub fn tool_size(&mut self) -> (&mut f64, RangeInclusive<f64>) {
+        match self.tool {
+            ActiveTool::PixelEraser => (&mut self.eraser_width, 2.0..=100.0),
+            ActiveTool::Text => (&mut self.width, 8.0..=96.0),
+            _ => (&mut self.width, 1.0..=24.0),
+        }
+    }
+
+    /// One step of the `[` and `]` keys.
+    pub fn resize_tool(&mut self, direction: f64) {
+        let (size, limits) = self.tool_size();
+        let step = (*size * 0.2).round().max(1.0);
+        *size = (*size + direction * step).clamp(*limits.start(), *limits.end());
     }
 
     fn settings(&self) -> Settings {

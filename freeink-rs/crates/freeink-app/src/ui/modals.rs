@@ -379,6 +379,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ("P / K / H", "Pen / Pencil / Highlighter"),
                             ("E / Shift+E", "Eraser / Pixel eraser"),
                             ("L / S / T / V", "Lasso / Shapes / Text / Pan"),
+                            ("[ / ]", "Thinner / Thicker"),
                             ("Space", "Pan canvas"),
                             ("Ctrl + + / − / 0", "Zoom in / Zoom out / 100%"),
                             ("Page Up / Page Down", "Previous page / Next page"),

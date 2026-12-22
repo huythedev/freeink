@@ -176,8 +176,13 @@ impl FreeInkApp {
             self.go_to_page(last_page);
         } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
             self.delete_selection();
-        } else if i.key_pressed(egui::Key::P) {
+        } else if i.key_pressed(egui::Key::P) || i.key_pressed(egui::Key::B) {
+            // The buttons of a drawing tablet send the keys of Photoshop: B, and the brackets.
             self.tool = ActiveTool::Pen;
+        } else if i.key_pressed(egui::Key::OpenBracket) {
+            self.resize_tool(-1.0);
+        } else if i.key_pressed(egui::Key::CloseBracket) {
+            self.resize_tool(1.0);
         } else if i.key_pressed(egui::Key::K) {
             self.tool = ActiveTool::Pencil;
         } else if i.key_pressed(egui::Key::H) {
@@ -439,6 +444,20 @@ mod tests {
         assert_eq!(app.tool, ActiveTool::Pencil);
         press(&mut app, Key::P, Modifiers::COMMAND);
         assert_eq!(app.tool, ActiveTool::Pencil);
+
+        // The keys that the buttons of a tablet send.
+        press(&mut app, Key::B, none);
+        assert_eq!((app.tool, app.width), (ActiveTool::Pen, 3.0));
+        press(&mut app, Key::CloseBracket, none);
+        assert_eq!(app.width, 4.0);
+        for _ in 0..20 {
+            press(&mut app, Key::OpenBracket, none);
+        }
+        assert_eq!(app.width, 1.0);
+        app.tool = ActiveTool::PixelEraser;
+        press(&mut app, Key::CloseBracket, none);
+        assert_eq!((app.width, app.eraser_width), (1.0, 24.0));
+        app.tool = ActiveTool::Pencil;
         press(&mut app, Key::Enter, none);
         assert_ne!(app.sidebar_open, open);
 

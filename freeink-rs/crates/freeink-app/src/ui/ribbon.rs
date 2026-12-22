@@ -445,16 +445,12 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     ui.spacing_mut().slider_rail_height = 5.;
     ui.visuals_mut().widgets.inactive.fg_stroke = Stroke::new(2_f32, accent);
     ui.visuals_mut().selection.bg_fill = accent;
-    let slider = if app.tool == ActiveTool::PixelEraser {
-        egui::Slider::new(&mut app.eraser_width, 2.0..=100.)
-    } else if is_text {
+    let (size, limits) = app.tool_size();
+    let mut slider = egui::Slider::new(size, limits);
+    if is_text {
         // An opened file may hold larger letters; showing them must not shrink them.
-        egui::Slider::new(&mut app.width, 8.0..=96.)
-            .step_by(1.)
-            .clamping(egui::SliderClamping::Edits)
-    } else {
-        egui::Slider::new(&mut app.width, 1.0..=24.)
-    };
+        slider = slider.step_by(1.).clamping(egui::SliderClamping::Edits);
+    }
     ui.add(slider.suffix(" px").trailing_fill(true))
         .on_hover_text(label);
 }
