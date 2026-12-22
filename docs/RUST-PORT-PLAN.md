@@ -2,6 +2,8 @@
 
 This document defines the architecture, invariants, phase roadmap, and **Planner (Gemini Neon High) ↔ Worker (Gemini Helium Medium)** workflow for porting FreeInk from Electron/Canvas2D to a native Rust desktop application (`freeink-rs/`).
 
+> **Status (December 2026): done.** The Rust app replaced the Electron app with version 1.1.0. This plan is kept as a record; the parts below describe the start of the work. Written since and not in the plan: PDF pages are drawn with `hayro` and exported without quality loss (`lopdf`), printing (`crates/freeink-app/src/print.rs`), lines cut by the pixel eraser (`crates/freeink-core/src/split.rs`), and moving over the notes of the old app (`bridge.js`). How to use the app: [MANUAL.md](../MANUAL.md). How to publish it: [GITHUB-RELEASES.md](../GITHUB-RELEASES.md).
+
 The existing Electron app at the repository root stays untouched as the live reference oracle and shipping app until the Rust port reaches Phase 5 parity.
 
 ---

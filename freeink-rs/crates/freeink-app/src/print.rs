@@ -306,6 +306,7 @@ mod tests {
         }
         let mut note = Note::welcome("n".into(), 0);
         note.pages.push(freeink_core::Page::new(PageTemplate::Dark));
+        note.pages[1].items = note.pages[0].items.clone();
         // A slide is wider than high.
         note.pages[1].pdf = Some(PdfPage {
             file: String::new(),

@@ -4,13 +4,22 @@
 
 FreeInk is an independent Scrble Ink–inspired notebook editor. It is not affiliated with Scrble or Microsoft. It is MIT-licensed and does not require accounts or subscriptions.
 
-**Current version: `v1.1.0`** — a native app written in Rust (`freeink-rs`), for Windows 10/11 and Macs with Apple silicon.
+**Current version: `v1.1.1`** — a native app written in Rust (`freeink-rs`), for Windows 10/11 and Macs with Apple silicon.
 
-- **New here?** Download `FreeInk-1.1.0-rust-windows-x64.exe` (Windows, nothing to install) or the `.pkg` (Mac) from the [latest release](https://github.com/huythedev/freeink/releases/latest).
+- **New here?** Download `FreeInk-1.1.1-rust-windows-x64.exe` (Windows, nothing to install) or the `.pkg` (Mac) from the [latest release](https://github.com/huythedev/freeink/releases/latest).
 - **You have the old Electron app on Windows?** Click **Updates** in it. The new app opens with all your notes. MSI installations: install the new `.msi`.
 - **Updates:** the app looks for new versions by itself and installs them when you close it or click *Restart to update*.
 
-Build it: `cd freeink-rs && cargo run --release -p freeink-app`. Test it: `cargo test --workspace`. Publish it: [GITHUB-RELEASES.md](GITHUB-RELEASES.md).
+What it does:
+
+- Pen, pencil and highlighter with pressure, tilt and smoothing. Ink stays sharp at every zoom.
+- Object and pixel eraser, lasso, shapes, ruler, text, and pictures you can move and resize.
+- Opens PDFs to write on, and exports them **without quality loss**: the original pages keep their text and vectors.
+- Opens Word files as text, exports PNG and JPG, and **prints**.
+- Light and dark theme, English and Vietnamese, everything works from the keyboard.
+- Notes save themselves on your device. `.freeink` files stay editable and move between computers.
+
+[How to use it](MANUAL.md). Build it: `cd freeink-rs && cargo run --release -p freeink-app`. Test it: `cargo test --workspace`. Publish it: [GITHUB-RELEASES.md](GITHUB-RELEASES.md).
 
 ---
 
@@ -18,9 +27,9 @@ Build it: `cd freeink-rs && cargo run --release -p freeink-app`. Test it: `cargo
 
 It gets no new features. Its last version only moves people to the native app (`bridge.js`). Everything below is about this old app.
 
-## Vietnamese interface and in-app guide (next release)
+## Vietnamese interface and in-app guide
 
-Choose **EN / VI** in the toolbar to switch English/Vietnamese interface translations. Your choice persists locally and never rewrites the text in your notebooks. Click **Guide / Hướng dẫn** to read the bilingual in-app manual. Full instructions, keyboard shortcuts, PDF/DOCX limitations, and backup advice are in **[MANUAL.md](MANUAL.md)**.
+Choose **EN / VI** in the toolbar to switch English/Vietnamese interface translations. Your choice persists locally and never rewrites the text in your notebooks. Click **Guide / Hướng dẫn** to read the bilingual in-app manual.
 
 ## macOS (Intel and Apple Silicon)
 

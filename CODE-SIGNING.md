@@ -1,5 +1,7 @@
 # Code signing, SmartScreen, and macOS Gatekeeper
 
+The files of the current native app are **not signed yet**. The steps below were written for the old Electron builds. `rust-release.yml` signs only the two installers that carry old installations over (`FreeInk-<version>-x64.exe` and `.msi`), and only when the Windows secrets below are set.
+
 ## Windows: reduce Microsoft Defender SmartScreen warnings
 
 SmartScreen reputation is not the same as a malware scan. The current unsigned FreeInk installers can show **Windows protected your PC** or **Unknown publisher**. Never ask users to disable SmartScreen, Defender, or Smart App Control.

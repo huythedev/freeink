@@ -1,101 +1,117 @@
 # FreeInk user guide / Hướng dẫn sử dụng FreeInk
 
-**Languages:** English · Tiếng Việt. Click **EN / VI** in the top-right corner to change the interface language. The setting is saved locally; handwritten notes and titles remain unchanged.
+[Tiếng Việt](#tiếng-việt) · [English](#english)
+
+This guide is for the native app, version 1.1.0 and newer. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 ## Tiếng Việt
 
-### 1. Tạo và quản lý ghi chú
+### 1. Ghi chú và trang
 
-- Nhấn nút **+** hoặc `Ctrl/⌘ + N` để tạo ghi chú, đặt tên và chọn mẫu giấy.
-- Mở thư viện (biểu tượng menu) để tìm kiếm, đổi tên, nhân bản hoặc xóa ghi chú.
-- Nhấn **Thêm trang** để thêm trang mới. Đổi mẫu giấy bằng nút **Giấy**.
-- Nội dung tự động lưu trên thiết bị bằng IndexedDB. **Đây không phải đồng bộ đám mây.**
+- **+ Ghi chú mới** (`Ctrl + N`): đặt tên và chọn mẫu giấy.
+- Danh sách bên trái: tìm, mở, và nút **•••** để đổi tên, nhân bản, xuất hoặc xóa. Nút cạnh logo ẩn/hiện danh sách.
+- Thanh dưới: chuyển trang, **Thêm trang**, đổi **Giấy**, phóng to/thu nhỏ, **Vừa trang**.
+- Menu **•••** ở góc trên bên phải: giao diện sáng/tối, ngôn ngữ, làm mượt nét, lực nhấn bút, nhân bản/xóa trang.
+- Ghi chú tự lưu trên máy khoảng 1 giây sau khi bạn dừng viết. Không có tài khoản, không gửi lên máy chủ, không đồng bộ đám mây.
 
-### 2. Viết tay và chỉnh sửa
+### 2. Viết và vẽ
 
-- **Làm mượt khi đang viết:** nét bút hiển thị theo sau ngòi bút khoảng 24 ms để giảm rung. Đầu bút vừa nhấc lên thì nét hoàn tất ngay. Vào **Tùy chọn ghi chú → Làm mượt nét bút** để bật/tắt. Bút hỗ trợ áp lực và độ nghiêng nếu bút/driver và trình duyệt cung cấp dữ liệu.
+- **Bút mực, bút chì, bút đánh dấu, văn bản:** mỗi công cụ nhớ màu và độ dày riêng. Bấm **+** cạnh các ô màu để chọn màu khác.
+- **Lực nhấn bút:** nhấn mạnh thì nét đậm. Tắt trong menu **•••** nếu muốn mọi nét đều nhau.
+- **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
+- **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng.
+- **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
+- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, nhân bản, xóa. Ảnh có 8 nút để đổi cỡ; giữ `Shift` để đổi tỉ lệ ở góc.
+- Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang.
 
-- Dùng chuột, màn hình cảm ứng hoặc bút cảm ứng; chọn bút mực, bút chì, bút đánh dấu, tẩy, khoanh chọn, hình dạng, văn bản hoặc bàn tay.
-- Nhấn nút **Tẩy** để chọn **Xóa đối tượng** hoặc **Tẩy từng phần** trong cùng một menu. Phím **E** dùng chế độ đã chọn; **Shift+E** chọn tẩy từng phần. Xóa đối tượng xóa toàn bộ nét; tẩy từng phần chỉ xóa vùng đầu tẩy đi qua, kể cả trên hình, chữ và ảnh. Thanh độ dày đổi kích thước tẩy; có thể hoàn tác/làm lại.
-- Dùng bảng màu và thanh độ dày nét bút. Nhấn ô màu tùy chỉnh rồi kéo bảng màu và thanh sắc màu để đổi màu mực trực tiếp, hoặc nhập mã hex. Các phím mũi tên chỉnh độ bão hòa/độ sáng; giữ Shift để chỉnh nhanh hơn.
-- Ảnh dán/chèn được chọn sẵn trong vùng đang xem. Dùng **Bàn tay (V)** để kéo ảnh trực tiếp; kéo chỗ trống để cuộn trang. Kéo một trong 8 tay nắm ở cạnh/góc để đổi riêng chiều rộng và chiều cao; giữ **Shift** để giữ tỉ lệ. Thanh chỉnh ảnh có ô nhập kích thước, nhân bản, xóa, xếp trước/sau, vừa vùng đang xem và khôi phục tỉ lệ gốc.
-- Phím mũi tên di chuyển ảnh đã chọn 1 đơn vị; giữ **Shift** để di chuyển 10 đơn vị. **Space** hoặc nút chuột giữa luôn cuộn trang kể cả khi đang trỏ vào ảnh. **Ctrl/⌘ + A** chọn mọi đối tượng không bị khóa trên trang khi vùng vẽ có focus. Nhấp chọn không tạo bước Undo rỗng. Lasso vẫn cho phép khoanh chọn và di chuyển nhiều đối tượng.
-- Công cụ thước hiện chỉ là thước minh họa, chưa có chức năng hút nét theo thước.
+### 3. Mở tệp và chèn ảnh
 
-### 3. Nhập tệp và dán
+- **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF.
+- **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. PDF có mật khẩu hoặc trên 300 MB chưa mở được.
+- **Word (.docx):** thành văn bản sửa được. Ảnh và bố cục phức tạp không được giữ.
+- **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
 
-- Nhấn **Nhập tệp** để mở ảnh (PNG/JPEG/WebP), PDF, DOCX hoặc ghi chú `.freeink`.
-- Bản cài EXE/MSI đăng ký đuôi `.freeink` với Windows. Nhấp đúp để mở bản sao có thể sửa trong cửa sổ FreeInk đang chạy. Nội dung tự lưu trong ứng dụng; xuất lại `.freeink` để cập nhật tệp sao lưu ban đầu. Nếu Windows đã chọn ứng dụng mặc định khác, dùng **Open with → FreeInk**.
-- Dán ảnh chụp màn hình bằng `Ctrl/⌘ + V` hoặc thả ảnh vào trang.
-- Ảnh thả vào đúng vị trí con trỏ trên trang đích. Chữ dán cũng xuất hiện trong vùng đang xem và được chọn để kéo ngay; nhấp đúp để sửa chữ.
-- Khi phóng to/thu nhỏ, ảnh đang chọn được giữ trong vùng xem. Sửa chữ giữ nguyên màu và độ rộng; đóng ô sửa mà không thay đổi nội dung không tạo Undo. `Ctrl/⌘ + S` lưu cả tiêu đề và kích thước đang nhập.
-- PDF nhập được chuyển thành nền ảnh cho từng trang; nét chú thích mới vẫn chỉnh sửa được. Độ nét nền phụ thuộc độ phân giải khi nhập.
-- DOCX nhập thành văn bản chỉnh sửa được nhưng không đảm bảo giữ nguyên bố cục Word phức tạp.
-- Tác vụ nhập/xuất có nút **Hủy** hoặc phím `Escape`. Khi hủy nhập, tài liệu đang mở không bị thay bằng phần nhập dở.
-- Bản HTML chạy độc lập không hỗ trợ nhập PDF/DOCX; cần cài bản desktop có dependencies.
+### 4. Lưu, xuất, in
 
-### 4. Xuất tệp và sao lưu
+- **Lưu ▸ Lưu thành tệp .freeink…** (`Ctrl + Shift + S`): tệp sửa được, để giữ hoặc chuyển sang máy khác. Sau đó `Ctrl + S` ghi lại vào chính tệp đó.
+- **Lưu ▸ Sao lưu tất cả ghi chú…:** mọi ghi chú trong một tệp. Hãy làm việc này trước khi gỡ FreeInk hoặc đổi máy.
+- **Xuất tệp** (`Ctrl + E`): PDF (nét luôn sắc, trang PDF gốc giữ nguyên), PNG hoặc JPG.
+- **Lưu ▸ In…** (`Ctrl + P`): chọn máy in và số trang. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
 
-- **Xuất tệp → PDF vector:** nét bút và hình dạng là vector, không bị vỡ khi phóng to; ảnh nhập vẫn là ảnh raster.
-- **PNG:** xuất trang hiện tại thành ảnh, độ phân giải cố định.
-- **FreeInk (.freeink):** lưu bản sao chỉnh sửa được. Nên sao lưu thường xuyên trước khi gỡ ứng dụng, chuyển máy hoặc xóa dữ liệu.
+### 5. Cập nhật
 
-### 5. Cập nhật và quyền riêng tư
-
-- Windows EXE (NSIS) có thể kiểm tra và cài đặt bản mới qua nút **Cập nhật**.
-- Windows MSI cần cài phiên bản MSI mới bằng Windows Installer.
-- Bản macOS ký và công chứng có thể sử dụng hệ thống cập nhật desktop; bản Mac thử nghiệm chưa ký thì không thể tự cập nhật.
-- Ghi chú nằm cục bộ, không cần tài khoản và không được tự gửi lên máy chủ.
+FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**.
 
 ### Phím tắt
 
 | Chức năng | Phím |
 |---|---|
 | Bút mực / Bút chì / Đánh dấu | `P` / `K` / `H` |
-| Tẩy / Khoanh chọn / Hình dạng / Văn bản | `E` / `L` / `S` / `T` |
-| Tẩy từng phần | `Shift + E` |
-| Kéo ảnh / cuộn trang | `V` |
-| Di chuyển ảnh / di chuyển nhanh | Phím mũi tên / `Shift + mũi tên` |
-| Di chuyển trang | Giữ `Space` |
-| Lưu / Ghi chú mới | `Ctrl/⌘ + S` / `Ctrl/⌘ + N` |
-| Hoàn tác / Làm lại | `Ctrl/⌘ + Z` / `Ctrl/⌘ + Shift + Z` |
-| Nhân bản vùng chọn | `Ctrl/⌘ + D` |
-| Hướng dẫn trong ứng dụng | Nút **Hướng dẫn** hoặc `?` |
+| Tẩy / Tẩy từng phần | `E` / `Shift + E` |
+| Khoanh chọn / Hình dạng / Văn bản / Di chuyển | `L` / `S` / `T` / `V` |
+| Kéo trang | Giữ `Space` |
+| Phóng to / Thu nhỏ / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
+| Trang trước / Trang sau | `Page Up` / `Page Down` |
+| Trang đầu / Trang cuối | `Home` / `End` |
+| Lưu / Lưu thành tệp | `Ctrl + S` / `Ctrl + Shift + S` |
+| Mở tệp / Xuất / In | `Ctrl + O` / `Ctrl + E` / `Ctrl + P` |
+| Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Shift + Z` |
+| Chọn tất cả / Nhân bản / Xóa | `Ctrl + A` / `Ctrl + D` / `Delete` |
+| Dán ảnh | `Ctrl + V` |
+| Ghi chú mới | `Ctrl + N` |
 
 ## English
 
 ### 1. Notes and pages
 
-Click **+** or `Ctrl/⌘ + N` to create a note. Choose paper templates and use the gallery to find, rename, duplicate, or delete notes. **Add page** extends the document. Notes auto-save on this device; there is no cloud synchronization.
+- **+ New note** (`Ctrl + N`): give it a name and choose the paper.
+- The list on the left finds and opens notes. Its **•••** button renames, duplicates, exports or deletes one. The button next to the logo hides and shows the list.
+- The bar at the bottom changes the page, adds one (**Add page**), changes the **Paper**, zooms, and shows the whole page (**Fit**).
+- The **•••** menu at the top right has the light and dark theme, the language, ink smoothing, pen pressure, and duplicating or deleting a page.
+- Notes save themselves on this device about a second after you stop writing. There is no account, no server and no cloud sync.
 
-### 2. Handwriting tools
+### 2. Write and draw
 
-- **Live stroke stabilization:** ink trails stylus input by about 24 ms to reduce jitter while writing, then immediately catches up on pen-up. Toggle under **Note options → Stroke stabilization**. Compatible pens supply variable pressure and tilt to shape the stroke.
+- **Pen, pencil, highlighter and text** each remember their own color and width. Click **+** next to the colors for any other color.
+- **Pen pressure:** press harder for a wider line. Turn it off in the **•••** menu for lines of one width.
+- **Eraser:** the *Object eraser* takes a whole line, the *Pixel eraser* only what it touches. The parts of a line that was cut in two can be selected and erased one by one. The eraser end of a pen works, too.
+- **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines.
+- **Text:** click the page to type, click a text to change it. Finish with `Ctrl + Enter` or a click elsewhere.
+- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, duplicates or deletes. Pictures have 8 handles for their size; hold `Shift` at a corner to change the proportions.
+- Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page.
 
-Use your mouse, touch, or stylus with Pen, Pencil, Highlighter, Eraser, Lasso, Shape, or Text. Click **Eraser** to choose **Object eraser** or **Pixel eraser** in one menu. **E** uses the remembered mode; **Shift+E** selects Pixel eraser. Object erasing removes an entire element; pixel erasing removes only the area you touch, including on shapes, text and images. The width slider adjusts the pixel eraser size; both modes support undo/redo. Open the custom color swatch to drag the color field and hue slider for live ink color changes, or enter a hex value. Arrow keys fine-tune saturation/brightness; hold Shift for larger steps. The visual ruler does not currently snap ink.
+### 3. Open files and add pictures
 
-Images appear selected in the visible area when pasted/imported. **Hand (V)** drags images directly and pans on empty space. Resize using any of eight edge/corner handles, freely changing width and height; hold **Shift** to preserve proportions. The floating image controls provide exact dimensions, duplication, deletion, front/back order, fit to view and original proportions. Arrow keys move a selected image by 1 unit; Shift moves it by 10. Hold **Space** or the middle mouse button to pan even over an image. Selection clicks do not consume undo or discard redo. Lasso can still select and move groups; **Ctrl/⌘ + A** selects unlocked objects on the focused page.
+- **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF.
+- **PDF:** write right on its pages. They keep their full quality when you export. PDFs with a password or over 300 MB cannot be opened yet.
+- **Word (.docx):** becomes text you can edit. Pictures and complex layouts are not kept.
+- **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
 
-### 3. Paste and import
+### 4. Save, export, print
 
-Use **Import** for PNG/JPEG/WebP, PDF, DOCX, or editable `.freeink` backups. Paste an image with `Ctrl/⌘ + V` or drag images onto a page. PDFs are rasterized as page backgrounds; newly drawn ink remains editable. DOCX is converted to editable text and images but complex Word layout is not faithfully preserved. Use **Cancel** or `Escape` to stop file work; cancelled imports do not replace the current note with a partial document. Standalone HTML does not support PDF/DOCX import.
+- **Save ▸ Save to .freeink file…** (`Ctrl + Shift + S`): an editable file to keep or take to another computer. After that, `Ctrl + S` writes to the same file.
+- **Save ▸ Back up all notes…:** every note in one file. Do this before you remove FreeInk or change computers.
+- **Export** (`Ctrl + E`): PDF (ink stays sharp, original PDF pages stay as they are), PNG or JPG.
+- **Save ▸ Print…** (`Ctrl + P`): choose the printer and the pages. Each page fits the paper, and wide pages turn by themselves.
 
-Dropped images use the pointer position on the target page. Pasted text appears in the visible area and is selected so it can be dragged immediately; double-click to edit. Erased image regions follow moves and independent resizing, including in editable backups, PNG and vector PDF export. Backups containing stretched eraser masks require a version of FreeInk supporting this feature.
+### 5. Updates
 
-Zoom keeps the selected image in view. Text editing retains color and width; closing unchanged text preserves undo/redo. `Ctrl/⌘ + S` also commits the title and image dimensions currently being entered. Popup menus support arrow keys, Enter and Escape; long notifications wrap on narrow windows.
-
-Windows EXE/MSI installers register `.freeink` files. Double-click to import an editable local copy into the existing FreeInk window. Edits auto-save inside the app; export again to update the original backup file. If another default was previously selected in Windows, choose **Open with → FreeInk**.
-
-### 4. Export and backups
-
-**Export → Vector PDF** keeps handwriting and drawn shapes sharp at any zoom. Embedded images and scanned PDF backgrounds are still rasterized. **PNG** exports a raster current page. **.freeink** is the editable backup format; export backups before uninstalling or switching devices.
-
-### 5. Updates and privacy
-
-The Windows NSIS EXE supports in-app GitHub updates; MSI installers are upgraded by Windows Installer. Signed and notarized macOS builds can use the desktop updater; unsigned Mac test builds cannot. All notes are stored locally without a required account.
+FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**.
 
 ### Keyboard shortcuts
 
-`P` Pen · `K` Pencil · `H` Highlighter · `E` Eraser (remembered mode) · `Shift+E` Pixel eraser · `L` Lasso · `S` Shape · `T` Text · `V` Move images / pan · Hold `Space` Pan · `Ctrl/⌘ + Z` Undo · `Ctrl/⌘ + Shift + Z` Redo · `Ctrl/⌘ + N` New · `Ctrl/⌘ + S` Save · `Ctrl/⌘ + D` Duplicate · `?` Guide.
-
-Pixel-erased backups require a FreeInk release with pixel eraser support. / Bản sao lưu đã tẩy từng phần cần phiên bản FreeInk hỗ trợ tính năng này.
+| What | Keys |
+|---|---|
+| Pen / Pencil / Highlighter | `P` / `K` / `H` |
+| Eraser / Pixel eraser | `E` / `Shift + E` |
+| Lasso / Shapes / Text / Pan | `L` / `S` / `T` / `V` |
+| Drag the page | Hold `Space` |
+| Zoom in / Zoom out / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
+| Previous / Next page | `Page Up` / `Page Down` |
+| First / Last page | `Home` / `End` |
+| Save / Save to a file | `Ctrl + S` / `Ctrl + Shift + S` |
+| Open / Export / Print | `Ctrl + O` / `Ctrl + E` / `Ctrl + P` |
+| Undo / Redo | `Ctrl + Z` / `Ctrl + Shift + Z` |
+| Select all / Duplicate / Delete | `Ctrl + A` / `Ctrl + D` / `Delete` |
+| Paste a picture | `Ctrl + V` |
+| New note | `Ctrl + N` |
