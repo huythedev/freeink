@@ -65,12 +65,17 @@ function Until($what, $check, $seconds = 60) {
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 function Window($check) { $root.FindAll('Children', $all) | Where-Object $check | Select-Object -First 1 }
-# These computers offer to install Linux in a window of its own, which takes the keys.
-function Front {
-  Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
-  [Desk]::Click(500, 10); Start-Sleep 1
-}
+function Front { [Desk]::Click(500, 10); Start-Sleep 1 }
 function Print-Window { Window { $_.Current.Name -eq 'Print test - Print' } }
+# Another window may take the keys, such as the one that offers to install Linux. On a slow computer
+# the first print window stays empty, so close it and print again as the app says.
+function Open-Print-Window($what) {
+  Until $what {
+    Front; Keys '{ESC}'; Front; Keys '^p'
+    foreach ($n in 1..16) { Start-Sleep -Milliseconds 500; $window = Print-Window; if ($window) { return $window } }
+    if (Window { $_.Current.Name -eq 'Print' }) { throw 'The old print dialog opened' }
+  } 90
+}
 
 # The first start of Windows covers everything with questions, then with the start menu.
 foreach ($n in 1..12) {
@@ -94,13 +99,11 @@ $json = @{ app = 'FreeInk'; version = 2; note = @{ title = 'Print test'; pages =
 Start-Sleep 6
 Front; Keys '{PGDN}'; Start-Sleep 1; Picture '1-app'
 
-Front; Keys '^p'
-[void](Until 'the print window opens' { Print-Window })
-Start-Sleep 3; Keys '{ESC}'
+$window = Open-Print-Window 'the print window opens'
+Start-Sleep 3; $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 [void](Until 'the print window closes' { -not (Print-Window) })
-Front; Keys '^p'
-$window = Until 'the print window opens again' { Print-Window }
-Start-Sleep 5; Picture '2-print-window'
+$window = Open-Print-Window 'the print window opens again'
+Start-Sleep 5; $window.SetFocus(); Start-Sleep 1; Picture '2-print-window'
 
 # The preview starts at the page on the screen, which is the dark one.
 $place = $window.Current.BoundingRectangle

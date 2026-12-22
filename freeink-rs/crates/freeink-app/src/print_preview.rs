@@ -101,8 +101,8 @@ fn show(job: Arc<Job>) -> Result<()> {
     let _ = shown.SetCompleted(&AsyncOperationCompletedHandler::new(move |shown, _| {
         match shown.map(|s| s.GetResults()) {
             Some(Ok(true)) => {}
-            // Windows stopped waiting for `offer`, but leaves the window open. The older one would
-            // open as well.
+            // Windows waits half a second for `offer`, and only the first task of a program can take
+            // that long. The window stays open without a preview, and no other one works beside it.
             Some(Err(e)) if e.code() == RPC_S_CALLPENDING => job.tell(Err(
                 "The print window is not ready. Close it and print again".into(),
             )),
@@ -116,22 +116,14 @@ fn show(job: Arc<Job>) -> Result<()> {
 /// Hand the job to the window that just opened.
 fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
     let source = job.clone();
-    let slot = Arc::new(Mutex::new(None::<PrintTask>));
-    let made = slot.clone();
     let task = args.Request()?.CreatePrintTask(
         &job.title,
         &PrintTaskSourceRequestedHandler::new(move |args| {
             source.asked.store(true, Relaxed);
-            // Not earlier: Windows waits only half a second for the task, and these are many calls.
-            if let Some(task) = made.lock().unwrap().take() {
-                // An old Windows lacks some of these, but prints all the same.
-                let _ = choices(&task.Options()?, &source.pages[0]);
-            }
             let source: IPrintDocumentSource = Document::new(source.clone())?.into();
             args.map_or(Ok(()), |args| args.SetSource(&source))
         }),
     )?;
-    *slot.lock().unwrap() = Some(task.clone());
     let answer = job.clone();
     task.Completed(&TypedEventHandler::new(
         move |_: &Option<PrintTask>, args: &Option<PrintTaskCompletedEventArgs>| {
@@ -149,6 +141,8 @@ fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
             Ok(())
         },
     ))?;
+    // An old Windows lacks some of these, but prints all the same.
+    let _ = choices(&task.Options()?, &job.pages[0]);
     Ok(())
 }
 

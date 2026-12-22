@@ -44,6 +44,10 @@ impl FreeInkApp {
     /// Tell how the print job in the background ended.
     pub fn poll_printing(&mut self, ctx: &egui::Context) {
         use std::sync::mpsc::TryRecvError;
+        // The print window would hide the message.
+        if !ctx.input(|i| i.focused) {
+            return;
+        }
         let result = match self.printing.as_ref().map(|p| p.answers.try_recv()) {
             None | Some(Err(TryRecvError::Empty)) => return,
             Some(Ok(result)) => result,
@@ -403,16 +407,25 @@ mod job_tests {
     #[test]
     fn a_print_job_that_crashed_does_not_block_the_next() {
         let mut app = app();
+        let poll = |app: &mut crate::state::FreeInkApp, focused| {
+            let input = egui::RawInput {
+                focused,
+                ..Default::default()
+            };
+            let _ = egui::Context::default().run(input, |ctx| app.poll_printing(ctx));
+        };
         let (job, answers) = std::sync::mpsc::channel();
         let busy = Default::default();
         app.printing = Some(crate::print::Printing { answers, busy });
-        app.poll_printing(&Default::default());
+        poll(&mut app, true);
         assert!(
             app.printing.is_some() && app.toast.is_none(),
             "still running"
         );
         drop(job);
-        app.poll_printing(&Default::default());
+        poll(&mut app, false);
+        assert!(app.toast.is_none(), "behind the print window");
+        poll(&mut app, true);
         assert!(app.printing.is_none() && app.toast.is_some());
     }
 }
