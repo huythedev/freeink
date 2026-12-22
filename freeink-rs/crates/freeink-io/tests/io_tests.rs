@@ -269,6 +269,28 @@ fn damaged_rows_are_skipped_and_kept() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// Up to 1.5.0 resizing a picture at the edge of the page could end like this.
+#[test]
+fn a_note_opens_without_a_picture_that_lost_its_size() {
+    let store = NotebookStore::open_in_memory().unwrap();
+    let mut note = Note::welcome("n".into(), 1);
+    let whole = note.pages[0].items.clone();
+    note.pages[0].items.push(std::sync::Arc::new(Item::Image {
+        id: Some("lost".into()),
+        src: "data:image/png;base64,".into(),
+        x: f64::NAN,
+        y: f64::NAN,
+        w: f64::NAN,
+        h: f64::NAN,
+        locked: false,
+        erasures: Vec::new(),
+    }));
+    store.save_note(&note, None).unwrap();
+    let mut loaded = store.load_all().unwrap();
+    assert_eq!((loaded.notes.len(), loaded.skipped), (1, 0));
+    assert_eq!(loaded.notes.remove(0).0.pages[0].items, whole);
+}
+
 #[test]
 fn freeink_single_and_library_backup_round_trip() {
     let dir = std::env::temp_dir().join(format!("freeink-io-test-{}", uuid::Uuid::new_v4()));

@@ -351,8 +351,9 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     src: src.into(),
                     x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
                     y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
-                    w: check_number(raw_item.get("w"), Some(1.0), 1.0, 10000.0)?,
-                    h: check_number(raw_item.get("h"), Some(1.0), 1.0, 10000.0)?,
+                    // Up to 1.5.0 a picture could be saved without a size.
+                    w: check_number(raw_item.get("w"), Some(1.0), 0.0, 10000.0)?.max(1.0),
+                    h: check_number(raw_item.get("h"), Some(1.0), 0.0, 10000.0)?.max(1.0),
                     locked: raw_item
                         .get("locked")
                         .and_then(Value::as_bool)
@@ -386,7 +387,7 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                 });
             }
             validated_masks.push(ErasureMask {
-                width: check_number(mask.get("width"), Some(20.0), 1e-6, 1e6)?,
+                width: check_number(mask.get("width"), Some(20.0), 0.0, 1e6)?.max(1e-6),
                 points,
                 aspect: match mask.get("aspect") {
                     Some(v) => Some(check_number(Some(v), Some(1.0), 1e-9, 1e9)?),
@@ -442,7 +443,9 @@ fn read_note(raw: RawFile, pdfs: &PdfFiles) -> Result<Note, RuntimeError> {
     let title = raw.title.as_ref().and_then(Value::as_str);
     let mut note = Note {
         id: None,
-        title: title.unwrap_or("Imported note").chars().take(200).collect(),
+        title: (title.unwrap_or("Imported note").chars())
+            .take(LIMITS.title)
+            .collect(),
         created: 0,
         modified: 0,
         pages: raw_pages

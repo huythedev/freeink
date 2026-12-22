@@ -10,6 +10,7 @@ pub const MAX_PAGE_H: f64 = 8000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
+    pub title: usize,
     pub pages: usize,
     pub text: usize,
     pub image_pixels: u64,
@@ -18,6 +19,7 @@ pub struct Limits {
 }
 
 pub const LIMITS: Limits = Limits {
+    title: 200,
     pages: 2_000,
     text: 5_000_000,
     image_pixels: 4_000_000,

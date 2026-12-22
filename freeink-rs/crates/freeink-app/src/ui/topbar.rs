@@ -76,6 +76,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let title_resp = ui
                     .add(
                         egui::TextEdit::singleline(&mut title)
+                            .char_limit(freeink_core::LIMITS.title)
                             .hint_text(app.t("Untitled note"))
                             .frame(false)
                             .margin(vec2(0., 4.))
@@ -91,7 +92,8 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     );
                 }
                 if title_resp.changed() {
-                    app.current_note_mut().title = title;
+                    // A pasted text may have more than one line.
+                    app.current_note_mut().title = title.lines().collect::<Vec<_>>().join(" ");
                     app.touch_current();
                     app.export_modal.filename = doc_stem(&app.current_note().title);
                 }
@@ -420,5 +422,42 @@ fn history_buttons(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 app.undo();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::state::tests::app;
+    use egui::{pos2, vec2, Event, PointerButton, Pos2, RawInput, Rect};
+
+    #[test]
+    fn a_pasted_title_stays_on_one_line_and_is_not_endless() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let title = pos2(300., 30.);
+        let button = |pressed| Event::PointerButton {
+            pos: title,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let paste = Event::Paste("\r\nmore words".repeat(100));
+        for event in [
+            Event::PointerMoved(title),
+            button(true),
+            button(false),
+            paste,
+        ] {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1420., 920.))),
+                events: vec![event],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        }
+        let title = &app.current_note().title;
+        assert!(title.contains(" more words more"), "{title}");
+        assert!(title.chars().count() <= freeink_core::LIMITS.title);
     }
 }

@@ -28,8 +28,12 @@ fn title_input(ui: &mut egui::Ui, title: &mut String, hint: String, secret: bool
     let first = ui.ctx().read_response(id).is_none();
     let hint = crate::ui::hint(ui, hint);
     let edit = egui::TextEdit::singleline(title).id(id).hint_text(hint);
-    let edit = edit.password(secret);
+    let edit = edit.password(secret).char_limit(freeink_core::LIMITS.title);
     let input = field(ui, edit.desired_width(f32::INFINITY));
+    if input.changed() {
+        // A pasted text may have more than one line.
+        *title = title.lines().collect::<Vec<_>>().join(" ");
+    }
     if first {
         input.request_focus();
     }

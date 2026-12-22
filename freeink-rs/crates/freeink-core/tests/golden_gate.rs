@@ -262,3 +262,20 @@ fn replay_color_picker_golden_fixtures() {
         }
     }
 }
+
+/// Up to 1.5.0 the app made such notes, and then could not save them as files.
+#[test]
+fn notes_with_a_far_text_or_a_picture_without_a_size_open() {
+    let page = serde_json::json!({ "items": [
+        { "kind": "text", "text": "long", "x": 100.0, "y": -22_705.8 },
+        { "kind": "stroke", "points": [{ "x": 5.0, "y": -21_000.0 }] },
+        { "kind": "image", "src": "data:image/png;base64,", "x": 0.0, "y": 500.0,
+          "w": 0.0, "h": 0.17,
+          "erasures": [{ "width": 0.0, "aspect": null, "points": [{ "x": 0.0, "y": 500.0 }] }] },
+    ] });
+    let page = freeink_core::validate_page(&page).unwrap();
+    let freeink_core::Item::Image { w, h, .. } = &*page.items[2] else {
+        panic!("not a picture");
+    };
+    assert_eq!((*w, *h), (1.0, 1.0));
+}

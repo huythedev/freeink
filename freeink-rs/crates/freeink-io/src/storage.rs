@@ -5,6 +5,7 @@ use freeink_core::{Note, Page, PageTemplate};
 use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
 use serde::Deserialize;
+use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,16 @@ fn without_pdfs(pages: &[Page]) -> Vec<Page> {
         pdf.data = None;
     }
     pages
+}
+
+/// Up to 1.5.0 a picture could lose its place and size while it was resized. Nobody could see it any
+/// more, but it kept the whole note from opening.
+fn without_lost_pictures(json: &str) -> serde_json::Result<Page> {
+    let mut page: Value = serde_json::from_str(json)?;
+    if let Some(items) = page.get_mut("items").and_then(Value::as_array_mut) {
+        items.retain(|item| item["kind"] != "image" || !item["w"].is_null());
+    }
+    serde_json::from_value(page)
 }
 
 /// The value of a row, or `None` if it is damaged.
@@ -229,7 +240,11 @@ impl NotebookStore {
             .prepare_cached("SELECT json FROM pages WHERE note_id = ?1 ORDER BY n")?;
         let rows = stmt.query_map([&id], |row| row.get::<_, String>(0))?;
         let rows = rows.map(readable).collect::<Result<Vec<_>, _>>()?;
-        let read = |json: &Option<String>| serde_json::from_str(json.as_ref()?).ok();
+        let read = |json: &Option<String>| {
+            let json = json.as_ref()?;
+            let page = serde_json::from_str(json);
+            page.or_else(|_| without_lost_pictures(json)).ok()
+        };
         let Some(pages) = rows.par_iter().map(read).collect::<Option<Vec<Page>>>() else {
             return Ok(false);
         };
