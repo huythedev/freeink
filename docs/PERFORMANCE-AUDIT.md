@@ -1,6 +1,6 @@
 # Performance and reliability checks
 
-This document covers the native FreeInk 1.4.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+This document covers the native FreeInk 1.5.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
 
 ## Compared with the Electron app
 
@@ -23,13 +23,24 @@ A save after one stroke, with 400 strokes on each page:
 | 20 | 48 ms | 12 ms |
 | 100 | 255 ms | 15 ms |
 
-A note with 1,000 pages and 120 strokes on each (475 MB) opens in 1.6 s and takes 530 MB of memory. A save after one stroke takes 6 ms, and the daily copy 0.6 s in the background.
+A library with 50 notes of 20 pages, 250 strokes on each:
+
+| | Native 1.4.0 | Native 1.5.0 |
+| --- | ---: | ---: |
+| Start until the window shows | 1.7 s | 0.3 s |
+| Memory | 500 MB | 131 MB |
+| Size of the library | 538 MB | 221 MB |
+
+A note with 1,000 pages and 120 strokes on each opens in 0.2 s and takes 331 MB of memory. A save after one stroke takes 5 ms.
+
+Redrawing a page with 30 partly erased shapes and texts at 200% takes 19 ms, before 1.5.0 394 ms.
 
 ## Native behavior to preserve
 
 | Area | Implementation | Regression to watch for |
 | --- | --- | --- |
 | [Long notebooks](../freeink-rs/crates/freeink-app/src/canvas.rs) | Keep the current page and nearby views. At effective scale up to 2×, allow an extra page on each side. At higher scales, drop that margin. | Texture memory growing with every page visited |
+| [Partly erased things](../freeink-rs/crates/freeink-render/src/draw.rs) | Draw them on a layer of their own size, then put that on the page. | A layer as large as the page for each of them |
 | [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
 | [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
 | [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed pages in SQLite, one row for each. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |

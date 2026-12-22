@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.4.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.5.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -25,14 +25,14 @@ Hướng dẫn cho **FreeInk 1.4.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 - **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
 - **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng.
 - **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
-- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, nhân bản, xóa. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
+- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
 - Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang.
 
 ### 3. Mở tệp và chèn ảnh
 
-- **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF.
-- **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. PDF có mật khẩu hoặc trên 300 MB chưa mở được.
-- **Word (.docx):** thành văn bản sửa được. Ảnh và bố cục phức tạp không được giữ.
+- **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. Bấm đúp vào tệp `.freeink` cũng mở được.
+- **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. Ghi chú giữ một bản sao không còn mật khẩu. PDF trên 300 MB chưa mở được.
+- **Word (.docx):** thành văn bản sửa được, giữ ảnh, số thứ tự và dấu đầu dòng. Mỗi hàng của bảng thành một dòng. Bố cục phức tạp và một số ảnh kiểu cũ (WMF, EMF) không được giữ.
 - **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
 
 ### 4. Lưu, xuất, in
@@ -54,7 +54,7 @@ Các bản này nằm trên cùng máy. Để ghi chú vẫn còn khi ổ đĩa 
 
 ### 6. Cập nhật
 
-FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**.
+FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**. Nếu bản mới không chạy được trên máy của bạn, lần mở sau FreeInk tự quay về bản trước.
 
 Trên Windows, gỡ FreeInk trong **Cài đặt ▸ Ứng dụng**. Ghi chú vẫn còn trên máy và hiện lại khi cài lại.
 
@@ -75,12 +75,12 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 | Mở tệp / Xuất / In | `Ctrl + O` / `Ctrl + E` / `Ctrl + P` |
 | Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Shift + Z` |
 | Chọn tất cả / Nhân bản / Xóa | `Ctrl + A` / `Ctrl + D` / `Delete` |
-| Dán ảnh | `Ctrl + V` |
+| Sao chép / Cắt / Dán | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
 | Ghi chú mới | `Ctrl + N` |
 
 ## English
 
-This guide covers **FreeInk 1.4.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.5.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
@@ -99,14 +99,14 @@ This guide covers **FreeInk 1.4.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 - **Eraser** — The *Object eraser* removes a whole stroke. The *Pixel eraser* removes only what it touches. If it cuts a stroke in two, you can select or erase either piece. You can also use the eraser end of a pen.
 - **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines.
 - **Text:** click the page to type, click existing text to edit it. Finish with `Ctrl + Enter` or a click elsewhere.
-- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, duplicates or deletes. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
+- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
 - Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page.
 
 ### 3. Open files and add pictures
 
-- **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF.
-- **PDF:** write right on its pages. They keep their full quality when you export. PDFs with a password or over 300 MB cannot be opened yet.
-- **Word (.docx):** becomes text you can edit. Pictures and complex layouts are not kept.
+- **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. You can also double-click a `.freeink` file.
+- **PDF:** write right on its pages. They keep their full quality when you export. If a PDF has a password, FreeInk asks for it. The note keeps a copy without the password. PDFs over 300 MB cannot be opened yet.
+- **Word (.docx):** becomes text you can edit, with its pictures and the numbers and bullets of lists. Each row of a table becomes one line. Complex layouts and some old kinds of pictures (WMF, EMF) are not kept.
 - **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
 
 ### 4. Save, export, print
@@ -128,7 +128,7 @@ To restore a library, choose **Import** and open the backup or an automatic copy
 
 ### 6. Updates
 
-FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**.
+FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**. If a new version does not run on your computer, the next start brings the one before it back.
 
 On Windows, remove FreeInk in **Settings ▸ Apps**. Your notes stay on the computer and come back when you install it again.
 
@@ -149,5 +149,5 @@ On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an
 | Open / Export / Print | `Ctrl + O` / `Ctrl + E` / `Ctrl + P` |
 | Undo / Redo | `Ctrl + Z` / `Ctrl + Shift + Z` |
 | Select all / Duplicate / Delete | `Ctrl + A` / `Ctrl + D` / `Delete` |
-| Paste a picture | `Ctrl + V` |
+| Copy / Cut / Paste | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
 | New note | `Ctrl + N` |

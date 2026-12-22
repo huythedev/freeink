@@ -40,11 +40,11 @@ Inside `freeink-app/src`:
 | Place | Job |
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
-| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `files`, `export`, `settings`, `update`, `old_notes` |
+| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes` |
 | `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows |
 | `canvas.rs`, `canvas/` | The page area, and in `gesture.rs` what the pen does to it |
 | `print.rs`, `print_preview.rs` | Printing, and the print window of Windows |
-| `updater.rs`, `updater/` | Finding and downloading a new version, then putting it in place |
+| `updater.rs`, `updater/` | Finding and downloading a new version; `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start |
 | `file_type.rs`, `instance.rs` | `.freeink` files in Explorer, and one running app at a time |
 
 ## Keep it tidy
@@ -52,13 +52,15 @@ Inside `freeink-app/src`:
 The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mean:
 
 - A file does one job. Around 600 lines, look for a second job to move out. Do not split a file that has only one: many tiny files are as hard to follow as one huge file.
-- Tests sit at the end of the file they test. Tests that draw with made-up pen events are in `canvas/tests.rs`.
+- Tests sit at the end of the file they test. Tests that draw with made-up pen events are in `canvas/tests.rs`. `canvas/monkey.rs` uses the app at random and checks that nothing is lost: after a larger change, run it longer with `FREEINK_MONKEY=1-50 cargo test --release -p freeink-app random_use`.
 - Delete code, files and options when nothing uses them. Git keeps the old version.
 - Files that programs create, such as `dist/` and `target/`, stay out of Git.
 
 ## Keep notebooks readable
 
 - [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory. Every page is a row of its own, so a save writes only the pages that changed. Up to 1.2 the pages were inside the note; such notes still open, and their next save moves the pages out. FreeInk 1.2 cannot show notes saved by 1.3, but keeps them. Keep unreadable rows intact. A database error must remain visible to the user.
+- Only the open note has its pages in memory. For any other one, `Note::closed` holds what the list shows, and `complete_note` reads the pages. A damaged page therefore shows when its note is opened or backed up; the app then leaves the mark `check-library.tmp` in `backups`, and the next start checks the library and repairs it from a copy.
+- A new version must not change the library before its first window is shown. Until then `rollback.rs` can put the version before it back, which has to read the same library.
 - [backup.rs](../freeink-rs/crates/freeink-io/src/backup.rs) copies `freeink.db` once a day into `backups` beside it, and into the folder named in `backups/second-folder.txt`. A library that SQLite calls damaged is renamed to `damaged-<time>.db`, and the newest copy that passes a full check takes its place. That copy waits as `restore-<time>-<day>`, so a start after a power cut finishes the job. Other errors, such as a full disk, never replace the library.
 - [File handling](../freeink-rs/crates/freeink-app/src/state/files.rs) distinguishes the local library from a linked `.freeink` file. Test both save paths, reloads and undo when changing either one.
 - Imported PDFs keep the source document. The renderer uses hayro for display. [PDF export](../freeink-rs/crates/freeink-io/src/pdf_import.rs) uses lopdf to combine the original pages with the annotations. Check both rotated and upright pages.

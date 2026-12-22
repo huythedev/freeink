@@ -1,42 +1,54 @@
-# FreeInk 1.4.0
+# FreeInk 1.5.0
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [Upgrade guide](https://huythedev.com/freeink/upgrade.html)
 
 ## New
 
-- **Backups outside your computer.** Choose a USB drive or a cloud folder under **Save ▸ Automatic backup…**, and FreeInk puts every daily copy there, too. Your notes then survive a broken disk. If the drive is missing or a backup fails, FreeInk tells you.
-- **Large libraries need less space.** When the copies take more than 1 GB together, FreeInk keeps two instead of three.
+- **Copy handwriting to any page.** Select with the lasso, then `Ctrl + C` or `Ctrl + X` and `Ctrl + V`, also in another note. What you paste stays editable. Other apps get a picture.
+- **Word files keep more.** Pictures, the numbers and bullets of lists, and the rows of tables now come along.
+- **PDFs with a password** open. FreeInk asks for it. The note keeps a copy without the password.
+- **Safer updates.** If a later version does not run on your computer, FreeInk goes back to this one by itself.
+- **On a Mac, double-click a `.freeink` file** to open it.
+
+## Faster
+
+- FreeInk opens at once, however many notes you have. With 50 notes of 20 pages it took 1.7 seconds and 500 MB of memory; now 0.3 seconds and 131 MB.
+- Notes take about half the space on your disk after you edit them. They look the same.
+- Pages with many partly erased shapes, texts and pictures no longer slow down the pen.
+- Exporting all pages as pictures uses the whole processor.
 
 ## Fixes
 
-- If your library and the newest copy are both damaged, FreeInk opens the next older copy. Before, it opened none.
-- If the computer stops while FreeInk replaces a damaged library, the next start finishes that. Before, FreeInk could open with an empty list of notes. The notes were still in the backup.
-
-Moving from FreeInk 1.0.1 or older also got simpler: if it fails, you can try again. FreeInk 1.2 and older cannot show notes that 1.3 or newer saved. The notes stay safe.
+- On a long PDF page, a new picture could land out of sight.
+- Exporting all pages as pictures replaced older pictures with the same names. The new ones now get other names.
+- Saving a second note to the same `.freeink` file left both notes connected to it.
 
 ## Which download?
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Install `FreeInk-1.4.0-setup.exe`. |
-| Windows, without installing | Open `FreeInk-1.4.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.5.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.5.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
-| Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. |
-| Apple silicon Mac | Back up any old notes, install `FreeInk-1.4.0-rust-macos-arm64.pkg` and open your backup. |
+| Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. It then updates itself. |
+| Apple silicon Mac | Back up any old notes, install `FreeInk-1.5.0-rust-macos-arm64.pkg` and open your backup. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
-The files are unsigned, so you may see a first-launch warning. FreeInk cannot open password-protected PDFs or PDFs over 300 MB. Word import omits pictures and complex layouts. PDF text export does not support emoji.
+The files are unsigned, so you may see a first-launch warning. FreeInk cannot open PDFs over 300 MB. Word import omits complex layouts and WMF or EMF pictures, and says how many pictures are missing. PDF text export does not support emoji.
 
 ## Tiếng Việt
 
-- **Sao lưu ra ngoài máy.** Chọn ổ USB hoặc thư mục đám mây trong **Lưu ▸ Sao lưu tự động…**, FreeInk sẽ chép thêm bản sao mỗi ngày vào đó. Ghi chú vẫn còn khi ổ đĩa hỏng. Nếu ổ chưa cắm hoặc sao lưu thất bại, FreeInk sẽ báo.
-- **Thư viện lớn đỡ tốn chỗ.** Khi các bản sao chiếm tổng cộng hơn 1 GB, FreeInk giữ hai bản thay vì ba.
-- **Sửa lỗi:** khi cả thư viện và bản sao mới nhất đều hỏng, FreeInk mở bản cũ hơn. Trước đây không mở bản nào.
-- **Sửa lỗi:** nếu máy tắt đúng lúc FreeInk đang thay thư viện hỏng, lần mở sau sẽ làm tiếp. Trước đây FreeInk có thể mở ra danh sách trống, dù ghi chú vẫn còn trong bản sao.
-
-Chuyển từ FreeInk 1.0.1 trở về trước cũng đơn giản hơn: nếu lỗi, bạn có thể thử lại. FreeInk 1.2 trở về trước không hiển thị được ghi chú mà bản 1.3 trở lên đã lưu. Ghi chú vẫn an toàn.
+- **Sao chép chữ viết sang trang bất kỳ.** Khoanh chọn, bấm `Ctrl + C` hoặc `Ctrl + X` rồi `Ctrl + V`, kể cả ở ghi chú khác. Phần dán vẫn sửa được. Ứng dụng khác nhận một bức ảnh.
+- **Tệp Word giữ được nhiều hơn.** Ảnh, số thứ tự, dấu đầu dòng và hàng của bảng nay được giữ lại.
+- **Mở được PDF có mật khẩu.** FreeInk sẽ hỏi mật khẩu. Ghi chú giữ một bản sao không còn mật khẩu.
+- **Cập nhật an toàn hơn.** Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.
+- **Trên Mac, bấm đúp vào tệp `.freeink`** để mở.
+- **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Xuất mọi trang thành ảnh cũng nhanh hơn.
+- **Sửa lỗi:** trên trang PDF dài, ảnh mới chèn có thể nằm ngoài màn hình.
+- **Sửa lỗi:** xuất mọi trang thành ảnh ghi đè ảnh cũ trùng tên. Nay ảnh mới có tên khác.
+- **Sửa lỗi:** lưu ghi chú thứ hai vào cùng một tệp `.freeink` khiến cả hai cùng liên kết với tệp đó.
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Chuyển ghi chú từ bản cũ](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
-Các tệp hiện chưa ký số. FreeInk chưa mở được PDF có mật khẩu hoặc lớn hơn 300 MB. Nhập Word sẽ bỏ qua ảnh và bố cục phức tạp. Xuất chữ sang PDF chưa hỗ trợ emoji.
+Các tệp hiện chưa ký số. FreeInk chưa mở được PDF lớn hơn 300 MB. Nhập Word sẽ bỏ qua bố cục phức tạp và ảnh WMF, EMF, và báo số ảnh bị thiếu. Xuất chữ sang PDF chưa hỗ trợ emoji.
