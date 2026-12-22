@@ -409,7 +409,18 @@ impl FreeInkApp {
                     freeink_input::win32::install_pointer_subclass(
                         w.hwnd.get(),
                         app.pen_queue.clone(),
-                    )
+                    );
+                    // eframe gives the taskbar its icon only once the window is in front, but
+                    // after an update it opens behind. The title bar already has the icon.
+                    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+                    use windows::Win32::UI::WindowsAndMessaging::{
+                        SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
+                    };
+                    let window = HWND(w.hwnd.get() as *mut _);
+                    let small = WPARAM(ICON_SMALL as usize);
+                    let icon = SendMessageW(window, WM_GETICON, small, LPARAM(0));
+                    let big = WPARAM(ICON_BIG as usize);
+                    SendMessageW(window, WM_SETICON, big, LPARAM(icon.0));
                 };
             }
         }
@@ -2413,11 +2424,13 @@ mod tests {
         app.add_note(Note::new("n".into(), "erase", PageTemplate::Blank, 1));
         for y in [100.0, 400.0] {
             app.text_edit = typing(None, &"many words ".repeat(12));
-            app.text_edit.as_mut().unwrap().y = y;
+            let text = app.text_edit.as_mut().unwrap();
+            // Wide enough that the first ends above the second with any system's font.
+            (text.y, text.w) = (y, 400.0);
             app.commit_text_edit();
         }
         let box_ = app.bounds(&app.current_page().items[0]);
-        assert!(box_.h > 100.0, "wraps to {} high", box_.h);
+        assert!((60.0..280.0).contains(&box_.h), "{} high", box_.h);
         let low = box_.y + box_.h - 15.0;
         app.apply_pixel_eraser(vec![RawSample::new(50.0, low, 0.5)]);
         assert_eq!(app.current_page().items[0].erasures().len(), 1);
@@ -2448,7 +2461,7 @@ mod tests {
             pressed,
             modifiers: Default::default(),
         };
-        let (a, b) = (at(low), at(low + 300.0));
+        let (a, b) = (at(low), at(415.0));
         frame(&mut app, vec![Event::PointerMoved(a), button(a, true)]);
         frame(&mut app, vec![Event::PointerMoved(b)]);
         frame(&mut app, vec![button(b, false)]);
