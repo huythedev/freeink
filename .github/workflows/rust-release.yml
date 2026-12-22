@@ -84,6 +84,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/freeink-app.exe "dist/FreeInk-$env:VERSION-rust-windows-x64.exe" -Force
+      - name: Package Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$env:VERSION" "/DProgram=$PWD\target\release\freeink-app.exe" installer\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: release-windows-setup
+          if-no-files-found: error
+          path: freeink-rs/dist/*-setup.exe
       - name: Package macOS .app, PKG installer, and auto-update ZIP
         if: runner.os == 'macOS'
         shell: bash
@@ -146,7 +160,7 @@ jobs:
         with:
           name: release-${{ matrix.label }}
           path: |
-            freeink-rs/dist/*.exe
+            freeink-rs/dist/*-rust-windows-x64.exe
             freeink-rs/dist/*.pkg
             freeink-rs/dist/*.zip
 
@@ -194,7 +208,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: [electron, msi, native]
+        from: [electron, msi, native, setup]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -224,6 +238,10 @@ jobs:
         if: matrix.from == 'native'
         shell: bash
         run: node scripts/test-update.mjs native artifacts/FreeInk-older.exe artifacts/FreeInk-*-rust-windows-x64.exe
+      - name: Install, reinstall and uninstall with the installer
+        if: matrix.from == 'setup'
+        shell: bash
+        run: node scripts/test-update.mjs setup artifacts/FreeInk-*-setup.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -257,7 +275,7 @@ jobs:
           # Without latest.yml and the setup it names, the old app's Update button breaks.
           cd artifacts
           for file in latest.yml "FreeInk-$VERSION-x64.exe" "FreeInk-$VERSION-x64.exe.blockmap" "FreeInk-$VERSION-x64.msi" \
-            "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.pkg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
+            "FreeInk-$VERSION-setup.exe" "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.pkg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
             test -s "$file" || { echo "::error::Missing $file"; exit 1; }
           done
           tr -d '\r' < latest.yml > yml

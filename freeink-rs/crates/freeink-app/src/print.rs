@@ -344,15 +344,20 @@ pub mod windows_print {
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub mod tests {
     use super::windows_print::Printer;
     use freeink_core::{Note, PageTemplate, PdfPage};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Graphics::Gdi::CreateDCW;
 
+    /// Held by each test that prints. Just after Windows started, one of two jobs at the same
+    /// time can come out of its PDF printer empty.
+    pub static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Windows prints into a PDF, which shows what a printer would get.
     #[test]
     fn pages_reach_the_printer() {
+        let _turn = ONE_AT_A_TIME.lock();
         let printer = w!("Microsoft Print to PDF");
         let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), None) };
         if dc.is_invalid() {

@@ -5,10 +5,11 @@
   WriteRegStr SHELL_CONTEXT "Software\Classes\FreeInk.Notebook\DefaultIcon" "" '"$appExe",0'
 !macroend
 
-; The native app that bridge.js installed goes too, but not when an update replaces this one.
-; Notes are kept.
+; The native app that bridge.js installed goes too, but not when an update replaces this one or
+; when it has its own installer (freeink-rs/installer/windows.iss). Notes are kept.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
+  ${andIfNot} ${FileExists} "$LOCALAPPDATA\FreeInk Native\unins000.exe"
     nsExec::Exec 'taskkill /IM FreeInk.exe' ; asks it to close, so it can still save
     Pop $0
     Sleep 2000

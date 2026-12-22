@@ -5,6 +5,7 @@
 ## What’s new
 
 - **Print preview on Windows.** `Ctrl + P` opens the Windows print window with your pages in it. Look through them, then choose the printer, pages, paper size and orientation. The preview starts at the page you are viewing.
+- **Windows installer.** `FreeInk-1.2.0-setup.exe` adds FreeInk to the Start menu, and you can remove it in **Settings ▸ Apps**. It needs no administrator rights. The app still updates itself.
 - **New logo** in the app, its icon and the website.
 
 ## Fixes
@@ -16,7 +17,8 @@
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Open `FreeInk-1.2.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.2.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.2.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
 | Old Windows MSI installation | Close FreeInk and install `FreeInk-1.2.0-x64.msi`. |
 | Apple silicon Mac | Back up any old notes, install `FreeInk-1.2.0-rust-macos-arm64.pkg` and open your backup. |
@@ -28,6 +30,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 ## Tiếng Việt
 
 - **Xem trước khi in trên Windows.** Nhấn `Ctrl + P` để mở cửa sổ in của Windows và xem từng trang trước khi in. Chọn được máy in, trang, khổ giấy và hướng giấy. Bản xem trước mở đúng trang bạn đang xem.
+- **Bộ cài cho Windows.** `FreeInk-1.2.0-setup.exe` thêm FreeInk vào menu Start và cho phép gỡ trong **Cài đặt ▸ Ứng dụng**. Không cần quyền quản trị viên. Ứng dụng vẫn tự cập nhật.
 - **Logo mới** trong ứng dụng, biểu tượng và trang web.
 - Windows 11 không còn báo “This app doesn’t support print preview”.
 - Khi Windows không mở được cửa sổ in mới, ví dụ lúc chạy FreeInk bằng quyền quản trị viên, hộp thoại in cũ sẽ hiện ra.

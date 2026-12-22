@@ -976,6 +976,13 @@ mod tests {
                         size: 180,
                         digest: None,
                     },
+                    // The installer must never replace the app.
+                    GhAsset {
+                        name: "FreeInk-1.0.2-setup.exe".into(),
+                        browser_download_url: "https://example/setup.exe".into(),
+                        size: 90,
+                        digest: None,
+                    },
                     GhAsset {
                         name: "FreeInk-1.0.2-rust-windows-x64.zip".into(),
                         browser_download_url: "https://example/win.zip".into(),

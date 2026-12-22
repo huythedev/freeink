@@ -301,6 +301,7 @@ fn main() -> eframe::Result<()> {
     #[cfg(all(windows, not(debug_assertions)))]
     std::thread::spawn(|| {
         if let Ok(program) = std::env::current_exe() {
+            let _ = file_type::show_version(&program);
             let _ = file_type::register(&program);
         }
     });

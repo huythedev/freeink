@@ -3,9 +3,10 @@
  *   node scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
  *   node scripts/test-update.mjs msi <old.msi> <new.msi>
  *   node scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
+ *   node scripts/test-update.mjs setup <setup.exe of the native app>
  *   node scripts/test-update.mjs bridge <native program>      (any system, only the move)
  *
- * "windows" and "msi" install programs and write to the profile: use a disposable computer.
+ * "windows", "msi" and "setup" install programs and write to the profile: use a disposable computer.
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -124,6 +125,9 @@ async function windows([oldSetup,feed]){
   spawn(program,['--remote-debugging-port=9222'],{detached:true,stdio:'ignore'}).unref();
   const run=await connect(9222),notes=sampleNotes();
   await fill(run,notes);picture('1-old-app');
+  const setup=fs.readdirSync(feed).find(f=>f.endsWith('-setup.exe'));
+  assert.notEqual(install(path.join(feed,setup)),0,'the new installer does not hide notes that were not moved');
+  assert(!fs.existsSync(native));
 
   const status=()=>run("document.getElementById('update-btn').dataset.status");
   const press=()=>run("document.getElementById('update-btn').click(),true");
@@ -207,6 +211,44 @@ async function native([older,newer]){
   console.log('The native app updated itself.');server.close();
 }
 
+const install=file=>spawnSync(path.resolve(file),['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status;
+
+/** Install the native app, use it, install it again while it is open, and uninstall it. */
+async function setup([file]){
+  const program=path.join(process.env.LOCALAPPDATA,'FreeInk Native','FreeInk.exe');
+  const database=path.join(process.env.LOCALAPPDATA,'freeink','FreeInk','data','freeink.db');
+  const shortcut=path.join(process.env.APPDATA,'Microsoft/Windows/Start Menu/Programs/FreeInk.lnk');
+  const version=/FreeInk-(.+)-setup/.exec(file)[1],key="'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\org.freeink.native_is1'";
+  const listed=()=>powershell(`$e=Get-ItemProperty ${key} -ErrorAction SilentlyContinue; if($e){"$($e.DisplayName) $($e.DisplayVersion)"}`).stdout.trim();
+  const running=()=>processes('FreeInk').includes(program);
+  for(const lang of ['en','vi']){
+    const window=spawn(path.resolve(file),['/LANG='+lang]);await wait(5000);picture('1-setup-'+lang);
+    spawnSync('taskkill',['/T','/F','/PID',String(window.pid)]);
+  }
+  assert.equal(install(file),0);
+  assert(fs.existsSync(program)&&fs.existsSync(shortcut));assert.equal(listed(),'FreeInk '+version);
+
+  // As after the app updated itself: Windows still lists the version of the installer.
+  powershell(`Set-ItemProperty ${key} DisplayVersion 0.0.1`);
+  powershell(`Start-Process '${shortcut}'`);
+  await until('the shortcut opens the app',running,60);
+  await until('Windows lists the right version',()=>listed()==='FreeInk '+version,30);
+  const note=path.join(os.tmpdir(),'Đã cài đặt.freeink');
+  fs.writeFileSync(note,JSON.stringify({app:'FreeInk',version:2,note:{title:'Đã cài đặt',pages:[{template:'ruled',items:[]}]}}));
+  powershell(`Start-Process '${note}'`);
+  const arrived=async()=>(await savedNotes(database)).notes.some(n=>n.title==='Đã cài đặt');
+  await until('a double-clicked file opens',arrived,60);await wait(1500);picture('2-installed');
+
+  const before=fs.statSync(program).ctimeMs;
+  assert.equal(install(file),0,'installs over an open app');
+  assert(!running()&&fs.statSync(program).ctimeMs!==before);
+  powershell(`Start-Process '${shortcut}'`);await until('the app opens again',running,60);await wait(3000);
+  const uninstall=path.join(path.dirname(program),'unins000.exe');
+  assert.equal(spawnSync(uninstall,['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status,0);
+  await until('nothing is left of the app',()=>!fs.existsSync(path.dirname(program))&&!fs.existsSync(shortcut)&&!listed()&&!running(),60);
+  assert(await arrived(),'uninstalling keeps the notes');
+}
+
 async function bridge([program]){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'freeink-home-')),data=path.join(home,'old');
   const env={...process.env,HOME:home,CFFIXED_USER_HOME:home,LOCALAPPDATA:path.join(home,'Local')};
@@ -225,5 +267,5 @@ async function bridge([program]){
   }finally{app.kill();fs.rmSync(place,{recursive:true,force:true});spawnSync('pkill',['-f',home])}
 }
 
-await {windows,msi,native,bridge}[mode](args);
+await {windows,msi,native,setup,bridge}[mode](args);
 console.log(`${mode}: passed`);process.exit(0);

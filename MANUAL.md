@@ -8,7 +8,7 @@
 
 Hướng dẫn cho **FreeInk 1.2.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
-**Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và mở tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
+**Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
 ### 1. Ghi chú và trang
 
@@ -52,6 +52,8 @@ FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên k
 
 FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**.
 
+Trên Windows, gỡ FreeInk trong **Cài đặt ▸ Ứng dụng**. Ghi chú vẫn còn trên máy và hiện lại khi cài lại.
+
 Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập nhật** trong ứng dụng cũ. Nếu đã cài bằng MSI, đóng ứng dụng rồi cài MSI mới. Trên Mac dùng chip Apple, sao lưu trong ứng dụng cũ rồi mở bản sao ở bản mới. Mac Intel vẫn dùng [1.0.1](https://github.com/huythedev/freeink/releases/tag/v1.0.1).
 
 ### Phím tắt
@@ -76,7 +78,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 This guide covers **FreeInk 1.2.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
-**First launch** — On Windows 10/11 x64, open the download ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
+**First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
 ### 1. Notes and pages
 
@@ -119,6 +121,8 @@ To restore a library, choose **Import** and open the backup. FreeInk adds the no
 ### 6. Updates
 
 FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**.
+
+On Windows, remove FreeInk in **Settings ▸ Apps**. Your notes stay on the computer and come back when you install it again.
 
 On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an MSI installation, close the app and install the new MSI. On Apple silicon, back up in the old app and open the backup in the new one. Intel Macs stay on [1.0.1](https://github.com/huythedev/freeink/releases/tag/v1.0.1).
 

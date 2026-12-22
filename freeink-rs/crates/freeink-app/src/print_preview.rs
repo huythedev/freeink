@@ -514,6 +514,7 @@ mod tests {
     /// Windows prints into a PDF, which shows what a printer would get.
     #[test]
     fn pages_go_through_the_new_print_system() {
+        let _turn = crate::print::tests::ONE_AT_A_TIME.lock();
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let factory: IPrintDocumentPackageTargetFactory = CoCreateInstance(
@@ -544,6 +545,7 @@ mod tests {
             };
             let document = Document::new(Arc::new(job)).unwrap();
             document.print(&target, &[1, 0], |_| Ok(letter())).unwrap();
+            drop((target, out));
             // The spooler writes the file a little later.
             let mut pdf = Err(lopdf::Error::DictKey("none".into()));
             for _ in 0..60 {
@@ -553,8 +555,6 @@ mod tests {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
-            // Until here, because the job ends with them.
-            drop((target, out));
             assert_eq!(pdf.unwrap().get_pages().len(), 2);
             if let Some(keep) = std::env::var_os("FREEINK_KEEP_PRINT") {
                 std::fs::copy(&file, std::path::Path::new(&keep).with_extension("new.pdf"))

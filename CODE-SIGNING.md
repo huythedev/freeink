@@ -8,7 +8,7 @@ FreeInk 1.2.0 is distributed without a verified publisher signature. Windows or 
 
 | Output | Current workflow |
 | --- | --- |
-| Native Windows EXE | Copies the compiled executable to the release directory. No Windows signing step runs for this file. |
+| Native Windows installer and EXE | Copies the compiled executable and packs it with Inno Setup. No Windows signing step runs for these files. |
 | Windows migration EXE and MSI | The bridge job passes the optional `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets to electron-builder. These settings cover the migration packages only. |
 | Apple silicon app, PKG and ZIP | Packages the app with `pkgbuild` and `ditto`. The workflow has no Developer ID signing or notarization step. |
 
