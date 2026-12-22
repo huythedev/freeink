@@ -1,24 +1,28 @@
-# FreeInk 1.3.0
+# FreeInk 1.4.0
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [Upgrade guide](https://huythedev.com/freeink/upgrade.html)
 
 ## New
 
-- **Automatic backup.** FreeInk copies all notes once a day and keeps the newest three copies. If your library is ever damaged, FreeInk opens the newest copy by itself and keeps the damaged file. **Save ▸ Automatic backup of …** shows the copies, and **Import** opens them.
-- **Long notebooks stay smooth while saving.** FreeInk now writes only the pages you changed. In a full notebook of 100 pages, a save took 255 ms and now takes 15 ms (Apple M5).
-- **Smaller PDFs.** Exported handwriting takes less than half the space, with the same quality: 41 MB instead of 101 MB for 50 full pages.
+- **Backups outside your computer.** Choose a USB drive or a cloud folder under **Save ▸ Automatic backup…**, and FreeInk puts every daily copy there, too. Your notes then survive a broken disk. If the drive is missing or a backup fails, FreeInk tells you.
+- **Large libraries need less space.** When the copies take more than 1 GB together, FreeInk keeps two instead of three.
 
-After this update, FreeInk 1.2 and older cannot show notes that 1.3 saved. The notes stay safe, and 1.3 opens them again.
+## Fixes
+
+- If your library and the newest copy are both damaged, FreeInk opens the next older copy. Before, it opened none.
+- If the computer stops while FreeInk replaces a damaged library, the next start finishes that. Before, FreeInk could open with an empty list of notes. The notes were still in the backup.
+
+Moving from FreeInk 1.0.1 or older also got simpler: if it fails, you can try again. FreeInk 1.2 and older cannot show notes that 1.3 or newer saved. The notes stay safe.
 
 ## Which download?
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Install `FreeInk-1.3.0-setup.exe`. |
-| Windows, without installing | Open `FreeInk-1.3.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.4.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.4.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
-| Old Windows MSI installation | Close FreeInk and install `FreeInk-1.2.0-x64.msi`. |
-| Apple silicon Mac | Back up any old notes, install `FreeInk-1.3.0-rust-macos-arm64.pkg` and open your backup. |
+| Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. |
+| Apple silicon Mac | Back up any old notes, install `FreeInk-1.4.0-rust-macos-arm64.pkg` and open your backup. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
@@ -26,11 +30,12 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 ## Tiếng Việt
 
-- **Tự động sao lưu.** FreeInk sao lưu mọi ghi chú mỗi ngày một lần và giữ ba bản mới nhất. Nếu thư viện bị hỏng, FreeInk tự mở bản mới nhất và giữ lại tệp hỏng. Bấm **Lưu ▸ Bản sao lưu tự động ngày …** để xem các bản sao, dùng **Nhập tệp** để mở chúng.
-- **Sổ dài vẫn mượt khi lưu.** FreeInk chỉ ghi những trang bạn vừa sửa. Với sổ đầy 100 trang, mỗi lần lưu mất 15 ms thay vì 255 ms (Apple M5).
-- **PDF nhẹ hơn.** Chữ viết xuất ra chiếm chưa tới một nửa dung lượng cũ, chất lượng giữ nguyên: 50 trang đầy còn 41 MB thay vì 101 MB.
+- **Sao lưu ra ngoài máy.** Chọn ổ USB hoặc thư mục đám mây trong **Lưu ▸ Sao lưu tự động…**, FreeInk sẽ chép thêm bản sao mỗi ngày vào đó. Ghi chú vẫn còn khi ổ đĩa hỏng. Nếu ổ chưa cắm hoặc sao lưu thất bại, FreeInk sẽ báo.
+- **Thư viện lớn đỡ tốn chỗ.** Khi các bản sao chiếm tổng cộng hơn 1 GB, FreeInk giữ hai bản thay vì ba.
+- **Sửa lỗi:** khi cả thư viện và bản sao mới nhất đều hỏng, FreeInk mở bản cũ hơn. Trước đây không mở bản nào.
+- **Sửa lỗi:** nếu máy tắt đúng lúc FreeInk đang thay thư viện hỏng, lần mở sau sẽ làm tiếp. Trước đây FreeInk có thể mở ra danh sách trống, dù ghi chú vẫn còn trong bản sao.
 
-Sau khi cập nhật, FreeInk 1.2 trở về trước không hiển thị được ghi chú mà bản 1.3 đã lưu. Ghi chú vẫn an toàn và bản 1.3 mở lại được.
+Chuyển từ FreeInk 1.0.1 trở về trước cũng đơn giản hơn: nếu lỗi, bạn có thể thử lại. FreeInk 1.2 trở về trước không hiển thị được ghi chú mà bản 1.3 trở lên đã lưu. Ghi chú vẫn an toàn.
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Chuyển ghi chú từ bản cũ](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 

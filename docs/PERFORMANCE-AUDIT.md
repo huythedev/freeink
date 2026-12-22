@@ -1,6 +1,6 @@
 # Performance and reliability checks
 
-This document covers the native FreeInk 1.3.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+This document covers the native FreeInk 1.4.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
 
 ## Compared with the Electron app
 
@@ -22,6 +22,8 @@ A save after one stroke, with 400 strokes on each page:
 | ---: | ---: | ---: |
 | 20 | 48 ms | 12 ms |
 | 100 | 255 ms | 15 ms |
+
+A note with 1,000 pages and 120 strokes on each (475 MB) opens in 1.6 s and takes 530 MB of memory. A save after one stroke takes 6 ms, and the daily copy 0.6 s in the background.
 
 ## Native behavior to preserve
 
