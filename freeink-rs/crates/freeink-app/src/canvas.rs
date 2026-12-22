@@ -1,11 +1,14 @@
-use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession, PAGE_MARGIN};
+use crate::state::{
+    handles, is_selected, new_id, ActiveTool, FreeInkApp, TextEditSession, PAGE_MARGIN,
+};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
-    hit_item, item_bounds, move_item, point_in_polygon, Item, Page, ShapeKind, PAGE_H, PAGE_W,
+    hit_item, item_bounds, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_H,
+    PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
-use freeink_render::PageRenderer;
+use freeink_render::{render_items, PageRenderer};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -128,34 +131,19 @@ impl FreeInkApp {
                 }
             }
             ActiveTool::Lasso if down => {
-                let on_selection = self.current_page().items.iter().any(|it| {
-                    it.id()
-                        .is_some_and(|id| self.selection.iter().any(|s| s == id))
-                        && hit_item(it, px, py)
-                });
-                if on_selection {
-                    self.drag_move_last = Some(p);
-                    self.drag_move_recorded = false;
-                } else {
+                let reach = 12.0 / f64::from(self.zoom);
+                if !self.start_drag((px, py), reach) {
                     self.selection.clear();
                     self.live_lasso = vec![p];
                 }
             }
             ActiveTool::Lasso => {
-                if let Some((lx, ly)) = self.drag_move_last {
-                    let (dx, dy) = (p.0 - lx, p.1 - ly);
-                    if dx.abs() > 0.1 || dy.abs() > 0.1 {
-                        if !self.drag_move_recorded {
-                            self.push_history();
-                            self.drag_move_recorded = true;
-                        }
-                        let sel = self.selection.clone();
-                        for it in &mut self.current_page_mut().items {
-                            if it.id().is_some_and(|id| sel.iter().any(|s| s == id)) {
-                                move_item(Arc::make_mut(it), dx, dy);
-                            }
-                        }
-                        self.drag_move_last = Some(p);
+                if let Some(drag) = &mut self.drag {
+                    drag.to = (px, py);
+                    // A small jitter while tapping is not a move.
+                    let far = (px - drag.from.0).hypot(py - drag.from.1) * f64::from(self.zoom);
+                    if !drag.moved && far > 2.0 {
+                        drag.moved = true;
                         self.rebuild_page();
                     }
                 } else if !self.live_lasso.is_empty() {
@@ -166,6 +154,86 @@ impl FreeInkApp {
         }
     }
 
+    fn draw_selection(&mut self, ctx: &egui::Context, painter: &egui::Painter, page: Rect) {
+        let Some(bounds) = self.selection_bounds() else {
+            return;
+        };
+        let zoom = self.zoom;
+        let at = |x: f64, y: f64| page.min + Vec2::new(x as f32, y as f32) * zoom;
+        let on_screen = |b: BoxRect| Rect::from_min_max(at(b.x, b.y), at(b.x + b.w, b.y + b.h));
+        let blue = Color32::from_rgb(0x34, 0x85, 0xed);
+        let line = Stroke::new(1.5_f32, blue);
+        let outline = |b| painter.rect_stroke(on_screen(b), 0.0, line, egui::StrokeKind::Outside);
+
+        let mut shown = bounds;
+        let template = self.current_page().template;
+        if let Some(drag) = self.drag.as_ref().filter(|d| d.moved) {
+            shown = drag.target();
+            if drag.picture.is_none() {
+                let mut items = self.current_page().items.clone();
+                items.retain(|it| is_selected(&self.selection, it));
+                let scale = self.views[&self.current_page_idx].surface.scale;
+                let picture = render_items(&items, template, scale, &mut self.resources);
+                let picture = picture.map(|p| {
+                    let size = [p.width() as usize, p.height() as usize];
+                    let img = egui::ColorImage::from_rgba_premultiplied(size, p.data());
+                    ctx.load_texture("freeink_drag", img, egui::TextureOptions::LINEAR)
+                });
+                if let Some(drag) = &mut self.drag {
+                    drag.picture = picture;
+                }
+            }
+            if let Some(tex) = self.drag.as_ref().and_then(|d| d.picture.as_ref()) {
+                let uv = |x: f64, y: f64| Pos2::new((x / PAGE_W) as f32, (y / PAGE_H) as f32);
+                let b = bounds;
+                let uv = Rect::from_min_max(uv(b.x, b.y), uv(b.x + b.w, b.y + b.h));
+                painter.image(tex.id(), on_screen(shown), uv, Color32::WHITE);
+            }
+            outline(shown);
+        } else {
+            for it in &self.current_page().items {
+                if is_selected(&self.selection, it) {
+                    outline(item_bounds(it));
+                }
+            }
+        }
+        if self.image_selected() && self.tool == ActiveTool::Lasso {
+            for (_, x, y) in handles(shown) {
+                painter.circle(at(x, y), 5.0, Color32::WHITE, line);
+            }
+        }
+        if self.drawing.is_some() {
+            return;
+        }
+
+        let clip = painter.clip_rect();
+        let anchor = on_screen(shown);
+        let pos = Pos2::new(
+            anchor.left().clamp(
+                clip.left() + 8.,
+                (clip.right() - 330.).max(clip.left() + 8.),
+            ),
+            (anchor.top() - 52.).clamp(clip.top() + 8., (clip.bottom() - 52.).max(clip.top() + 8.)),
+        );
+        egui::Area::new(egui::Id::new("selection_actions"))
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(self.t("To front")).clicked() {
+                            self.layer_selection(true);
+                        }
+                        if ui.button(self.t("To back")).clicked() {
+                            self.layer_selection(false);
+                        }
+                        if ui.button(self.t("Delete")).clicked() {
+                            self.delete_selection();
+                        }
+                    });
+                });
+            });
+    }
+
     /// Drop the gesture in progress, such as what a palm drew before the pen arrived.
     pub fn discard_gesture(&mut self) {
         self.drawing = None;
@@ -173,6 +241,7 @@ impl FreeInkApp {
         self.live_erase_pts.clear();
         self.live_shape = None;
         self.live_lasso.clear();
+        self.drag = None;
         self.rebuild_page();
     }
 
@@ -228,17 +297,24 @@ impl FreeInkApp {
                 self.rebuild_page();
             }
         }
-        if self.drag_move_last.take().is_some() {
-            if self.drag_move_recorded {
-                self.mark_changed();
-            }
-            self.drag_move_recorded = false;
-        }
+        self.finish_drag();
         if !self.live_lasso.is_empty() {
             let poly = std::mem::take(&mut self.live_lasso);
             let mut picked = Vec::new();
+            let (x, y) = poly[0];
+            let reach = 4.0 / f64::from(self.zoom);
+            // A tap selects the item under it.
+            let tap = poly.iter().all(|p| (p.0 - x).hypot(p.1 - y) <= reach);
+            let top = self
+                .current_page()
+                .items
+                .iter()
+                .rfind(|it| hit_item(it, x, y));
+            if let Some(id) = top.filter(|_| tap).and_then(|it| it.id()) {
+                picked.push(id.to_string());
+            }
             for it in &self.current_page().items {
-                if it.is_locked() {
+                if tap || it.is_locked() {
                     continue;
                 }
                 let hit = match &**it {
@@ -478,6 +554,13 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     continue;
                 }
                 app.prepare_page(ctx, app.current_page_idx);
+                if let Some(drag) = &mut app.drag {
+                    let corner = !matches!(
+                        drag.handle,
+                        Some(ResizeHandle::N | ResizeHandle::E | ResizeHandle::S | ResizeHandle::W)
+                    );
+                    drag.keep_aspect = corner && !ctx.input(|i| i.modifiers.shift);
+                }
                 let page = rect_of(app.current_page_idx).min;
                 app.tool_sample(PointerEvent {
                     x: (sample.x - f64::from(page.x)) / f64::from(app.zoom),
@@ -648,25 +731,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 };
             }
 
-            // Selection outlines
-            for it in &app.current_page().items {
-                if it
-                    .id()
-                    .is_some_and(|id| app.selection.iter().any(|s| s == id))
-                {
-                    let b = item_bounds(it);
-                    let r = Rect::from_min_size(
-                        page_rect.left_top() + Vec2::new(b.x as f32, b.y as f32) * app.zoom,
-                        Vec2::new(b.w as f32, b.h as f32) * app.zoom,
-                    );
-                    painter.rect_stroke(
-                        r,
-                        0.0,
-                        Stroke::new(1.5_f32, Color32::from_rgb(0x34, 0x85, 0xed)),
-                        egui::StrokeKind::Outside,
-                    );
-                }
+            if !matches!(app.tool, ActiveTool::Lasso | ActiveTool::Hand) {
+                app.selection.clear();
             }
+            app.draw_selection(ctx, &painter.with_clip_rect(avail), page_rect);
 
             // Lasso preview
             if app.live_lasso.len() >= 2 {

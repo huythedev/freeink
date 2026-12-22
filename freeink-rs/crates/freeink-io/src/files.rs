@@ -136,6 +136,22 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
         ));
     }
     let img = image::load_from_memory(&raw).map_err(|e| IoError::Image(e.to_string()))?;
+    embed_image(img, format == Some(ImageFormat::Jpeg))
+}
+
+/// Import raw pixels, such as a screenshot from the clipboard.
+pub fn import_image_rgba(w: usize, h: usize, rgba: Vec<u8>) -> Result<ImportedImage, IoError> {
+    if w as u64 * h as u64 > MAX_IMAGE_PIXELS {
+        return Err(IoError::Invalid(
+            "Image exceeds the 100-megapixel import limit".into(),
+        ));
+    }
+    let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+        .ok_or_else(|| IoError::Image("Invalid image data".into()))?;
+    embed_image(img.into(), false)
+}
+
+fn embed_image(img: image::DynamicImage, jpeg: bool) -> Result<ImportedImage, IoError> {
     let (tw, th) = fitted_image(img.width() as f64, img.height() as f64)?;
     let resized = if tw != img.width() || th != img.height() {
         img.resize_exact(tw, th, FilterType::Lanczos3)
@@ -144,7 +160,7 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
     };
 
     let mut out = Cursor::new(Vec::new());
-    let mime = if format == Some(ImageFormat::Jpeg) {
+    let mime = if jpeg {
         resized
             .to_rgb8()
             .write_to(&mut out, ImageFormat::Jpeg)

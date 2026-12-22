@@ -1,19 +1,21 @@
 use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
-    hex_to_hsv, hsv_to_hex, parse_page_range, tr, tr_fmt, ErasureMask, HistorySnapshot,
-    HistoryStack, Item, Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind,
-    ValidatedBackup, PAGE_H, PAGE_W,
+    hex_to_hsv, hit_item, hsv_to_hex, item_bounds, move_item, parse_page_range, resize_box, tr,
+    tr_fmt, BoxRect, ErasureMask, HistorySnapshot, HistoryStack, Item, Language, Note, Page,
+    PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
 use freeink_io::{
-    create_vector_pdf, import_docx_file, import_image_file, load_freeink_file, sanitize_file_name,
-    save_library_backup, save_note_file, write_atomic, IoError, NotebookStore, PdfExportOptions,
+    create_vector_pdf, import_docx_file, import_image_file, import_image_rgba, load_freeink_file,
+    sanitize_file_name, save_library_backup, save_note_file, write_atomic, ImportedImage, IoError,
+    NotebookStore, PdfExportOptions,
 };
 use freeink_render::{
     render_page_export, DirtyRect, ExportBackground, ExportImageFormat, RenderResources,
     WetDrySurface,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -86,6 +88,63 @@ pub struct TextEditSession {
     pub weight: u16,
     pub color: String,
     pub text: String,
+}
+
+/// The selection being moved or resized. The page changes once, when the drag ends; until
+/// then the items are hidden on it and shown as a picture above it.
+pub struct Drag {
+    /// `None` moves the selection.
+    pub handle: Option<ResizeHandle>,
+    /// Bounds of the selection when the drag began.
+    pub start: BoxRect,
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub keep_aspect: bool,
+    pub moved: bool,
+    pub picture: Option<TextureHandle>,
+}
+
+impl Drag {
+    pub fn target(&self) -> BoxRect {
+        let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
+        let b = self.start;
+        match self.handle {
+            Some(h) => resize_box(b, h, dx, dy, PAGE_W, PAGE_H, self.keep_aspect, 24.0),
+            // Its middle stays on the page, so it can always be grabbed again.
+            None => BoxRect {
+                x: (b.x + dx).clamp(-b.w / 2.0, PAGE_W - b.w / 2.0),
+                y: (b.y + dy).clamp(-b.h / 2.0, PAGE_H - b.h / 2.0),
+                ..b
+            },
+        }
+    }
+}
+
+/// Choices remembered between runs.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    lang: Language,
+    color: String,
+    width: f64,
+    eraser_width: f64,
+    pixel_eraser: bool,
+    smoothing: SmoothingLevel,
+    pressure: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            lang: Language::En,
+            color: PALETTE[0].into(),
+            width: 3.0,
+            eraser_width: 20.0,
+            pixel_eraser: false,
+            smoothing: SmoothingLevel::Natural,
+            pressure: true,
+        }
+    }
 }
 
 pub struct ExportModalState {
@@ -179,6 +238,7 @@ pub struct FreeInkApp {
     pub eraser_width: f64,
     pub smoothing: SmoothingLevel,
     pub pressure: bool,
+    pub saved_settings: Settings,
     pub ruler: bool,
     pub zoom: f32,
     /// Pages are redrawn at the new size once zooming pauses.
@@ -194,8 +254,8 @@ pub struct FreeInkApp {
     pub live_erase_pts: Vec<RawSample>,
     pub live_shape: Option<((f64, f64), (f64, f64))>,
     pub live_lasso: Vec<(f64, f64)>,
-    pub drag_move_last: Option<(f64, f64)>,
-    pub drag_move_recorded: bool,
+    /// Moving or resizing the selection.
+    pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
     pub drawing: Option<InputSource>,
     /// Tool of the gesture in progress: the pen's eraser end overrides `tool`.
@@ -222,6 +282,10 @@ pub struct FreeInkApp {
     pub updater: crate::updater::UpdaterController,
     pub should_close_for_update: bool,
 
+    /// For `paste_requested`.
+    pub command_at: Option<f64>,
+    pub v_pressed: bool,
+
     pub show_hud: bool,
     pub last_frame_at: Instant,
     pub frame_ms: f64,
@@ -244,6 +308,28 @@ pub fn new_id() -> String {
 
 pub fn doc_stem(title: &str) -> String {
     sanitize_file_name(title, "FreeInk Note")
+}
+
+pub fn is_selected(selection: &[String], item: &Item) -> bool {
+    item.id()
+        .is_some_and(|id| selection.iter().any(|s| s == id))
+}
+
+/// Resize handles of a box: corners first, they win on small images.
+pub fn handles(b: BoxRect) -> [(ResizeHandle, f64, f64); 8] {
+    use ResizeHandle::*;
+    let (r, m) = (b.x + b.w, b.x + b.w / 2.0);
+    let (d, c) = (b.y + b.h, b.y + b.h / 2.0);
+    [
+        (Nw, b.x, b.y),
+        (Ne, r, b.y),
+        (Se, r, d),
+        (Sw, b.x, d),
+        (N, m, b.y),
+        (E, r, c),
+        (S, m, d),
+        (W, b.x, c),
+    ]
 }
 
 impl FreeInkApp {
@@ -323,6 +409,7 @@ impl FreeInkApp {
             eraser_width: 20.0,
             smoothing: SmoothingLevel::Natural,
             pressure: true,
+            saved_settings: Settings::default(),
             ruler: false,
             zoom: 1.0,
             zoomed_at: now,
@@ -336,8 +423,7 @@ impl FreeInkApp {
             live_erase_pts: Vec::new(),
             live_shape: None,
             live_lasso: Vec::new(),
-            drag_move_last: None,
-            drag_move_recorded: false,
+            drag: None,
             drawing: None,
             gesture_tool: ActiveTool::Pen,
             pen_queue: PenQueue::default(),
@@ -383,6 +469,8 @@ impl FreeInkApp {
             toast: None,
             updater: crate::updater::UpdaterController::new(),
             should_close_for_update: false,
+            command_at: None,
+            v_pressed: false,
             show_hud: false,
             last_frame_at: now,
             frame_ms: 0.0,
@@ -392,6 +480,7 @@ impl FreeInkApp {
             input_window_start: now,
         };
 
+        app.load_settings();
         if is_new_library {
             app.persist_current_note();
         }
@@ -537,6 +626,52 @@ impl FreeInkApp {
         self.save_due = Some((now + Duration::from_secs(1)).min(since + Duration::from_secs(10)));
     }
 
+    fn settings(&self) -> Settings {
+        Settings {
+            lang: self.lang,
+            color: self.color.clone(),
+            width: self.width,
+            eraser_width: self.eraser_width,
+            pixel_eraser: self.last_eraser == ActiveTool::PixelEraser,
+            smoothing: self.smoothing,
+            pressure: self.pressure,
+        }
+    }
+
+    fn load_settings(&mut self) {
+        let saved = self
+            .store
+            .as_ref()
+            .ok()
+            .and_then(|st| st.get_meta("settings").ok()?);
+        // Unreadable settings are no reason to bother the user: start from the defaults.
+        let s: Settings = saved
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        self.lang = s.lang;
+        self.set_color(&s.color);
+        self.width = s.width.clamp(1.0, 24.0);
+        self.eraser_width = s.eraser_width.clamp(2.0, 100.0);
+        if s.pixel_eraser {
+            self.last_eraser = ActiveTool::PixelEraser;
+        }
+        self.smoothing = s.smoothing;
+        self.pressure = s.pressure;
+        self.saved_settings = self.settings();
+    }
+
+    /// Call when no button is down, so dragging a slider does not write every step.
+    pub fn save_settings(&mut self) {
+        let now = self.settings();
+        if now == self.saved_settings {
+            return;
+        }
+        if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&now)) {
+            let _ = st.set_meta("settings", &json);
+        }
+        self.saved_settings = now;
+    }
+
     /// Write recent edits once the user pauses, so saving never interrupts writing.
     pub fn autosave(&mut self, ctx: &egui::Context) {
         let Some(due) = self.save_due.filter(|_| self.drawing.is_none()) else {
@@ -645,8 +780,16 @@ impl FreeInkApp {
         }
         let page = &self.notes[self.current_note_idx].pages[idx];
         view.surface.resize_scale(scale);
-        view.surface
-            .rebuild_dry_with_resources(page, &mut self.resources);
+        let dragged = self.drag.as_ref().is_some_and(|d| d.moved) && idx == self.current_page_idx;
+        if dragged {
+            let mut rest = page.clone();
+            rest.items.retain(|it| !is_selected(&self.selection, it));
+            view.surface
+                .rebuild_dry_with_resources(&rest, &mut self.resources);
+        } else {
+            view.surface
+                .rebuild_dry_with_resources(page, &mut self.resources);
+        }
         view.upload(ctx, view.surface.full_rect());
         view.stale = false;
         true
@@ -785,6 +928,183 @@ impl FreeInkApp {
         self.activate_note(0);
         self.persist_current_note();
         self.show_toast(self.t("Note deleted"), None, None);
+    }
+
+    /// Bounds around the selected items.
+    pub fn selection_bounds(&self) -> Option<BoxRect> {
+        let items = self.current_page().items.iter();
+        items
+            .filter(|it| is_selected(&self.selection, it))
+            .map(|it| item_bounds(it))
+            .reduce(|a, b| {
+                let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+                BoxRect {
+                    x,
+                    y,
+                    w: (a.x + a.w).max(b.x + b.w) - x,
+                    h: (a.y + a.h).max(b.y + b.h) - y,
+                }
+            })
+    }
+
+    /// The selection is a single image, which can be resized.
+    pub fn image_selected(&self) -> bool {
+        let mut items = self.current_page().items.iter();
+        self.selection.len() == 1
+            && items
+                .any(|it| matches!(**it, Item::Image { .. }) && is_selected(&self.selection, it))
+    }
+
+    /// Grab the selection at a page point: a resize handle within `reach`, or an item.
+    pub fn start_drag(&mut self, p: (f64, f64), reach: f64) -> bool {
+        let Some(start) = self.selection_bounds() else {
+            return false;
+        };
+        let near = |&(_, x, y): &(ResizeHandle, f64, f64)| (x - p.0).hypot(y - p.1) <= reach;
+        let handle = self
+            .image_selected()
+            .then(|| handles(start).into_iter().find(near))
+            .flatten()
+            .map(|(h, ..)| h);
+        let mut items = self.current_page().items.iter();
+        if handle.is_none()
+            && !items.any(|it| is_selected(&self.selection, it) && hit_item(it, p.0, p.1))
+        {
+            return false;
+        }
+        self.drag = Some(Drag {
+            handle,
+            start,
+            from: p,
+            to: p,
+            keep_aspect: true,
+            moved: false,
+            picture: None,
+        });
+        true
+    }
+
+    pub fn finish_drag(&mut self) {
+        let Some(drag) = self.drag.take().filter(|d| d.moved) else {
+            return;
+        };
+        self.push_history();
+        let next = drag.target();
+        let sel = self.selection.clone();
+        for it in &mut self.current_page_mut().items {
+            if !is_selected(&sel, it) {
+                continue;
+            }
+            match Arc::make_mut(it) {
+                Item::Image {
+                    x,
+                    y,
+                    w,
+                    h,
+                    erasures,
+                    ..
+                } if drag.handle.is_some() => {
+                    let mut b = drag.start;
+                    freeink_core::transform_image(&mut b, erasures, next);
+                    (*x, *y, *w, *h) = (b.x, b.y, b.w, b.h);
+                }
+                item => move_item(item, next.x - drag.start.x, next.y - drag.start.y),
+            }
+        }
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
+    pub fn delete_selection(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.push_history();
+        let sel = std::mem::take(&mut self.selection);
+        self.current_page_mut()
+            .items
+            .retain(|it| !is_selected(&sel, it));
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
+    /// Put the selection above or below everything else on the page.
+    pub fn layer_selection(&mut self, front: bool) {
+        self.push_history();
+        let sel = self.selection.clone();
+        // A stable sort keeps the order within both groups.
+        self.current_page_mut()
+            .items
+            .sort_by_key(|it| is_selected(&sel, it) == front);
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
+    /// Place an image in the middle of the visible part of the page, ready to move or resize.
+    pub fn insert_image(&mut self, img: ImportedImage) {
+        self.commit_text_edit();
+        let zoom = self.zoom as f64;
+        let top = -(self.pan.y + PAGE_MARGIN) as f64 / zoom
+            - self.current_page_idx as f64 * (self.page_step() as f64 / zoom);
+        let bottom = (top + self.view_size.y as f64 / zoom).min(PAGE_H);
+        let top = top.max(0.0);
+        let view = BoxRect {
+            x: 0.0,
+            y: top,
+            w: PAGE_W,
+            h: if bottom > top { bottom - top } else { PAGE_H },
+        };
+        let place = |n| freeink_core::place_image(img.w as f64, img.h as f64, view, None, n);
+        let mut rect = place(0.0);
+        // Not exactly on top of an earlier one.
+        let taken = |r: &BoxRect| {
+            self.current_page().items.iter().any(
+                |it| matches!(**it, Item::Image { x, y, .. } if (x - r.x).hypot(y - r.y) < 1.0),
+            )
+        };
+        for n in 1..20 {
+            if !taken(&rect) {
+                break;
+            }
+            rect = place(n as f64 * 20.0);
+        }
+        self.push_history();
+        let id = new_id();
+        self.current_page_mut().items.push(Arc::new(Item::Image {
+            id: Some(id.clone()),
+            src: img.data_url.into(),
+            x: rect.x,
+            y: rect.y,
+            w: rect.w,
+            h: rect.h,
+            locked: false,
+            erasures: Vec::new(),
+        }));
+        self.selection = vec![id];
+        self.tool = ActiveTool::Lasso;
+        self.mark_changed();
+        self.rebuild_page();
+        self.show_toast(self.t("Image inserted"), None, None);
+    }
+
+    /// Insert the picture, or the copied picture files, on the clipboard.
+    pub fn paste_image(&mut self) {
+        let Ok(mut clipboard) = arboard::Clipboard::new() else {
+            return;
+        };
+        if let Ok(files) = clipboard.get().file_list() {
+            for path in files {
+                self.import_path(&path);
+            }
+            return;
+        }
+        match clipboard.get_image() {
+            Ok(img) => match import_image_rgba(img.width, img.height, img.bytes.into_owned()) {
+                Ok(img) => self.insert_image(img),
+                Err(e) => self.show_toast(e.to_string(), None, None),
+            },
+            Err(_) => self.show_toast(self.t("There is no picture to paste"), None, None),
+        }
     }
 
     pub fn commit_text_edit(&mut self) {
@@ -993,33 +1313,7 @@ impl FreeInkApp {
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
             "png" | "jpg" | "jpeg" | "webp" | "gif" => match import_image_file(path) {
-                Ok(img) => {
-                    let view = freeink_core::BoxRect {
-                        x: 0.0,
-                        y: 0.0,
-                        w: PAGE_W,
-                        h: PAGE_H,
-                    };
-                    let rect =
-                        freeink_core::place_image(img.w as f64, img.h as f64, view, None, 0.0);
-                    self.push_history();
-                    let id = new_id();
-                    self.current_page_mut().items.push(Arc::new(Item::Image {
-                        id: Some(id.clone()),
-                        src: img.data_url.into(),
-                        x: rect.x,
-                        y: rect.y,
-                        w: rect.w,
-                        h: rect.h,
-                        locked: false,
-                        erasures: Vec::new(),
-                    }));
-                    self.selection = vec![id];
-                    self.tool = ActiveTool::Hand;
-                    self.mark_changed();
-                    self.rebuild_page();
-                    self.show_toast("Image inserted", None, None);
-                }
+                Ok(img) => self.insert_image(img),
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
             _ => self.show_toast(
@@ -1722,6 +2016,170 @@ mod tests {
         app.undo();
         let after = &app.current_page().items;
         assert!(before.iter().zip(after).all(|(a, b)| Arc::ptr_eq(a, b)));
+    }
+
+    #[test]
+    fn images_move_resize_layer_and_undo() {
+        use egui::{pos2, vec2, Event, PointerButton, Pos2, RawInput, Rect};
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "img", PageTemplate::Blank, 1));
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1420., 920.));
+        let mut time = 0.0;
+        let mut frame = |app: &mut FreeInkApp, events| {
+            time += 0.016;
+            let input = RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        frame(&mut app, vec![]);
+        // Drag between two page points, checking that nothing changes before the release.
+        let mut drag = |app: &mut FreeInkApp, from: (f64, f64), to: (f64, f64)| {
+            let canvas = pos2(
+                screen.right() - app.view_size.x,
+                screen.bottom() - 50. - app.view_size.y,
+            );
+            let left = canvas.x + (app.view_size.x - PAGE_W as f32 * app.zoom) / 2.;
+            let top = canvas.y + PAGE_MARGIN + app.pan.y;
+            let at = |p: (f64, f64)| pos2(left, top) + vec2(p.0 as f32, p.1 as f32) * app.zoom;
+            let (a, b) = (at(from), at(to));
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let before = app.current_page().items.clone();
+            frame(app, vec![Event::PointerMoved(a), button(a, true)]);
+            frame(app, vec![Event::PointerMoved(a + (b - a) / 2.)]);
+            frame(app, vec![Event::PointerMoved(b)]);
+            assert_eq!(app.current_page().items, before);
+            frame(app, vec![button(b, false)]);
+        };
+        let image_box = |app: &FreeInkApp| {
+            let mut items = app.current_page().items.iter();
+            items
+                .find(|it| matches!(***it, Item::Image { .. }))
+                .map(|it| item_bounds(it))
+                .unwrap()
+        };
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1.0, "{a} is not {b}");
+
+        let img = import_image_rgba(200, 100, vec![200; 200 * 100 * 4]).unwrap();
+        app.insert_image(img.clone());
+        assert!(app.image_selected() && app.tool == ActiveTool::Lasso);
+        let b = image_box(&app);
+        near(b.x + b.w / 2., PAGE_W / 2.);
+        assert!(b.y >= 0. && b.y + b.h < app.view_size.y as f64 / app.zoom as f64);
+
+        // Move it, then pull its bottom right corner: the shape is kept.
+        let mid = (b.x + b.w / 2., b.y + b.h / 2.);
+        drag(&mut app, mid, (mid.0 - 100., mid.1 + 40.));
+        let m = image_box(&app);
+        near(m.x, b.x - 100.);
+        near(m.y, b.y + 40.);
+        near(m.w, b.w);
+        let corner = (m.x + m.w, m.y + m.h);
+        drag(&mut app, corner, (corner.0 + 100., corner.1 + 50.));
+        let r = image_box(&app);
+        near(r.w, m.w + 100.);
+        near(r.w / r.h, 2.);
+        near(r.x, m.x);
+        // One undo per drag.
+        app.undo();
+        near(image_box(&app).w, m.w);
+        app.undo();
+        near(image_box(&app).x, b.x);
+        app.redo();
+        app.redo();
+        near(image_box(&app).w, r.w);
+
+        // A tap selects, a second image goes elsewhere, layers swap and Delete removes.
+        app.selection.clear();
+        let inside = (r.x + 20., r.y + 20.);
+        drag(&mut app, inside, inside);
+        assert!(app.image_selected());
+        let first = app.selection.clone();
+        app.insert_image(img.clone());
+        app.insert_image(img);
+        let boxes: Vec<_> = app
+            .current_page()
+            .items
+            .iter()
+            .map(|i| item_bounds(i))
+            .collect();
+        assert!(boxes[1].x != boxes[2].x);
+        app.selection = first.clone();
+        app.layer_selection(true);
+        assert!(is_selected(&first, &app.current_page().items[2]));
+        app.layer_selection(false);
+        assert!(is_selected(&first, &app.current_page().items[0]));
+        app.delete_selection();
+        assert_eq!(app.current_page().items.len(), 2);
+    }
+
+    #[test]
+    fn settings_are_remembered() {
+        let mut app = app();
+        app.lang = Language::Vi;
+        app.set_color("#db464c");
+        app.width = 7.0;
+        app.pressure = false;
+        app.last_eraser = ActiveTool::PixelEraser;
+        app.save_settings();
+        let app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), Vec::new());
+        assert_eq!((app.lang, app.width), (Language::Vi, 7.0));
+        assert_eq!(app.color, "#db464c");
+        assert!(!app.pressure && app.last_eraser == ActiveTool::PixelEraser);
+
+        // Unreadable settings fall back to the defaults.
+        app.store
+            .as_ref()
+            .unwrap()
+            .set_meta("settings", "{oops")
+            .unwrap();
+        let app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), Vec::new());
+        assert_eq!((app.lang, app.width), (Language::En, 3.0));
+    }
+
+    #[test]
+    fn ctrl_v_is_recognized_without_text_on_the_clipboard() {
+        use egui::{Event, Key, Modifiers, RawInput};
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut v = |app: &mut FreeInkApp, pressed: Option<bool>, modifiers: Modifiers| {
+            time += 0.1;
+            let key = pressed.map(|pressed| Event::Key {
+                key: Key::V,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            });
+            let input = RawInput {
+                time: Some(time),
+                modifiers,
+                events: key.into_iter().collect(),
+                ..Default::default()
+            };
+            let mut paste = false;
+            let _ = ctx.run(input, |ctx| paste |= app.paste_requested(ctx));
+            paste
+        };
+        let none = Modifiers::NONE;
+        // Plain V picks the pan tool.
+        assert!(!v(&mut app, Some(true), none) && !v(&mut app, Some(false), none));
+        // Ctrl+V: the press is hidden, and Ctrl may be let go first.
+        assert!(!v(&mut app, None, Modifiers::COMMAND));
+        assert!(v(&mut app, Some(false), Modifiers::COMMAND));
+        assert!(!v(&mut app, None, Modifiers::COMMAND));
+        assert!(v(&mut app, Some(false), none));
     }
 
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {

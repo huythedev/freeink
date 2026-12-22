@@ -68,16 +68,7 @@ impl eframe::App for FreeInkApp {
             } else if i.modifiers.command && i.key_pressed(egui::Key::Y) {
                 self.redo();
             } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
-                if !self.selection.is_empty() {
-                    self.push_history();
-                    let sel = self.selection.clone();
-                    self.current_page_mut()
-                        .items
-                        .retain(|it| !it.id().is_some_and(|id| sel.iter().any(|s| s == id)));
-                    self.selection.clear();
-                    self.mark_changed();
-                    self.rebuild_page();
-                }
+                self.delete_selection();
             } else if i.key_pressed(egui::Key::P) {
                 self.tool = ActiveTool::Pen;
             } else if i.key_pressed(egui::Key::K) {
@@ -106,6 +97,14 @@ impl eframe::App for FreeInkApp {
             }
         });
 
+        if self.paste_requested(ctx) && !dialog_open && !wants_kb {
+            self.paste_image();
+        }
+        let dropped = ctx.input(|i| i.raw.dropped_files.clone());
+        for path in dropped.into_iter().filter_map(|f| f.path) {
+            self.import_path(&path);
+        }
+
         self.poll_updater(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -114,15 +113,45 @@ impl eframe::App for FreeInkApp {
 
         self.draw_workspace(ctx);
         self.autosave(ctx);
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.save_settings();
+        }
     }
 
     fn on_exit(&mut self) {
+        self.save_settings();
         self.commit_text_edit();
         self.persist_current_note();
     }
 }
 
 impl FreeInkApp {
+    /// Ctrl+V. egui reports it only when the clipboard holds text, and hides the key press;
+    /// for a picture, all that arrives is the release of a V that was never pressed.
+    pub(crate) fn paste_requested(&mut self, ctx: &egui::Context) -> bool {
+        ctx.input(|i| {
+            if i.modifiers.command {
+                self.command_at = Some(i.time);
+            }
+            let mut paste = false;
+            for e in &i.events {
+                if let egui::Event::Key {
+                    key: egui::Key::V,
+                    pressed,
+                    ..
+                } = e
+                {
+                    // Ctrl may be let go just before V.
+                    paste |= !pressed
+                        && !self.v_pressed
+                        && self.command_at.is_some_and(|t| i.time - t < 0.5);
+                    self.v_pressed = *pressed;
+                }
+            }
+            paste
+        })
+    }
+
     fn draw_workspace(&mut self, ctx: &egui::Context) {
         if self.views.is_empty() {
             self.sidebar_open = ctx.screen_rect().width() >= 1100.;
@@ -137,6 +166,19 @@ impl FreeInkApp {
         }
         canvas::draw_canvas_and_status(self, ctx);
         ui_modals::draw_modals(self, ctx);
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("drop_hint"));
+            let painter = ctx.layer_painter(layer);
+            let screen = ctx.screen_rect();
+            painter.rect_filled(screen, 0., egui::Color32::from_black_alpha(140));
+            painter.text(
+                screen.center(),
+                egui::Align2::CENTER_CENTER,
+                self.t("Drop files to open or insert them"),
+                ui::bold(24.),
+                egui::Color32::WHITE,
+            );
+        }
     }
 }
 

@@ -595,6 +595,22 @@ pub fn draw_item(pixmap: &mut Pixmap, item: &Item, template: PageTemplate, scale
     draw_item_with_resources(pixmap, item, template, scale, None);
 }
 
+/// Draw items on a transparent page, to show them above it while they are dragged.
+pub fn render_items(
+    items: &[std::sync::Arc<Item>],
+    template: PageTemplate,
+    scale: f32,
+    resources: &mut RenderResources,
+) -> Option<Pixmap> {
+    let w = (PAGE_W as f32 * scale).round().max(1.0) as u32;
+    let h = (PAGE_H as f32 * scale).round().max(1.0) as u32;
+    let mut pixmap = Pixmap::new(w, h)?;
+    for item in items {
+        draw_item_with_resources(&mut pixmap, item, template, scale, Some(resources));
+    }
+    Some(pixmap)
+}
+
 /// Export a page as PNG or JPEG bytes with selectable background (`Paper` / `White` / `Transparent`).
 pub fn render_page_export(
     page: &Page,
