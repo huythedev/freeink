@@ -99,7 +99,8 @@ $json = @{ app = 'FreeInk'; version = 2; note = @{ title = 'Print test'; pages =
 [void](Until 'the app opens' { Get-Process $name -ErrorAction SilentlyContinue | Where-Object MainWindowTitle })
 Start-Sleep 6
 [void](Until 'the app shows the dark page' {
-  Front; Keys '{PGDN}'; Start-Sleep 1
+  # The second of three pages, from any of them.
+  Front; Keys '{PGUP}{PGUP}{PGDN}'; Start-Sleep 2
   $dot = (Screen).GetPixel(500, 500)
   $dot.R -lt 60 -and $dot.B -gt 50
 })
