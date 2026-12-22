@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.2.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.3.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -46,7 +46,9 @@ Hướng dẫn cho **FreeInk 1.2.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk ưu tiên bản trên máy. Hãy lưu một bản sao riêng để giữ cả hai.
 
-Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện. FreeInk thêm các ghi chú vào danh sách hiện có. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
+FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ ba bản mới nhất. Bấm **Lưu ▸ Bản sao lưu tự động ngày …** để mở thư mục chứa chúng. Nếu thư viện bị hỏng, FreeInk tự mở bản mới nhất và giữ lại tệp hỏng. Các bản này nằm trên cùng máy, nên hãy tự sao lưu thêm ra nơi khác để phòng khi hỏng ổ đĩa.
+
+Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện hoặc một bản sao lưu tự động (`.db`). FreeInk thêm các ghi chú vào danh sách hiện có. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
 
 ### 6. Cập nhật
 
@@ -76,7 +78,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 ## English
 
-This guide covers **FreeInk 1.2.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.3.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
@@ -116,7 +118,9 @@ This guide covers **FreeInk 1.2.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps those edits. Save a separate copy to keep both versions.
 
-To restore a library, choose **Import** and open the backup. FreeInk adds the notes to your existing list. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
+FreeInk copies all notes once a day while it is open and keeps the newest three copies. Choose **Save ▸ Automatic backup of …** to show their folder. If the library is damaged, FreeInk opens the newest copy by itself and keeps the damaged file. The copies are on the same computer, so keep a backup of your own elsewhere in case the disk fails.
+
+To restore a library, choose **Import** and open the backup or an automatic copy (`.db`). FreeInk adds the notes to your existing list. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
 
 ### 6. Updates
 

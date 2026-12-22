@@ -1,6 +1,27 @@
 # Performance and reliability checks
 
-This document covers the native FreeInk 1.1.1 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+This document covers the native FreeInk 1.3.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+
+## Compared with the Electron app
+
+Measured on 23 December 2026 on an Apple M5 with 24 GB and macOS, with release builds. Both apps opened the same note: 50 pages with 250 strokes each, 500,000 pen samples. Values are the middle of three runs.
+
+| | Electron 1.0.1 editor | Native 1.3.0 |
+| --- | ---: | ---: |
+| Windows download | 91.9 MB | 10.4 MB |
+| Memory with the note open | 509 MB in 4 processes | 154 MB in 1 process |
+| Start until the note is ready | 673 ms | 475 ms |
+| Processor while idle | 0.0 % | 0.4 % |
+| PDF export | 4.3 s, 99.6 MB | 1.6 s, 40.8 MB |
+
+Memory is the sum of `footprint` over all processes of the app. The delay between pen and ink, and all of this on Windows, are not measured yet.
+
+A save after one stroke, with 400 strokes on each page:
+
+| Pages | Native 1.2 | Native 1.3.0 |
+| ---: | ---: | ---: |
+| 20 | 48 ms | 12 ms |
+| 100 | 255 ms | 15 ms |
 
 ## Native behavior to preserve
 
@@ -9,7 +30,7 @@ This document covers the native FreeInk 1.1.1 release. The [Electron audit](http
 | [Long notebooks](../freeink-rs/crates/freeink-app/src/canvas.rs) | Keep the current page and nearby views. At effective scale up to 2×, allow an extra page on each side. At higher scales, drop that margin. | Texture memory growing with every page visited |
 | [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
 | [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
-| [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed notes in SQLite. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
+| [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed pages in SQLite, one row for each. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
 | [PDF](../freeink-rs/crates/freeink-io/src/pdf_import.rs) | Retain source pages for export and store PDF data separately from note JSON. | A rotated page exporting with misplaced ink, duplicate source data or flattened text |
 | [Printing](../freeink-rs/crates/freeink-app/src/print.rs) | Windows sends pages in a worker. A disconnected worker clears the active job. macOS prints via PDFKit. | An interrupted Windows job permanently disabling Print |
 
