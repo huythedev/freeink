@@ -128,10 +128,60 @@ impl Monkey {
         self.button(pos, false, PointerButton::Primary);
     }
 
+    fn finger(&mut self, id: u64, phase: egui::TouchPhase, pos: Pos2) {
+        let touch = Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(id),
+            phase,
+            pos,
+            force: None,
+        };
+        let mut events = vec![touch];
+        // The first finger is the pointer, too.
+        if id == 0 {
+            events.push(Event::PointerMoved(pos));
+            if phase != egui::TouchPhase::Move {
+                self.down = phase == egui::TouchPhase::Start;
+                events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: self.down,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+        }
+        self.show(events, Modifiers::NONE);
+    }
+
+    /// Two fingers, of which the second comes sooner or later.
+    fn pinch(&mut self) {
+        use egui::TouchPhase::{End, Move, Start};
+        let mut at = [self.place(), self.place()];
+        let (alone, together) = (self.random.next(25), self.random.next(10));
+        self.log.push(format!(
+            "fingers {at:?}, {alone} steps alone, {together} together, {:?}",
+            self.app.tool
+        ));
+        self.finger(0, Start, at[0]);
+        for step in 0..alone + together {
+            if step == alone {
+                self.finger(1, Start, at[1]);
+            }
+            let id = if step < alone { 0 } else { self.random.next(2) };
+            at[id] += vec2(self.random.within(-40., 40.), self.random.within(-40., 40.));
+            self.finger(id as u64, Move, at[id]);
+        }
+        let first = self.random.next(2);
+        for id in [first, 1 - first] {
+            self.finger(id as u64, End, at[id]);
+        }
+    }
+
     fn step(&mut self) {
         use Modifiers as M;
         match self.random.next(32) {
-            0..=9 => self.draw(),
+            0..=8 => self.draw(),
+            9 => self.pinch(),
             10..=12 => {
                 let pos = self.place();
                 let right = self.random.next(6) == 0;
@@ -164,6 +214,8 @@ impl Monkey {
                     Key::Enter,
                     Key::Tab,
                     Key::Backspace,
+                    Key::OpenBracket,
+                    Key::CloseBracket,
                 ];
                 let key = keys[self.random.next(keys.len())];
                 let shift = self.random.next(4) == 0;
