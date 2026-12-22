@@ -375,6 +375,13 @@ fn two_fingers_move_and_zoom_the_page_and_a_palm_does_not() {
     frame(&mut app, 0.016, both(Move, (750., 450.), (949., 450.)));
     assert_eq!(app.zoom, zoom, "both moved the same way");
     assert!(app.pan.y < pan.y - 40.0);
+    // Fingers that touch are no distance apart.
+    let zoom = app.zoom;
+    frame(&mut app, 0.016, both(Move, (800., 450.), (800., 450.)));
+    frame(&mut app, 0.016, both(Move, (800., 450.), (800., 450.)));
+    frame(&mut app, 0.016, both(Move, (750., 450.), (949., 450.)));
+    assert!((0.25..=3.0).contains(&app.zoom), "{}", app.zoom);
+    app.zoom = zoom;
     // One finger that stays does not draw.
     frame(&mut app, 0.016, finger(1, End, 949., 450.));
     frame(&mut app, 0.016, finger(0, Move, 700., 480.));

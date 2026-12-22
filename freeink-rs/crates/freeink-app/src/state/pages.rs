@@ -198,7 +198,8 @@ impl FreeInkApp {
     /// Zoom while keeping the point under `anchor` (from the canvas top left) in place.
     pub fn zoom_at(&mut self, next: f32, anchor: Vec2) {
         let clamped = next.clamp(0.25, 3.0);
-        if clamped != self.zoom {
+        // Two fingers on one point make a zoom of 0 / 0 or 1 / 0.
+        if next.is_finite() && clamped != self.zoom {
             let from_origin = anchor - Vec2::new(self.view_size.x / 2.0, PAGE_MARGIN);
             self.pan = from_origin - (from_origin - self.pan) * (clamped / self.zoom);
             self.zoom = clamped;
