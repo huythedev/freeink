@@ -2,9 +2,13 @@
 
 [Tiếng Việt](#tiếng-việt) · [English](#english)
 
-This guide is for the native app, version 1.1.0 and newer. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+[Download FreeInk](https://huythedev.com/freeink/#download) · [Changelog](https://huythedev.com/freeink/changelog.html) · [Upgrade from Electron](https://huythedev.com/freeink/upgrade.html)
 
 ## Tiếng Việt
+
+Hướng dẫn cho **FreeInk 1.1.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+
+**Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và mở tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
 ### 1. Ghi chú và trang
 
@@ -21,7 +25,7 @@ This guide is for the native app, version 1.1.0 and newer. On a Mac, use `Cmd` (
 - **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
 - **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng.
 - **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
-- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, nhân bản, xóa. Ảnh có 8 nút để đổi cỡ; giữ `Shift` để đổi tỉ lệ ở góc.
+- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, nhân bản, xóa. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
 - Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang.
 
 ### 3. Mở tệp và chèn ảnh
@@ -38,9 +42,17 @@ This guide is for the native app, version 1.1.0 and newer. On a Mac, use `Cmd` (
 - **Xuất tệp** (`Ctrl + E`): PDF (nét luôn sắc, trang PDF gốc giữ nguyên), PNG hoặc JPG.
 - **Lưu ▸ In…** (`Ctrl + P`): chọn máy in và số trang. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
 
-### 5. Cập nhật
+### 5. Tệp liên kết và khôi phục
+
+FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk ưu tiên bản trên máy. Hãy lưu một bản sao riêng để giữ cả hai.
+
+Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện. FreeInk thêm các ghi chú vào danh sách hiện có. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
+
+### 6. Cập nhật
 
 FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**.
+
+Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập nhật** trong ứng dụng cũ. Nếu đã cài bằng MSI, đóng ứng dụng rồi cài MSI mới. Trên Mac dùng chip Apple, sao lưu trong ứng dụng cũ rồi mở bản sao ở bản mới. Mac Intel vẫn dùng [1.0.1](https://github.com/huythedev/freeink/releases/tag/v1.0.1).
 
 ### Phím tắt
 
@@ -62,11 +74,15 @@ FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng
 
 ## English
 
+This guide covers **FreeInk 1.1.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+
+**First launch** — On Windows 10/11 x64, open the download ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
+
 ### 1. Notes and pages
 
 - **+ New note** (`Ctrl + N`): give it a name and choose the paper.
-- The list on the left finds and opens notes. Its **•••** button renames, duplicates, exports or deletes one. The button next to the logo hides and shows the list.
-- The bar at the bottom changes the page, adds one (**Add page**), changes the **Paper**, zooms, and shows the whole page (**Fit**).
+- Search for a note by title in the left sidebar. Use **•••** next to it to rename, duplicate, export or delete it. The button next to the logo hides and shows the list.
+- Use the bottom bar to turn pages, **Add page**, change **Paper**, zoom or **Fit** the whole page.
 - The **•••** menu at the top right has the light and dark theme, the language, ink smoothing, pen pressure, and duplicating or deleting a page.
 - Notes save themselves on this device about a second after you stop writing. There is no account, no server and no cloud sync.
 
@@ -74,10 +90,10 @@ FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng
 
 - **Pen, pencil, highlighter and text** each remember their own color and width. Click **+** next to the colors for any other color.
 - **Pen pressure:** press harder for a wider line. Turn it off in the **•••** menu for lines of one width.
-- **Eraser:** the *Object eraser* takes a whole line, the *Pixel eraser* only what it touches. The parts of a line that was cut in two can be selected and erased one by one. The eraser end of a pen works, too.
+- **Eraser** — The *Object eraser* removes a whole stroke. The *Pixel eraser* removes only what it touches. If it cuts a stroke in two, you can select or erase either piece. You can also use the eraser end of a pen.
 - **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines.
-- **Text:** click the page to type, click a text to change it. Finish with `Ctrl + Enter` or a click elsewhere.
-- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, duplicates or deletes. Pictures have 8 handles for their size; hold `Shift` at a corner to change the proportions.
+- **Text:** click the page to type, click existing text to edit it. Finish with `Ctrl + Enter` or a click elsewhere.
+- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, duplicates or deletes. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
 - Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page.
 
 ### 3. Open files and add pictures
@@ -94,9 +110,17 @@ FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng
 - **Export** (`Ctrl + E`): PDF (ink stays sharp, original PDF pages stay as they are), PNG or JPG.
 - **Save ▸ Print…** (`Ctrl + P`): choose the printer and the pages. Each page fits the paper, and wide pages turn by themselves.
 
-### 5. Updates
+### 5. Linked files and recovery
+
+Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps those edits. Save a separate copy to keep both versions.
+
+To restore a library, choose **Import** and open the backup. FreeInk adds the notes to your existing list. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
+
+### 6. Updates
 
 FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**.
+
+On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an MSI installation, close the app and install the new MSI. On Apple silicon, back up in the old app and open the backup in the new one. Intel Macs stay on [1.0.1](https://github.com/huythedev/freeink/releases/tag/v1.0.1).
 
 ### Keyboard shortcuts
 
