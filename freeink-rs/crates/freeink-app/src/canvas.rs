@@ -240,25 +240,39 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             }
             let resp = ui.allocate_rect(avail, Sense::click_and_drag());
 
-            // Scroll / Ctrl+Scroll zoom
-            let (scroll, ctrl, space, pointer) = ctx.input(|i| {
+            // Two fingers move and zoom the page. The first one may have begun to draw just before.
+            let touches = ctx.multi_touch();
+            let fingers = touches.filter(|t| {
+                let pressed = ctx.input(|i| i.pointer.press_start_time());
+                let together = pressed.is_none_or(|first| t.start_time - first < 0.3);
+                app.palm.accepts_touch(t.start_time * 1000.0) && (app.drawing.is_none() || together)
+            });
+            if fingers.is_some() && app.drawing == Some(InputSource::Touch) {
+                app.discard_gesture();
+            }
+
+            // The wheel scrolls. With Ctrl it zooms, and so do two fingers on a touchpad.
+            let (scroll, zoom, space, pointer) = ctx.input(|i| {
+                let ctrl = i.modifiers.ctrl || i.modifiers.command;
+                let palm = touches.is_some() && fingers.is_none();
                 (
-                    i.raw_scroll_delta,
-                    i.modifiers.command,
+                    if ctrl { Vec2::ZERO } else { i.raw_scroll_delta },
+                    if palm { 1.0 } else { i.zoom_delta() },
                     i.key_down(egui::Key::Space),
                     i.pointer.hover_pos(),
                 )
             });
             let panning = (app.tool == ActiveTool::Hand || space) && app.drawing.is_none();
             let before = (app.pan, app.zoom);
-            if resp.hovered() && ctrl && scroll.y != 0.0 {
-                let anchor = pointer.unwrap_or(avail.center()) - avail.min;
-                let factor = if scroll.y > 0.0 { 1.1 } else { 0.9 };
-                app.zoom_at(app.zoom * factor, anchor);
-            } else if resp.hovered() && scroll != Vec2::ZERO {
-                app.pan += scroll;
+            if resp.hovered() {
+                let center = fingers.map(|t| t.center_pos).or(pointer);
+                app.zoom_at(
+                    app.zoom * zoom,
+                    center.unwrap_or(avail.center()) - avail.min,
+                );
+                app.pan += scroll + fingers.map_or(Vec2::ZERO, |t| t.translation_delta);
             }
-            if panning && resp.dragged() {
+            if panning && resp.dragged() && fingers.is_none() {
                 app.pan += resp.drag_delta();
             }
             let moved = before != (app.pan, app.zoom);
@@ -308,7 +322,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         && ctx
                             .layer_id_at(pos)
                             .is_none_or(|layer| layer == ui.layer_id());
-                    if (panning && !sample.eraser_tip) || popup_open || !on_canvas {
+                    let moving = panning || fingers.is_some();
+                    if (moving && !sample.eraser_tip) || popup_open || !on_canvas {
                         continue;
                     }
                     // Drawing goes to the page that was pressed.

@@ -302,6 +302,139 @@ fn pen_pressure_eraser_and_palm() {
 }
 
 #[test]
+fn two_fingers_move_and_zoom_the_page_and_a_palm_does_not() {
+    use egui::{pos2, vec2, Event, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect};
+    use egui::{TouchDeviceId, TouchId, TouchPhase, TouchPhase::*};
+    let mut app = app();
+    let mut note = Note::new("n".into(), "touch", PageTemplate::Blank, 1);
+    note.pages = vec![Page::new(PageTemplate::Blank); 5];
+    app.add_note(note);
+    app.set_zoom(1.0);
+    let ctx = egui::Context::default();
+    crate::ui::configure(&ctx, &app.resources);
+    let mut time = 10.0;
+    let mut frame = |app: &mut FreeInkApp, seconds: f64, events: Vec<Event>| {
+        time += seconds;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1420., 920.))),
+            time: Some(time),
+            modifiers: match events[..] {
+                [Event::MouseWheel { modifiers, .. }] => modifiers,
+                _ => Default::default(),
+            },
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+    };
+    // The first finger is the pointer, too.
+    let finger = |id: u64, phase: TouchPhase, x: f32, y: f32| {
+        let pos = pos2(x, y);
+        let mut events = vec![Event::Touch {
+            device_id: TouchDeviceId(0),
+            id: TouchId(id),
+            phase,
+            pos,
+            force: None,
+        }];
+        if id == 0 {
+            events.push(Event::PointerMoved(pos));
+            if phase != Move {
+                events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: phase == Start,
+                    modifiers: Default::default(),
+                });
+            }
+        }
+        events
+    };
+    let both = |phase, a: (f32, f32), b: (f32, f32)| {
+        [finger(0, phase, a.0, a.1), finger(1, phase, b.0, b.1)].concat()
+    };
+    let lift = |app: &mut FreeInkApp, frame: &mut dyn FnMut(&mut FreeInkApp, f64, Vec<Event>)| {
+        frame(app, 0.016, both(End, (800., 500.), (900., 500.)));
+        frame(app, 1.0, vec![]);
+    };
+    frame(&mut app, 0.016, vec![]);
+
+    // The first finger lands alone and begins to draw.
+    frame(&mut app, 0.016, finger(0, Start, 800., 500.));
+    frame(&mut app, 0.016, finger(0, Move, 801., 500.));
+    assert_eq!(app.drawing, Some(InputSource::Touch));
+    frame(&mut app, 0.016, finger(1, Start, 900., 500.));
+    let (pan, middle) = (app.pan, app.view_size.x / 2.0);
+    let left = 1420.0 - app.view_size.x;
+    let on_page = |app: &FreeInkApp, x: f32| (x - left - middle - app.pan.x) / app.zoom;
+    let under = on_page(&app, 850.5);
+    frame(&mut app, 0.016, both(Move, (750., 500.), (949., 500.)));
+    assert!((app.zoom - 199. / 99.).abs() < 0.01, "{}", app.zoom);
+    assert!((on_page(&app, 849.5) - under).abs() < 0.6);
+    let zoom = app.zoom;
+    frame(&mut app, 0.016, both(Move, (750., 450.), (949., 450.)));
+    assert_eq!(app.zoom, zoom, "both moved the same way");
+    assert!(app.pan.y < pan.y - 40.0);
+    // One finger that stays does not draw.
+    frame(&mut app, 0.016, finger(1, End, 949., 450.));
+    frame(&mut app, 0.016, finger(0, Move, 700., 480.));
+    lift(&mut app, &mut frame);
+    assert!(app.current_note().pages.iter().all(|p| p.items.is_empty()));
+
+    // A hand that comes down during a long stroke neither ends it nor moves the page.
+    let view = (app.pan, app.zoom);
+    frame(&mut app, 0.016, finger(0, Start, 800., 500.));
+    frame(&mut app, 0.5, finger(0, Move, 820., 500.));
+    frame(&mut app, 0.016, finger(1, Start, 900., 600.));
+    frame(&mut app, 0.016, both(Move, (840., 500.), (930., 640.)));
+    lift(&mut app, &mut frame);
+    assert_eq!((app.pan, app.zoom), view);
+    assert_eq!(app.current_page().items.len(), 1);
+
+    // Nor does one that rests beside a pen, also after the pen has gone.
+    let pen = |phase| PointerEvent {
+        pointer_id: 7,
+        source: InputSource::Pen,
+        phase,
+        x: 700.,
+        y: 500.,
+        pressure: 0.5,
+        tilt_x: 0.,
+        tilt_y: 0.,
+        twist: 0.,
+        eraser_tip: false,
+        time_ms: 0.,
+    };
+    frame(&mut app, 0.016, both(Start, (800., 500.), (900., 500.)));
+    app.pen_queue.lock().unwrap().push(pen(PointerPhase::Hover));
+    frame(&mut app, 0.016, vec![]);
+    frame(&mut app, 2.0, both(Move, (780., 560.), (930., 580.)));
+    lift(&mut app, &mut frame);
+    assert_eq!((app.pan, app.zoom), view);
+    assert_eq!(app.current_page().items.len(), 1);
+
+    // A touchpad reports zooming by itself (Mac), or as a wheel with Ctrl (Windows).
+    frame(&mut app, 0.016, vec![Event::PointerMoved(pos2(850., 500.))]);
+    app.set_zoom(1.0);
+    for _ in 0..10 {
+        frame(&mut app, 0.016, vec![Event::Zoom(1.002)]);
+    }
+    assert!((app.zoom - 1.02).abs() < 0.001, "{}", app.zoom);
+    let before = app.pan;
+    let wheel = Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0., 1.),
+        modifiers: egui::Modifiers::CTRL,
+    };
+    frame(&mut app, 0.016, vec![wheel]);
+    for _ in 0..30 {
+        frame(&mut app, 0.016, vec![]);
+    }
+    assert!((1.15..1.35).contains(&app.zoom), "{}", app.zoom);
+    assert!(app.pan.y < before.y, "zooms at the pointer");
+}
+
+#[test]
 fn erasers_reach_wrapped_lines_and_one_undo_brings_back_a_swipe() {
     use egui::{pos2, vec2, Event, PointerButton, Pos2, RawInput, Rect};
     let mut app = app();

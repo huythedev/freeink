@@ -26,7 +26,7 @@ Hướng dẫn cho **FreeInk 1.5.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 - **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng.
 - **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
 - **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
-- Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang.
+- Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to. Trên touchpad, chụm hai ngón để phóng to.
 
 ### 3. Mở tệp và chèn ảnh
 
@@ -100,7 +100,7 @@ This guide covers **FreeInk 1.5.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 - **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines.
 - **Text:** click the page to type, click existing text to edit it. Finish with `Ctrl + Enter` or a click elsewhere.
 - **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
-- Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page.
+- Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page. On a touch screen, two fingers move and zoom the page. On a touchpad, pinch to zoom.
 
 ### 3. Open files and add pictures
 

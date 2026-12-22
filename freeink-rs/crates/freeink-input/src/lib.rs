@@ -114,12 +114,15 @@ impl PalmRejector {
                 self.pen_down = matches!(ev.phase, PointerPhase::Down | PointerPhase::Move);
                 true
             }
-            InputSource::Touch => {
-                !(self.pen_down || (ev.time_ms - self.last_pen_ms) < self.grace_ms)
-            }
+            InputSource::Touch => self.accepts_touch(ev.time_ms),
             // Some tablet drivers send mouse clicks along with the pen.
             InputSource::Mouse => ev.time_ms - self.last_pen_ms >= self.grace_ms,
         }
+    }
+
+    /// Whether a touch that began then is a finger. A pen that came later makes it a palm.
+    pub fn accepts_touch(&self, began_ms: f64) -> bool {
+        !self.pen_down && began_ms - self.last_pen_ms >= self.grace_ms
     }
 }
 
