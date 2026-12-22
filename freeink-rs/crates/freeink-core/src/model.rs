@@ -276,14 +276,11 @@ impl Note {
             },
             Item::Text {
                 id: Some("welcome-body".into()),
-                text: format!(
-                    "FreeInk v{} (Rust Native) — zero-lag Wet/Dry ink, SQLite autosave, and full .freeink v2 compatibility.",
-                    env!("CARGO_PKG_VERSION")
-                ),
+                text: "Try the pen here, or press T and click anywhere to type.\nHold Space and drag to move the page.\nChoose New note to start with fresh paper.".into(),
                 x: 108.0,
-                y: 230.0,
+                y: 201.0,
                 w: 600.0,
-                size: 18.0,
+                size: 22.0,
                 weight: 400,
                 color: "#60738b".into(),
                 erasures: Vec::new(),

@@ -2,6 +2,7 @@
 
 mod canvas;
 mod state;
+mod ui;
 mod ui_modals;
 mod ui_ribbon;
 mod ui_sidebar;
@@ -24,9 +25,16 @@ impl eframe::App for FreeInkApp {
             self.input_window_start = now;
         }
 
+        let dialog_open = self.new_note_modal.open
+            || self.rename_modal.open
+            || self.export_modal.open
+            || self.show_shortcuts;
         // Global shortcuts (skipped while typing in a text widget)
         let wants_kb = ctx.wants_keyboard_input();
         ctx.input(|i| {
+            if dialog_open {
+                return;
+            }
             if i.modifiers.command && i.key_pressed(egui::Key::S) {
                 if i.modifiers.shift {
                     self.save_as_freeink(true);
@@ -44,7 +52,7 @@ impl eframe::App for FreeInkApp {
                 return;
             }
             if i.modifiers.command && i.key_pressed(egui::Key::N) {
-                self.new_note_modal.title = self.t("Untitled note");
+                self.new_note_modal.title.clear();
                 self.new_note_modal.open = true;
                 return;
             }
@@ -104,16 +112,30 @@ impl eframe::App for FreeInkApp {
             return;
         }
 
-        ui_topbar::draw_topbar(self, ctx);
-        ui_ribbon::draw_ribbon(self, ctx);
-        ui_sidebar::draw_sidebar(self, ctx);
-        canvas::draw_canvas_and_status(self, ctx);
-        ui_modals::draw_modals(self, ctx);
+        self.draw_workspace(ctx);
     }
 
     fn on_exit(&mut self) {
         self.commit_text_edit();
         self.persist_current_note();
+    }
+}
+
+impl FreeInkApp {
+    fn draw_workspace(&mut self, ctx: &egui::Context) {
+        if self.texture.is_none() {
+            self.sidebar_open = ctx.screen_rect().width() >= 1100.;
+        }
+        ui_topbar::draw_topbar(self, ctx);
+        ui_sidebar::draw_sidebar(self, ctx);
+        ui_ribbon::draw_ribbon(self, ctx);
+        if self.texture.is_none() {
+            self.set_zoom(
+                ((ctx.available_rect().width() - 44.) / freeink_core::PAGE_W as f32).min(1.),
+            );
+        }
+        canvas::draw_canvas_and_status(self, ctx);
+        ui_modals::draw_modals(self, ctx);
     }
 }
 

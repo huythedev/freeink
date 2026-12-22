@@ -1,7 +1,7 @@
 use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
-    hit_item, item_bounds, move_item, point_in_polygon, Item, ShapeKind, PAGE_H, PAGE_W,
+    hit_item, item_bounds, move_item, point_in_polygon, Item, Page, ShapeKind, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PointerEvent, PointerPhase};
@@ -9,45 +9,114 @@ use freeink_render::{DirtyRect, PageRenderer};
 use std::time::Instant;
 
 pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
-    // Bottom status bar with page navigation & zoom controls
+    let mut fit = false;
     egui::TopBottomPanel::bottom("freeink_statusbar")
-        .exact_height(34.0)
+        .exact_height(50.)
+        .frame(crate::ui::bar(ctx))
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
+                let compact = ui.available_width() < 630.;
+                if compact {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    ui.spacing_mut().button_padding.x = 7.;
+                }
                 let total = app.current_note().pages.len();
                 let cur = app.current_page_idx + 1;
-                ui.label(format!("● Page {cur} / {total}"));
-                if total > 1 {
-                    if ui
-                        .add_enabled(app.current_page_idx > 0, egui::Button::new("◀"))
-                        .clicked()
-                    {
-                        app.commit_text_edit();
-                        app.current_page_idx -= 1;
-                        app.rebuild_page();
-                    }
-                    if ui
-                        .add_enabled(app.current_page_idx + 1 < total, egui::Button::new("▶"))
-                        .clicked()
-                    {
-                        app.commit_text_edit();
-                        app.current_page_idx += 1;
-                        app.rebuild_page();
-                    }
+                if ui
+                    .add_enabled(
+                        cur > 1,
+                        egui::Button::new(egui::RichText::new("‹").size(19.)),
+                    )
+                    .on_hover_text(app.t("Previous page"))
+                    .clicked()
+                {
+                    app.commit_text_edit();
+                    app.current_page_idx -= 1;
+                    app.rebuild_page();
                 }
-                ui.separator();
-                ui.label(format!("Items: {}", app.current_page().items.len()));
+                ui.label(if compact {
+                    format!("{cur} / {total}")
+                } else {
+                    format!("{}  {cur} / {total}", app.t("Page"))
+                });
+                if ui
+                    .add_enabled(
+                        cur < total,
+                        egui::Button::new(egui::RichText::new("›").size(19.)),
+                    )
+                    .on_hover_text(app.t("Next page"))
+                    .clicked()
+                {
+                    app.commit_text_edit();
+                    app.current_page_idx += 1;
+                    app.rebuild_page();
+                }
+                if ui
+                    .button(if compact {
+                        "+".into()
+                    } else {
+                        format!("+  {}", app.t("Add page"))
+                    })
+                    .on_hover_text(app.t("Add page"))
+                    .clicked()
+                {
+                    app.commit_text_edit();
+                    app.push_history();
+                    let tpl = app.current_page().template;
+                    let n = app.current_note_mut();
+                    n.pages.push(Page::new(tpl));
+                    app.current_page_idx = n.pages.len() - 1;
+                    app.mark_changed();
+                    app.rebuild_page();
+                }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(app.t("Fit")).clicked() {
-                        app.pan = Vec2::ZERO;
-                        app.set_zoom(1.0);
+                ui.separator();
+                let current_tpl = app.current_page().template;
+                ui.menu_button(format!("{}  ˅", app.t("Paper")), |ui| {
+                    for (tpl, name) in crate::ui::PAPERS {
+                        if ui
+                            .selectable_label(current_tpl == tpl, app.t(name))
+                            .clicked()
+                        {
+                            app.push_history();
+                            app.current_page_mut().template = tpl;
+                            app.mark_changed();
+                            app.rebuild_page();
+                            ui.close_menu();
+                        }
                     }
-                    if ui.button("+").clicked() {
+                    ui.separator();
+                    if ui.button(app.t("Apply to all pages")).clicked() {
+                        app.push_history();
+                        for p in &mut app.current_note_mut().pages {
+                            p.template = current_tpl;
+                        }
+                        app.mark_changed();
+                        app.rebuild_page();
+                        ui.close_menu();
+                    }
+                });
+
+                if ui.available_width() > 400. {
+                    ui.colored_label(
+                        crate::ui::muted(ui),
+                        format!("{}  {}", app.t("Items"), app.current_page().items.len()),
+                    );
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    fit = ui.button(app.t("Fit")).clicked();
+                    if ui.button("+").on_hover_text(app.t("Zoom in")).clicked() {
                         app.set_zoom(app.zoom + 0.15);
                     }
-                    ui.label(format!("{:.0}%", app.zoom * 100.0));
-                    if ui.button("−").clicked() {
+                    if ui
+                        .add(egui::Button::new(format!("{:.0}%", app.zoom * 100.)).frame(false))
+                        .on_hover_text("100%")
+                        .clicked()
+                    {
+                        app.set_zoom(1.);
+                        app.pan = Vec2::ZERO;
+                    }
+                    if ui.button("−").on_hover_text(app.t("Zoom out")).clicked() {
                         app.set_zoom(app.zoom - 0.15);
                     }
                 });
@@ -55,9 +124,16 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
         });
 
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(Color32::from_rgb(0xef, 0xf1, 0xf5)))
+        .frame(egui::Frame::NONE.fill(ctx.style().visuals.faint_bg_color))
         .show(ctx, |ui| {
             let avail = ui.available_rect_before_wrap();
+            if fit {
+                app.pan = Vec2::ZERO;
+                app.set_zoom(
+                    ((avail.width() - 44.) / PAGE_W as f32)
+                        .min((avail.height() - 44.) / PAGE_H as f32),
+                );
+            }
             let page_size = Vec2::new(PAGE_W as f32 * app.zoom, PAGE_H as f32 * app.zoom);
             let top_left = Pos2::new(
                 avail.center().x - page_size.x * 0.5 + app.pan.x,
@@ -75,12 +151,19 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     i.modifiers.shift,
                 )
             });
-            if ctrl && scroll.y != 0.0 {
+            if resp.hovered() && ctrl && scroll.y != 0.0 {
                 app.set_zoom(app.zoom * if scroll.y > 0.0 { 1.1 } else { 0.9 });
-            } else if scroll != Vec2::ZERO {
+            } else if resp.hovered() && scroll != Vec2::ZERO {
                 app.pan += scroll;
             }
 
+            if resp.hovered() {
+                ctx.set_cursor_icon(match app.tool {
+                    _ if space || app.tool == ActiveTool::Hand => egui::CursorIcon::Grab,
+                    ActiveTool::Text => egui::CursorIcon::Text,
+                    _ => egui::CursorIcon::Crosshair,
+                });
+            }
             let mut dirty: Option<DirtyRect> = None;
 
             // Pointer handling
@@ -372,11 +455,13 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
             // Render shadow + page image
             let painter = ui.painter();
-            painter.rect_filled(
-                page_rect.translate(Vec2::new(0.0, 4.0)),
-                2.0,
-                Color32::from_rgba_unmultiplied(30, 50, 80, 28),
-            );
+            let shadow = egui::epaint::Shadow {
+                offset: [0, 4],
+                blur: 18,
+                spread: 1,
+                color: Color32::from_black_alpha(30),
+            };
+            painter.add(shadow.as_shape(page_rect, 2.));
             if let Some(tex) = &app.texture {
                 painter.image(
                     tex.id(),
@@ -458,6 +543,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             }
 
             // Inline Text Editor (native egui TextEdit -> full Vietnamese IME via winit!)
+            let hint = app.t("Type your note…");
             if let Some(sess) = &mut app.text_edit {
                 let pos = page_rect.left_top() + Vec2::new(sess.x as f32, sess.y as f32) * app.zoom;
                 let width = (sess.w as f32 * app.zoom).max(160.0);
@@ -468,7 +554,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         let te = ui.add(
                             egui::TextEdit::multiline(&mut sess.text)
                                 .desired_width(width)
-                                .hint_text("Type your note…"),
+                                .hint_text(hint),
                         );
                         te.request_focus();
                         if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {

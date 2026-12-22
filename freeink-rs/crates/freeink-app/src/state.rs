@@ -149,6 +149,7 @@ pub struct FreeInkApp {
     pub zoom: f32,
     pub pan: Vec2,
 
+    pub logo: Option<TextureHandle>,
     pub sidebar_open: bool,
     pub search_query: String,
     pub selection: Vec<String>,
@@ -200,8 +201,10 @@ pub fn doc_stem(title: &str) -> String {
 }
 
 impl FreeInkApp {
-    pub fn new(_cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
-        Self::with_store(NotebookStore::open_default(), startup_files)
+    pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
+        let app = Self::with_store(NotebookStore::open_default(), startup_files);
+        crate::ui::configure(&cc.egui_ctx, &app.resources);
+        app
     }
 
     fn with_store(store: Result<NotebookStore, IoError>, startup_files: Vec<PathBuf>) -> Self {
@@ -264,6 +267,7 @@ impl FreeInkApp {
             ruler: false,
             zoom: 1.0,
             pan: Vec2::ZERO,
+            logo: None,
             sidebar_open: false,
             search_query: String::new(),
             selection: Vec::new(),
@@ -527,7 +531,7 @@ impl FreeInkApp {
     }
 
     pub fn set_zoom(&mut self, next: f32) {
-        let clamped = next.clamp(0.4, 3.0);
+        let clamped = next.clamp(0.25, 3.0);
         if (clamped - self.zoom).abs() > 0.01 {
             self.zoom = clamped;
             self.rebuild_page();
@@ -1185,6 +1189,72 @@ mod tests {
 
     fn app() -> FreeInkApp {
         FreeInkApp::with_store(NotebookStore::open_in_memory(), Vec::new())
+    }
+
+    #[test]
+    fn workspace_controls_work_at_desktop_and_minimum_sizes() {
+        use egui::{Event, PointerButton, RawInput, Rect, Shape};
+        for (size, lang, sidebar) in [
+            (Vec2::new(1420., 920.), Language::En, true),
+            (Vec2::new(760., 530.), Language::Vi, false),
+        ] {
+            let mut app = app();
+            app.lang = lang;
+            let ctx = egui::Context::default();
+            crate::ui::configure(&ctx, &app.resources);
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, size);
+            let frame = |app: &mut FreeInkApp, events| {
+                ctx.run(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| app.draw_workspace(ctx),
+                )
+            };
+            let click = |app: &mut FreeInkApp, key: &str| {
+                let label = app.t(key);
+                let output = frame(app, vec![]);
+                let pos = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        Shape::Text(t) if t.galley.text().contains(&label) => {
+                            Some(t.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("missing {label}"));
+                assert!(screen.contains(pos));
+                for pressed in [true, false] {
+                    frame(
+                        app,
+                        vec![
+                            Event::PointerMoved(pos),
+                            Event::PointerButton {
+                                pos,
+                                button: PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                    );
+                }
+            };
+            frame(&mut app, vec![]);
+            assert_eq!(app.sidebar_open, sidebar);
+            app.sidebar_open = true;
+            click(&mut app, "New note");
+            assert!(app.new_note_modal.open);
+            frame(&mut app, vec![]);
+            click(&mut app, "Graph paper");
+            click(&mut app, "Create note");
+            assert_eq!(app.notes.len(), 2);
+            assert_eq!(app.current_page().template, PageTemplate::Graph);
+            click(&mut app, "Fit");
+            assert!(PAGE_H as f32 * app.zoom < size.y - 200.);
+        }
     }
 
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {
