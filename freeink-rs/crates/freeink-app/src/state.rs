@@ -166,6 +166,8 @@ pub struct Settings {
     pixel_eraser: bool,
     smoothing: SmoothingLevel,
     pressure: bool,
+    /// None follows the system.
+    dark: Option<bool>,
 }
 
 impl Default for Settings {
@@ -181,6 +183,7 @@ impl Default for Settings {
             pixel_eraser: false,
             smoothing: SmoothingLevel::Natural,
             pressure: true,
+            dark: None,
         }
     }
 }
@@ -284,6 +287,8 @@ pub struct FreeInkApp {
     pub eraser_width: f64,
     pub smoothing: SmoothingLevel,
     pub pressure: bool,
+    /// The theme; None follows the system.
+    pub dark: Option<bool>,
     pub saved_settings: Settings,
     pub ruler: bool,
     pub zoom: f32,
@@ -496,6 +501,7 @@ impl FreeInkApp {
             eraser_width: 20.0,
             smoothing: SmoothingLevel::Natural,
             pressure: true,
+            dark: None,
             saved_settings: Settings::default(),
             ruler: false,
             zoom: 1.0,
@@ -758,6 +764,7 @@ impl FreeInkApp {
             pixel_eraser: self.last_eraser == ActiveTool::PixelEraser,
             smoothing: self.smoothing,
             pressure: self.pressure,
+            dark: self.dark,
         }
     }
 
@@ -788,6 +795,7 @@ impl FreeInkApp {
         }
         self.smoothing = s.smoothing;
         self.pressure = s.pressure;
+        self.dark = s.dark;
         self.saved_settings = self.settings();
     }
 
@@ -2045,20 +2053,7 @@ mod tests {
                     |ctx| app.draw_workspace(ctx),
                 )
             };
-            let click = |app: &mut FreeInkApp, key: &str| {
-                let label = app.t(key);
-                let output = frame(app, vec![]);
-                let pos = output
-                    .shapes
-                    .iter()
-                    .find_map(|shape| match &shape.shape {
-                        Shape::Text(t) if t.galley.text().contains(&label) => {
-                            Some(t.visual_bounding_rect().center())
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| panic!("missing {label}"));
-                assert!(screen.contains(pos));
+            let press = |app: &mut FreeInkApp, pos| {
                 for pressed in [true, false] {
                     frame(
                         app,
@@ -2074,9 +2069,49 @@ mod tests {
                     );
                 }
             };
+            let click = |app: &mut FreeInkApp, key: &str| {
+                let label = app.t(key);
+                let output = frame(app, vec![]);
+                let pos = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        Shape::Text(t) if t.galley.text().contains(&label) => {
+                            Some(t.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("missing {label}"));
+                assert!(screen.contains(pos));
+                press(app, pos);
+            };
             frame(&mut app, vec![]);
             assert_eq!(app.sidebar_open, sidebar);
+            for (choice, theme) in [("Light", egui::Theme::Light), ("Dark", egui::Theme::Dark)] {
+                app.dark = Some(theme == egui::Theme::Light);
+                let options = egui::pos2(size.x - 33., 30.);
+                press(&mut app, options);
+                click(&mut app, choice);
+                frame(&mut app, vec![]);
+                assert_eq!((ctx.theme(), app.dark), (theme, Some(choice == "Dark")));
+                press(&mut app, options); // closes the menu again
+            }
             app.sidebar_open = true;
+            frame(&mut app, vec![]);
+            // The lines around the panels meet: one edge from top to bottom, one above the feet.
+            let panel = |id: &'static str| {
+                let state = egui::containers::panel::PanelState::load(&ctx, egui::Id::new(id));
+                state.unwrap().rect
+            };
+            let side = panel("freeink_sidebar");
+            assert_eq!(side.y_range(), screen.y_range());
+            for bar in ["freeink_topbar", "freeink_ribbon", "freeink_statusbar"] {
+                assert_eq!(panel(bar).left(), side.right(), "{bar}");
+            }
+            assert_eq!(
+                panel("sidebar_foot").top(),
+                panel("freeink_statusbar").top()
+            );
             click(&mut app, "New note");
             assert!(app.new_note_modal.open);
             frame(&mut app, vec![]);
@@ -2616,12 +2651,14 @@ mod tests {
         app.set_color("#db464c");
         app.width = 7.0;
         app.pressure = false;
+        app.dark = Some(false);
         app.last_eraser = ActiveTool::PixelEraser;
         app.save_settings();
         let app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), Vec::new());
         assert_eq!((app.lang, app.width), (Language::Vi, 7.0));
         assert_eq!(app.color, "#db464c");
         assert!(!app.pressure && app.last_eraser == ActiveTool::PixelEraser);
+        assert_eq!(app.dark, Some(false));
 
         // Unreadable settings fall back to the defaults.
         app.store

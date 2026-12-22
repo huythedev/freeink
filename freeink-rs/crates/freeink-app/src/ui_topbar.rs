@@ -1,6 +1,9 @@
 use crate::state::{doc_stem, new_id, FreeInkApp};
-use crate::ui::{bar, muted, primary};
-use egui::{vec2, Color32, RichText};
+use crate::ui::{
+    bar, checkbox, choices, divider, draw_lines, icon_button, menu_arrow, menu_title, muted,
+    primary, right_menu, HEAD_HEIGHT,
+};
+use egui::{vec2, Button, Color32, RichText, Stroke};
 use freeink_core::{duplicate_page, tr, tr_message, Language};
 use freeink_ink::SmoothingLevel;
 
@@ -10,54 +13,54 @@ pub const MOD: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
+pub fn logo(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let logo = app.logo.get_or_insert_with(|| {
+        let img = image::load_from_memory(include_bytes!("../../../../assets/app.png"))
+            .expect("bundled FreeInk logo")
+            .thumbnail(96, 96)
+            .to_rgba8();
+        ui.ctx().load_texture(
+            "logo",
+            egui::ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img),
+            Default::default(),
+        )
+    });
+    ui.image((logo.id(), vec2(32., 32.)));
+}
+
+pub fn sidebar_button(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let clicked = icon_button(ui, true, app.t("My notes"), |p, c, stroke| {
+        let icon = egui::Rect::from_center_size(c, vec2(18., 16.));
+        p.rect_stroke(icon, 3., stroke, egui::StrokeKind::Middle);
+        p.vline(icon.left() + 6., icon.y_range(), stroke);
+    })
+    .clicked();
+    if clicked {
+        app.sidebar_open = !app.sidebar_open;
+    }
+}
+
 pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
     egui::TopBottomPanel::top("freeink_topbar")
-        .exact_height(60.)
+        .exact_height(HEAD_HEIGHT)
         .frame(bar(ctx))
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
-                let wide = ui.available_width() >= 940.;
-                let logo = app.logo.get_or_insert_with(|| {
-                    let img = image::load_from_memory(include_bytes!("../../../../assets/app.png"))
-                        .expect("bundled FreeInk logo")
-                        .thumbnail(96, 96)
-                        .to_rgba8();
-                    ctx.load_texture(
-                        "logo",
-                        egui::ColorImage::from_rgba_unmultiplied(
-                            [img.width() as _, img.height() as _],
-                            &img,
-                        ),
-                        Default::default(),
-                    )
-                });
-                ui.image((logo.id(), vec2(34., 34.)));
-                if wide {
-                    ui.label(RichText::new("FreeInk").font(crate::ui::bold(21.)));
-                    ui.add_space(if app.sidebar_open { 60. } else { 14. });
+                let wide = ui.available_width() >= 780.;
+                if !app.sidebar_open {
+                    logo(app, ui);
+                    sidebar_button(app, ui);
+                    let plus: &[&[[f32; 2]]] = &[&[[-6., 0.], [6., 0.]], &[[0., -6.], [0., 6.]]];
+                    if icon_button(ui, true, app.t("New note"), |p, c, s| {
+                        draw_lines(p, c, s, plus)
+                    })
+                    .clicked()
+                    {
+                        app.new_note_modal.title.clear();
+                        app.new_note_modal.open = true;
+                    }
+                    divider(ui);
                 }
-                let toggle = ui.add(
-                    egui::Button::new("")
-                        .min_size(vec2(34., 34.))
-                        .selected(app.sidebar_open)
-                        .corner_radius(8),
-                );
-                let icon = egui::Rect::from_center_size(toggle.rect.center(), vec2(18., 16.));
-                let stroke = egui::Stroke::new(1.5_f32, ui.visuals().text_color());
-                ui.painter()
-                    .rect_stroke(icon, 3., stroke, egui::StrokeKind::Middle);
-                ui.painter().vline(icon.left() + 6., icon.y_range(), stroke);
-                toggle.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, app.t("My notes"))
-                });
-                if toggle.on_hover_text(app.t("My notes")).clicked() {
-                    app.sidebar_open = !app.sidebar_open;
-                }
-                if !app.sidebar_open && ui.button("+").on_hover_text(app.t("New note")).clicked() {
-                    app.new_note_modal.title.clear();
-                    app.new_note_modal.open = true;
-                }
-                ui.separator();
                 let text_width = ui
                     .painter()
                     .layout_no_wrap(
@@ -68,13 +71,14 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .size()
                     .x;
                 let title_width =
-                    (text_width + 10.).clamp(92., (ui.available_width() - 526.).clamp(92., 360.));
+                    (text_width + 4.).clamp(92., (ui.available_width() - 530.).clamp(92., 360.));
                 let mut title = app.current_note().title.clone();
                 let title_resp = ui
                     .add(
                         egui::TextEdit::singleline(&mut title)
                             .hint_text(app.t("Untitled note"))
                             .frame(false)
+                            .margin(vec2(0., 4.))
                             .font(crate::ui::bold(17.))
                             .desired_width(title_width),
                     )
@@ -155,7 +159,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.open_file_dialog();
                     }
                     save_menu(app, ui);
-                    ui.separator();
+                    divider(ui);
                     history_buttons(app, ui);
                 });
             });
@@ -164,194 +168,224 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
 
 fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let lang = app.lang;
-    let options = ui
-        .menu_button("•••", |ui| {
+    let options = icon_button(ui, true, app.t("Options"), |p, c, stroke| {
+        for x in [-6., 0., 6.] {
+            p.circle_filled(c + vec2(x, 0.), 1.8, stroke.color);
+        }
+    });
+    right_menu(ui, &options, |ui| {
+        ui.set_width(272.);
+        let setting = |ui: &mut egui::Ui, name: String| {
+            ui.add_space(4.);
             ui.horizontal(|ui| {
-                ui.strong(format!("FreeInk v{}", crate::updater::CURRENT_VERSION));
-                egui::ComboBox::from_id_salt("lang_sel")
-                    .width(46.0)
-                    .selected_text(app.lang.code().to_uppercase())
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut app.lang, Language::En, "EN");
-                        ui.selectable_value(&mut app.lang, Language::Vi, "VI");
-                    });
+                ui.add_space(10.);
+                ui.label(RichText::new(name).size(12.5).color(muted(ui)));
             });
-            let (upd_label, upd_fill, upd_text, upd_tip, upd_enabled) = match &app.updater.stage {
-                crate::updater::UpdateStage::Idle | crate::updater::UpdateStage::UpToDate => (
-                    tr(lang, "Updates"),
-                    None,
-                    None,
-                    format!(
-                        "FreeInk v{} · {}",
-                        crate::updater::CURRENT_VERSION,
-                        tr(lang, "Updates")
-                    ),
-                    true,
+        };
+        setting(ui, app.t("Theme"));
+        let themes = [
+            (None, app.t("System")),
+            (Some(false), app.t("Light")),
+            (Some(true), app.t("Dark")),
+        ];
+        choices(ui, &mut app.dark, themes);
+        setting(ui, app.t("Language"));
+        let languages = [
+            (Language::Vi, "Tiếng Việt".into()),
+            (Language::En, "English".into()),
+        ];
+        choices(ui, &mut app.lang, languages);
+        setting(ui, app.t("Ink smoothing"));
+        let levels = [
+            (SmoothingLevel::Off, app.t("Off")),
+            (SmoothingLevel::Natural, app.t("Natural")),
+            (SmoothingLevel::Smooth, app.t("Smooth")),
+        ];
+        choices(ui, &mut app.smoothing, levels);
+        ui.add_space(4.);
+        let toggle = |ui: &mut egui::Ui, on: &mut bool, text| {
+            ui.horizontal(|ui| {
+                ui.add_space(10.);
+                checkbox(ui, on, text)
+            })
+            .inner
+        };
+        toggle(ui, &mut app.pressure, tr(lang, "Pen pressure"))
+            .on_hover_text(tr(lang, "Off draws every stroke at one width"));
+        toggle(ui, &mut app.show_hud, tr(lang, "Performance HUD"));
+        ui.separator();
+        if ui.button(app.t("Duplicate page")).clicked() {
+            app.commit_text_edit();
+            app.push_history();
+            let copy = duplicate_page(app.current_page(), new_id);
+            let ins = app.current_page_idx + 1;
+            app.current_note_mut().pages.insert(ins, copy);
+            app.go_to_page(ins);
+            app.mark_changed();
+            app.rebuild_all_pages();
+            ui.memory_mut(|m| m.close_popup());
+        }
+        if ui.button(app.t("Clear page")).clicked() {
+            app.commit_text_edit();
+            app.push_history();
+            app.current_page_mut().items.clear();
+            app.selection.clear();
+            app.mark_changed();
+            app.rebuild_page();
+            ui.memory_mut(|m| m.close_popup());
+        }
+        if ui
+            .add_enabled(
+                app.current_note().pages.len() > 1,
+                Button::new(app.t("Delete page")).stroke(Stroke::NONE),
+            )
+            .clicked()
+        {
+            app.commit_text_edit();
+            app.push_history();
+            let idx = app.current_page_idx;
+            app.current_note_mut().pages.remove(idx);
+            app.selection.clear();
+            app.go_to_page(idx.min(app.current_note().pages.len() - 1));
+            app.mark_changed();
+            app.rebuild_all_pages();
+            ui.memory_mut(|m| m.close_popup());
+        }
+        ui.separator();
+        if ui.button(app.t("Keyboard shortcuts")).clicked() {
+            app.show_shortcuts = true;
+            ui.memory_mut(|m| m.close_popup());
+        }
+        let (upd_label, upd_fill, upd_text, upd_tip, upd_enabled) = match &app.updater.stage {
+            crate::updater::UpdateStage::Idle | crate::updater::UpdateStage::UpToDate => (
+                tr(lang, "Updates"),
+                None,
+                None,
+                format!(
+                    "FreeInk v{} · {}",
+                    crate::updater::CURRENT_VERSION,
+                    tr(lang, "Updates")
                 ),
-                crate::updater::UpdateStage::Checking => (
-                    tr(lang, "Checking…"),
-                    None,
-                    None,
-                    format!("FreeInk v{}", crate::updater::CURRENT_VERSION),
-                    false,
-                ),
-                crate::updater::UpdateStage::Available(offer) => (
-                    format!("↓ v{}", offer.version),
-                    Some(Color32::from_rgb(0x28, 0x6a, 0xc4)),
-                    Some(Color32::WHITE),
-                    format!("{} · v{}", tr(lang, "Download update"), offer.version),
-                    true,
-                ),
-                crate::updater::UpdateStage::Downloading { percent, .. } => (
-                    format!("{} {percent}%", tr(lang, "Downloading…")),
-                    None,
-                    None,
-                    format!("{} {percent}%", tr(lang, "Downloading…")),
-                    false,
-                ),
-                crate::updater::UpdateStage::ReadyToInstall { offer, .. } => (
-                    tr(lang, "Restart to update"),
-                    Some(Color32::from_rgb(0x2e, 0x8b, 0x57)),
-                    Some(Color32::WHITE),
-                    format!("FreeInk v{}", offer.version),
-                    true,
-                ),
-                crate::updater::UpdateStage::Installing => (
-                    tr(lang, "Restart to update"),
-                    None,
-                    None,
-                    tr(lang, "Restart to update"),
-                    false,
-                ),
-                crate::updater::UpdateStage::Error(msg) => (
-                    tr(lang, "Updates"),
-                    None,
-                    Some(Color32::from_rgb(0xd9, 0x4b, 0x54)),
-                    tr_message(lang, &format!("Update failed: {msg}")),
-                    true,
-                ),
-            };
-            let mut rt = RichText::new(upd_label);
-            if let Some(c) = upd_text {
-                rt = rt.color(c).strong();
-            }
-            let mut upd_btn = egui::Button::new(rt);
-            if let Some(fill) = upd_fill {
-                upd_btn = upd_btn.fill(fill);
-            }
-            if ui
-                .add_enabled(upd_enabled, upd_btn)
-                .on_hover_text(upd_tip)
-                .clicked()
-            {
-                app.handle_update_click();
-                ui.close_menu();
-            }
-            ui.separator();
-            ui.menu_button(app.t("Ink smoothing"), |ui| {
-                for (value, key) in [
-                    (SmoothingLevel::Off, "Off"),
-                    (SmoothingLevel::Natural, "Natural"),
-                    (SmoothingLevel::Smooth, "Smooth"),
-                ] {
-                    if ui
-                        .selectable_value(&mut app.smoothing, value, tr(lang, key))
-                        .clicked()
-                    {
-                        ui.close_menu();
-                    }
-                }
-            });
-            ui.checkbox(&mut app.pressure, tr(lang, "Pen pressure"))
-                .on_hover_text(tr(lang, "Off draws every stroke at one width"));
-            ui.separator();
-            if ui.button(app.t("Duplicate page")).clicked() {
-                app.commit_text_edit();
-                app.push_history();
-                let copy = duplicate_page(app.current_page(), new_id);
-                let ins = app.current_page_idx + 1;
-                app.current_note_mut().pages.insert(ins, copy);
-                app.go_to_page(ins);
-                app.mark_changed();
-                app.rebuild_all_pages();
-                ui.close_menu();
-            }
-            if ui.button(app.t("Clear page")).clicked() {
-                app.commit_text_edit();
-                app.push_history();
-                app.current_page_mut().items.clear();
-                app.selection.clear();
-                app.mark_changed();
-                app.rebuild_page();
-                ui.close_menu();
-            }
-            if ui
-                .add_enabled(
-                    app.current_note().pages.len() > 1,
-                    egui::Button::new(app.t("Delete page")),
-                )
-                .clicked()
-            {
-                app.commit_text_edit();
-                app.push_history();
-                let idx = app.current_page_idx;
-                app.current_note_mut().pages.remove(idx);
-                app.selection.clear();
-                app.go_to_page(idx.min(app.current_note().pages.len() - 1));
-                app.mark_changed();
-                app.rebuild_all_pages();
-                ui.close_menu();
-            }
-            ui.separator();
-            ui.checkbox(&mut app.show_hud, tr(lang, "Performance HUD"));
-            if ui.button(app.t("Keyboard shortcuts")).clicked() {
-                app.show_shortcuts = true;
-                ui.close_menu();
-            }
-        })
-        .response
-        .on_hover_text(app.t("Options"));
+                true,
+            ),
+            crate::updater::UpdateStage::Checking => (
+                tr(lang, "Checking…"),
+                None,
+                None,
+                format!("FreeInk v{}", crate::updater::CURRENT_VERSION),
+                false,
+            ),
+            crate::updater::UpdateStage::Available(offer) => (
+                format!("↓ v{}", offer.version),
+                Some(Color32::from_rgb(0x28, 0x6a, 0xc4)),
+                Some(Color32::WHITE),
+                format!("{} · v{}", tr(lang, "Download update"), offer.version),
+                true,
+            ),
+            crate::updater::UpdateStage::Downloading { percent, .. } => (
+                format!("{} {percent}%", tr(lang, "Downloading…")),
+                None,
+                None,
+                format!("{} {percent}%", tr(lang, "Downloading…")),
+                false,
+            ),
+            crate::updater::UpdateStage::ReadyToInstall { offer, .. } => (
+                tr(lang, "Restart to update"),
+                Some(Color32::from_rgb(0x2e, 0x8b, 0x57)),
+                Some(Color32::WHITE),
+                format!("FreeInk v{}", offer.version),
+                true,
+            ),
+            crate::updater::UpdateStage::Installing => (
+                tr(lang, "Restart to update"),
+                None,
+                None,
+                tr(lang, "Restart to update"),
+                false,
+            ),
+            crate::updater::UpdateStage::Error(msg) => (
+                tr(lang, "Updates"),
+                None,
+                Some(ui.visuals().error_fg_color),
+                tr_message(lang, &format!("Update failed: {msg}")),
+                true,
+            ),
+        };
+        let mut rt = RichText::new(upd_label);
+        if let Some(c) = upd_text {
+            rt = rt.color(c).strong();
+        }
+        let version = format!("v{}", crate::updater::CURRENT_VERSION);
+        let shortcut = RichText::new(version).color(muted(ui));
+        let mut upd_btn = Button::new(rt).stroke(Stroke::NONE).shortcut_text(shortcut);
+        if let Some(fill) = upd_fill {
+            upd_btn = upd_btn.fill(fill);
+        }
+        if ui
+            .add_enabled(upd_enabled, upd_btn)
+            .on_hover_text(upd_tip)
+            .clicked()
+        {
+            app.handle_update_click();
+            ui.memory_mut(|m| m.close_popup());
+        }
+    });
     if matches!(
         app.updater.stage,
         crate::updater::UpdateStage::Available(_)
             | crate::updater::UpdateStage::ReadyToInstall { .. }
     ) {
-        ui.painter()
-            .circle_filled(options.rect.right_top(), 4., ui.visuals().hyperlink_color);
+        ui.painter().circle_filled(
+            options.rect.right_top() + vec2(-5., 5.),
+            4.,
+            ui.visuals().hyperlink_color,
+        );
     }
 }
 
 fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
-    ui.menu_button(format!("{}  ˅", app.t("Save")), |ui| {
+    let button = ui.button(menu_title(app.t("Save")));
+    menu_arrow(ui, &button);
+    right_menu(ui, &button, |ui| {
+        ui.set_width(290.);
+        let entry = |ui: &mut egui::Ui, text: String, keys: &str| {
+            let keys = if keys.is_empty() {
+                String::new()
+            } else {
+                format!("{MOD}+{keys}")
+            };
+            let keys = RichText::new(keys).color(muted(ui));
+            ui.add(Button::new(text).shortcut_text(keys)).clicked()
+        };
         let link_name = app
             .current_link()
             .and_then(|l| l.path.file_name())
             .and_then(|s| s.to_str())
             .map(String::from);
         let primary_label = match &link_name {
-            Some(name) => format!("{} · {name} ({MOD}+S)", app.t("Save")),
-            None => format!("{} ({MOD}+S)", app.t("Save now")),
+            Some(name) => format!("{} · {name}", app.t("Save")),
+            None => app.t("Save now"),
         };
-        if ui.button(primary_label).clicked() {
+        if entry(ui, primary_label, "S") {
             app.smart_save();
-            ui.close_menu();
+            ui.memory_mut(|m| m.close_popup());
         }
         let copy_label = if link_name.is_some() {
             app.t("Save a copy as…")
         } else {
             app.t("Save to .freeink file…")
         };
-        if ui.button(format!("{copy_label} ({MOD}+Shift+S)")).clicked() {
+        if entry(ui, copy_label, "Shift+S") {
             let is_linked = link_name.is_some();
             app.save_as_freeink(!is_linked);
-            ui.close_menu();
+            ui.memory_mut(|m| m.close_popup());
         }
         if let Some(link) = app.current_link().cloned() {
-            if ui.button(app.t("Show in folder")).clicked() {
+            if entry(ui, app.t("Show in folder"), "") {
                 let _ = opener::reveal(&link.path);
-                ui.close_menu();
+                ui.memory_mut(|m| m.close_popup());
             }
-            if ui.button(app.t("Unlink file")).clicked() {
+            if entry(ui, app.t("Unlink file"), "") {
                 if let Some(id) = app.current_note().id.clone() {
                     app.linked_files.remove(&id);
                     app.persist_current_note();
@@ -361,20 +395,17 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     None,
                     None,
                 );
-                ui.close_menu();
+                ui.memory_mut(|m| m.close_popup());
             }
         }
         ui.separator();
-        if ui
-            .button(format!("{} ({MOD}+O)", app.t("Open .freeink file…")))
-            .clicked()
-        {
+        if entry(ui, app.t("Open .freeink file…"), "O") {
             app.open_file_dialog();
-            ui.close_menu();
+            ui.memory_mut(|m| m.close_popup());
         }
-        if ui.button(app.t("Back up all notes…")).clicked() {
+        if entry(ui, app.t("Back up all notes…"), "") {
             app.backup_all_notes();
-            ui.close_menu();
+            ui.memory_mut(|m| m.close_popup());
         }
     });
 }
@@ -384,42 +415,25 @@ fn history_buttons(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         (true, app.history.can_redo(), "Redo"),
         (false, app.history.can_undo(), "Undo"),
     ] {
-        let response = ui.add_enabled(
-            enabled,
-            egui::Button::new("").min_size(vec2(32., 32.)).frame(false),
-        );
-        let c = response.rect.center();
         let sign: f32 = if redo { -1. } else { 1. };
-        let at = |x, y| c + vec2(sign * x, y);
-        let mut color = ui.visuals().text_color();
-        if !enabled {
-            color = color.gamma_multiply(0.38);
-        }
-        if response.hovered() {
-            color = ui.visuals().hyperlink_color;
-        }
-        let stroke = egui::Stroke::new(1.8_f32, color);
-        ui.painter().add(egui::Shape::line(
-            vec![at(-3., -9.), at(-8., -4.), at(-3., 1.)],
-            stroke,
-        ));
-        ui.painter().add(egui::Shape::line(
-            vec![
-                at(-8., -4.),
-                at(2., -4.),
-                at(6., -3.),
-                at(8., 0.),
-                at(8., 4.),
-                at(6., 7.),
-                at(3., 8.),
-                at(-3., 8.),
-            ],
-            stroke,
-        ));
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, app.t(name))
-        });
-        if response.on_hover_text(app.t(name)).clicked() {
+        let clicked = icon_button(ui, enabled, app.t(name), |p, c, stroke| {
+            let at = |[x, y]: [f32; 2]| c + vec2(sign * x, y);
+            let head = [[-3., -9.], [-8., -4.], [-3., 1.]];
+            let tail = [
+                [-8., -4.],
+                [2., -4.],
+                [6., -3.],
+                [8., 0.],
+                [8., 4.],
+                [6., 7.],
+                [3., 8.],
+                [-3., 8.],
+            ];
+            p.add(egui::Shape::line(head.map(at).to_vec(), stroke));
+            p.add(egui::Shape::line(tail.map(at).to_vec(), stroke));
+        })
+        .clicked();
+        if clicked {
             if redo {
                 app.redo();
             } else {

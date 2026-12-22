@@ -1,5 +1,5 @@
 use crate::state::{ExportTab, FreeInkApp, FreeInkScope, ImageScope, PdfScope};
-use crate::ui::{paper_preview, primary, PAPERS};
+use crate::ui::{checkbox, choices, field, hint, muted, paper_preview, primary, secondary, PAPERS};
 use egui::{Color32, RichText};
 use freeink_core::tr;
 use freeink_render::{ExportBackground, ExportImageFormat};
@@ -12,11 +12,11 @@ fn dialog(
 ) -> bool {
     let response = egui::Modal::new(egui::Id::new(&title))
         .backdrop_color(Color32::from_black_alpha(78))
-        .frame(egui::Frame::window(&ctx.style()).inner_margin(22))
+        .frame(egui::Frame::window(&ctx.style()).inner_margin(24))
         .show(ctx, |ui| {
             ui.set_width(width);
             ui.label(RichText::new(title).font(crate::ui::bold(21.)));
-            ui.add_space(8.);
+            ui.add_space(12.);
             contents(ui);
         });
     response.should_close()
@@ -25,185 +25,142 @@ fn dialog(
 fn title_input(ui: &mut egui::Ui, title: &mut String, hint: String) -> bool {
     let id = ui.id().with("title");
     let first = ui.ctx().read_response(id).is_none();
-    let input = ui.add(
-        egui::TextEdit::singleline(title)
-            .id(id)
-            .hint_text(hint)
-            .margin(egui::Margin::symmetric(10, 9))
-            .desired_width(f32::INFINITY),
-    );
+    let hint = crate::ui::hint(ui, hint);
+    let edit = egui::TextEdit::singleline(title).id(id).hint_text(hint);
+    let input = field(ui, edit.desired_width(f32::INFINITY));
     if first {
         input.request_focus();
     }
     input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
+/// The rows of the export dialog: a name, then its choices.
+fn export_options(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let lang = app.lang;
+    let total = app.current_note().pages.len();
+    let current = format!("{} ({})", app.t("Current page"), app.current_page_idx + 1);
+    let modal = &mut app.export_modal;
+    let ext = match modal.tab {
+        ExportTab::Pdf => ".pdf",
+        ExportTab::Image if modal.img_format == ExportImageFormat::Jpeg => ".jpg",
+        ExportTab::Image => ".png",
+        ExportTab::FreeInk => ".freeink",
+    };
+    ui.label(tr(lang, "File name"));
+    ui.horizontal(|ui| {
+        let edit = egui::TextEdit::singleline(&mut modal.filename);
+        field(ui, edit.desired_width(290.));
+        ui.label(RichText::new(ext).color(muted(ui)));
+    });
+    ui.end_row();
+
+    match modal.tab {
+        ExportTab::Pdf => {
+            if total > 1 {
+                ui.label(tr(lang, "Pages"));
+                let scopes = [
+                    (
+                        PdfScope::All,
+                        format!("{} (1–{total})", tr(lang, "All pages")),
+                    ),
+                    (PdfScope::Current, current),
+                    (PdfScope::Custom, tr(lang, "Custom range")),
+                ];
+                choices(ui, &mut modal.pdf_scope, scopes);
+                ui.end_row();
+                if modal.pdf_scope == PdfScope::Custom {
+                    ui.label("");
+                    ui.vertical(|ui| {
+                        let hint = hint(ui, "1-3, 5".into());
+                        let edit = egui::TextEdit::singleline(&mut modal.pdf_range).hint_text(hint);
+                        field(ui, edit.desired_width(290.));
+                        if !modal.pdf_range_error.is_empty() {
+                            ui.colored_label(ui.visuals().error_fg_color, &modal.pdf_range_error);
+                        }
+                    });
+                    ui.end_row();
+                }
+            }
+            ui.label(tr(lang, "Background"));
+            let text = tr(lang, "Include paper lines & background");
+            checkbox(ui, &mut modal.pdf_include_bg, text);
+            ui.end_row();
+        }
+        ExportTab::Image => {
+            if total > 1 {
+                ui.label(tr(lang, "Pages"));
+                let scopes = [
+                    (ImageScope::Current, current),
+                    (
+                        ImageScope::All,
+                        format!("{} ({total})", tr(lang, "All pages")),
+                    ),
+                ];
+                choices(ui, &mut modal.img_scope, scopes);
+                ui.end_row();
+            }
+            ui.label(tr(lang, "Format"));
+            let formats = [
+                (ExportImageFormat::Png, "PNG".into()),
+                (ExportImageFormat::Jpeg, "JPEG".into()),
+            ];
+            choices(ui, &mut modal.img_format, formats);
+            ui.end_row();
+            ui.label(tr(lang, "Resolution"));
+            let scales = [(1.0, "1×".into()), (2.0, "2×".into()), (3.0, "3×".into())];
+            choices(ui, &mut modal.img_scale, scales);
+            ui.end_row();
+            ui.label(tr(lang, "Background"));
+            let mut backgrounds = vec![
+                (ExportBackground::Paper, tr(lang, "Paper style")),
+                (ExportBackground::White, tr(lang, "White")),
+            ];
+            if modal.img_format == ExportImageFormat::Png {
+                backgrounds.push((ExportBackground::Transparent, tr(lang, "Transparent")));
+            } else if modal.img_bg == ExportBackground::Transparent {
+                modal.img_bg = ExportBackground::White;
+            }
+            choices(ui, &mut modal.img_bg, backgrounds);
+            ui.end_row();
+        }
+        ExportTab::FreeInk => {
+            ui.label(tr(lang, "Pages"));
+            let all = format!("{} ({})", tr(lang, "All notes backup"), app.notes.len());
+            let scopes = [
+                (FreeInkScope::Current, tr(lang, "Current note (.freeink)")),
+                (FreeInkScope::AllNotes, all),
+            ];
+            choices(ui, &mut modal.freeink_scope, scopes);
+            ui.end_row();
+        }
+    }
+}
+
 pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     let lang = app.lang;
     if app.export_modal.open {
-        let total = app.current_note().pages.len();
-        let cur_page = app.current_page_idx + 1;
-        let close = dialog(ctx, app.t("Export note"), 490., |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut app.export_modal.tab, ExportTab::Pdf, "PDF");
-                ui.selectable_value(
-                    &mut app.export_modal.tab,
-                    ExportTab::Image,
-                    tr(lang, "Image (PNG/JPG)"),
+        let close = dialog(ctx, app.t("Export note"), 520., |ui| {
+            let tabs = [
+                (ExportTab::Pdf, "PDF".into()),
+                (ExportTab::Image, tr(lang, "Image (PNG/JPG)")),
+                (ExportTab::FreeInk, "FreeInk (.freeink)".into()),
+            ];
+            choices(ui, &mut app.export_modal.tab, tabs);
+            ui.add_space(10.);
+            egui::Grid::new("export_options")
+                .num_columns(2)
+                .min_col_width(92.)
+                .spacing([16., 12.])
+                .show(ui, |ui| export_options(app, ui));
+            if app.export_modal.tab == ExportTab::FreeInk {
+                ui.add_space(4.);
+                let note = app.t(
+                    "Keeps every stroke, shape, text box, image, and eraser mask fully editable.",
                 );
-                ui.selectable_value(
-                    &mut app.export_modal.tab,
-                    ExportTab::FreeInk,
-                    "FreeInk (.freeink)",
-                );
-            });
-            ui.separator();
-
-            let ext = match app.export_modal.tab {
-                ExportTab::Pdf => ".pdf",
-                ExportTab::Image => {
-                    if app.export_modal.img_format == ExportImageFormat::Jpeg {
-                        ".jpg"
-                    } else {
-                        ".png"
-                    }
-                }
-                ExportTab::FreeInk => ".freeink",
-            };
-            ui.horizontal(|ui| {
-                ui.label(app.t("File name"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut app.export_modal.filename)
-                        .margin(egui::Margin::symmetric(9, 8))
-                        .desired_width(290.0),
-                );
-                ui.strong(ext);
-            });
-            ui.add_space(8.0);
-
-            match app.export_modal.tab {
-                ExportTab::Pdf => {
-                    if total > 1 {
-                        ui.label(app.t("Pages"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(
-                                &mut app.export_modal.pdf_scope,
-                                PdfScope::All,
-                                format!("{} (1–{total})", tr(lang, "All pages")),
-                            );
-                            ui.selectable_value(
-                                &mut app.export_modal.pdf_scope,
-                                PdfScope::Current,
-                                format!("{} ({cur_page})", tr(lang, "Current page")),
-                            );
-                            ui.selectable_value(
-                                &mut app.export_modal.pdf_scope,
-                                PdfScope::Custom,
-                                tr(lang, "Custom range"),
-                            );
-                        });
-                        if app.export_modal.pdf_scope == PdfScope::Custom {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut app.export_modal.pdf_range)
-                                    .hint_text("1-3, 5"),
-                            );
-                            if !app.export_modal.pdf_range_error.is_empty() {
-                                ui.label(
-                                    RichText::new(&app.export_modal.pdf_range_error)
-                                        .color(Color32::from_rgb(0xc9, 0x3d, 0x47)),
-                                );
-                            }
-                        }
-                    }
-                    ui.checkbox(
-                        &mut app.export_modal.pdf_include_bg,
-                        tr(lang, "Include paper lines & background"),
-                    );
-                }
-                ExportTab::Image => {
-                    if total > 1 {
-                        ui.label(tr(lang, "Pages"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(
-                                &mut app.export_modal.img_scope,
-                                ImageScope::Current,
-                                format!("{} ({cur_page})", tr(lang, "Current page")),
-                            );
-                            ui.selectable_value(
-                                &mut app.export_modal.img_scope,
-                                ImageScope::All,
-                                format!("{} ({total})", tr(lang, "All pages")),
-                            );
-                        });
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(tr(lang, "Format"));
-                        ui.selectable_value(
-                            &mut app.export_modal.img_format,
-                            ExportImageFormat::Png,
-                            "PNG",
-                        );
-                        ui.selectable_value(
-                            &mut app.export_modal.img_format,
-                            ExportImageFormat::Jpeg,
-                            "JPEG",
-                        );
-                    });
-                    if app.export_modal.img_format == ExportImageFormat::Jpeg
-                        && app.export_modal.img_bg == ExportBackground::Transparent
-                    {
-                        app.export_modal.img_bg = ExportBackground::White;
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(tr(lang, "Resolution"));
-                        ui.selectable_value(&mut app.export_modal.img_scale, 1.0, "1×");
-                        ui.selectable_value(&mut app.export_modal.img_scale, 2.0, "2×");
-                        ui.selectable_value(&mut app.export_modal.img_scale, 3.0, "3×");
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(tr(lang, "Background"));
-                        ui.selectable_value(
-                            &mut app.export_modal.img_bg,
-                            ExportBackground::Paper,
-                            tr(lang, "Paper style"),
-                        );
-                        ui.selectable_value(
-                            &mut app.export_modal.img_bg,
-                            ExportBackground::White,
-                            tr(lang, "White"),
-                        );
-                        ui.add_enabled_ui(
-                            app.export_modal.img_format == ExportImageFormat::Png,
-                            |ui| {
-                                ui.selectable_value(
-                                    &mut app.export_modal.img_bg,
-                                    ExportBackground::Transparent,
-                                    tr(lang, "Transparent"),
-                                );
-                            },
-                        );
-                    });
-                }
-                ExportTab::FreeInk => {
-                    ui.label(tr(lang, "Pages"));
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(
-                            &mut app.export_modal.freeink_scope,
-                            FreeInkScope::Current,
-                            tr(lang, "Current note (.freeink)"),
-                        );
-                        ui.selectable_value(
-                            &mut app.export_modal.freeink_scope,
-                            FreeInkScope::AllNotes,
-                            format!("{} ({})", tr(lang, "All notes backup"), app.notes.len()),
-                        );
-                    });
-                    ui.label(RichText::new(app.t("Keeps every stroke, shape, text box, image, and eraser mask fully editable.")).size(11.5).color(Color32::GRAY));
-                }
+                ui.label(RichText::new(note).size(12.5).color(muted(ui)));
             }
 
-            ui.add_space(12.0);
-            ui.separator();
+            ui.add_space(18.);
             ui.horizontal(|ui| {
                 if app.export_modal.tab == ExportTab::Image
                     && app.export_modal.img_scope == ImageScope::Current
@@ -230,7 +187,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                     if ui.add(primary(cta)).clicked() {
                         app.run_export_modal();
                     }
-                    if ui.button(app.t("Cancel")).clicked() {
+                    if ui.add(secondary(app.t("Cancel"))).clicked() {
                         app.export_modal.open = false;
                     }
                 });
@@ -245,7 +202,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     if app.new_note_modal.open {
         let close = dialog(ctx, app.t("New note"), 406., |ui| {
             let enter = title_input(ui, &mut app.new_note_modal.title, tr(lang, "Untitled note"));
-            ui.add_space(4.);
+            ui.add_space(10.);
             ui.label(RichText::new(app.t("Paper")).font(crate::ui::bold(14.)));
             egui::Grid::new("paper_choices")
                 .num_columns(3)
@@ -292,7 +249,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                         }
                     }
                 });
-            ui.add_space(10.);
+            ui.add_space(18.);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(primary(app.t("Create note"))).clicked() || enter {
                     let title = app.new_note_modal.title.clone();
@@ -308,7 +265,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                     );
                     app.new_note_modal.open = false;
                 }
-                if ui.button(app.t("Cancel")).clicked() {
+                if ui.add(secondary(app.t("Cancel"))).clicked() {
                     app.new_note_modal.open = false;
                 }
             });
@@ -322,7 +279,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     if app.rename_modal.open {
         let close = dialog(ctx, app.t("Rename"), 340., |ui| {
             let enter = title_input(ui, &mut app.rename_modal.title, tr(lang, "Untitled note"));
-            ui.add_space(8.0);
+            ui.add_space(18.);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add_enabled(
@@ -347,7 +304,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                     app.rename_modal.open = false;
                 }
-                if ui.button(app.t("Cancel")).clicked() {
+                if ui.add(secondary(app.t("Cancel"))).clicked() {
                     app.rename_modal.open = false;
                 }
             });
@@ -385,16 +342,18 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ("Ctrl + N", "New note"),
                             ("Delete", "Delete selection"),
                         ] {
-                            ui.monospace(k.replace("Ctrl", crate::ui_topbar::MOD));
+                            ui.colored_label(muted(ui), k.replace("Ctrl", crate::ui_topbar::MOD));
                             ui.label(app.t(d));
                             ui.end_row();
                         }
                     });
             });
-            ui.add_space(6.);
-            if ui.button(app.t("Close")).clicked() {
-                app.show_shortcuts = false;
-            }
+            ui.add_space(14.);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(secondary(app.t("Close"))).clicked() {
+                    app.show_shortcuts = false;
+                }
+            });
         });
         if close {
             app.show_shortcuts = false;
@@ -413,10 +372,11 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
             let mut dismiss = false;
             egui::Area::new(egui::Id::new("freeink_toast"))
                 .order(egui::Order::Tooltip) // above an open dialog
-                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -48.0])
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -64.0])
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style())
                         .fill(Color32::from_rgb(0x26, 0x39, 0x52))
+                        .inner_margin(egui::Margin::symmetric(14, 8))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let text = RichText::new(&toast.message).color(Color32::WHITE);

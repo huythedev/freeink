@@ -1,96 +1,144 @@
 use crate::state::{ActiveTool, FreeInkApp, PALETTE};
-use crate::ui::bar;
-use egui::{vec2, Align2, Button, Color32, FontId, Pos2, Sense, Stroke, Ui, Vec2};
-use freeink_core::{parse_rgba8, tr, ShapeKind};
+use crate::ui::{bar, chevron, divider, field};
+use egui::{vec2, Align2, Button, Color32, FontId, Pos2, Sense, Stroke, Ui};
+use freeink_core::{hsv_to_hex, parse_rgba8, tr, ShapeKind};
 
 pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
-    let lang = app.lang;
     let width = ctx.available_rect().width();
     let stacked = width < 815.;
-    let labels = width >= 1090.;
+    let labels = width >= 1150.;
     let height = if stacked {
-        92.
+        98.
     } else if labels {
-        76.
+        78.
     } else {
-        58.
+        60.
     };
     egui::TopBottomPanel::top("freeink_ribbon")
         .exact_height(height)
         .frame(bar(ctx))
         .show(ctx, |ui| {
             if stacked {
-                ui.add_space(4.);
-                ui.spacing_mut().item_spacing.y = 4.;
+                ui.add_space(8.);
+                ui.spacing_mut().item_spacing.y = 6.;
                 ui.horizontal(|ui| tools(app, ui, false));
                 ui.horizontal(|ui| ink_controls(app, ui));
             } else {
                 ui.horizontal_centered(|ui| {
-                    tools(app, ui, labels);
-                    ui.separator();
+                    ui.scope(|ui| tools(app, ui, labels));
+                    divider(ui);
                     ink_controls(app, ui);
                 });
             }
         });
+}
 
-    if app.color_picker.open {
-        let mut keep_open = true;
-        egui::Window::new(app.t("Custom color"))
-            .open(&mut keep_open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(250.0)
-            .show(ctx, |ui| {
-                let mut changed = false;
-                changed |= ui
-                    .add(
-                        egui::Slider::new(&mut app.color_picker.h, 0.0..=359.0)
-                            .show_value(false)
-                            .text(tr(lang, "Hue")),
-                    )
-                    .changed();
-                changed |= ui
-                    .add(
-                        egui::Slider::new(&mut app.color_picker.s, 0.0..=1.0)
-                            .show_value(false)
-                            .text(tr(lang, "Saturation")),
-                    )
-                    .changed();
-                changed |= ui
-                    .add(
-                        egui::Slider::new(&mut app.color_picker.v, 0.0..=1.0)
-                            .show_value(false)
-                            .text(tr(lang, "Brightness")),
-                    )
-                    .changed();
-                if changed {
-                    app.sync_picker_hex();
-                }
-                ui.horizontal(|ui| {
-                    ui.label(app.t("Hex color"));
-                    let resp = ui.text_edit_singleline(&mut app.color_picker.hex_input);
-                    if resp.changed() {
-                        let candidate = app.color_picker.hex_input.clone();
-                        app.set_color(&candidate);
-                    }
+/// Under the `+` button that opens it. Each slider shows the colors it leads to.
+fn color_window(app: &mut FreeInkApp, ctx: &egui::Context, button: egui::Rect) {
+    let mut keep_open = true;
+    let title = egui::RichText::new(app.t("Custom color")).font(crate::ui::bold(15.));
+    egui::Window::new(title)
+        .id(egui::Id::new("custom_color"))
+        .open(&mut keep_open)
+        .collapsible(false)
+        .resizable(false)
+        .pivot(Align2::CENTER_TOP)
+        .default_pos(button.center_bottom() + vec2(0., 36.))
+        .default_width(260.)
+        .show(ctx, |ui| {
+            let color = |h: f32, s: f32, v: f32| {
+                let [r, g, b, _] = parse_rgba8(&hsv_to_hex(h.into(), s.into(), v.into()));
+                Color32::from_rgb(r, g, b)
+            };
+            let names = [app.t("Hue"), app.t("Saturation"), app.t("Brightness")];
+            let hex_name = app.t("Hex color");
+            let picker = &mut app.color_picker;
+            let (h, s, v) = (picker.h, picker.s, picker.v);
+            let mut changed = false;
+            let mut typed = false;
+            egui::Grid::new("custom_color")
+                .num_columns(2)
+                .spacing([14., 10.])
+                .show(ui, |ui| {
+                    let [hue, saturation, brightness] = names;
+                    ui.label(hue);
+                    changed |= color_slider(ui, &mut picker.h, 359., |t| color(t * 359., 1., 1.));
+                    ui.end_row();
+                    ui.label(saturation);
+                    changed |= color_slider(ui, &mut picker.s, 1., |t| color(h, t, v.max(0.4)));
+                    ui.end_row();
+                    ui.label(brightness);
+                    changed |= color_slider(ui, &mut picker.v, 1., |t| color(h, s, t));
+                    ui.end_row();
+                    ui.label(hex_name);
+                    ui.horizontal(|ui| {
+                        let hex = egui::TextEdit::singleline(&mut picker.hex_input);
+                        typed = field(ui, hex.desired_width(96.)).changed();
+                        let size = vec2(ui.available_width(), 34.);
+                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                        let line = ui.visuals().window_stroke;
+                        let fill = color(picker.h, picker.s, picker.v);
+                        let inside = egui::StrokeKind::Inside;
+                        ui.painter().rect(rect, 8., fill, line, inside);
+                    });
+                    ui.end_row();
                 });
-                let [r, g, b, _] = parse_rgba8(&app.color);
-                let (rect, _) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, 4.0, Color32::from_rgb(r, g, b));
-            });
-        if !keep_open {
-            app.color_picker.open = false;
-        }
+            if changed {
+                app.sync_picker_hex();
+            }
+            if typed {
+                let typed = app.color_picker.hex_input.clone();
+                app.set_color(&typed);
+            }
+        });
+    if !keep_open {
+        app.color_picker.open = false;
     }
+}
+
+fn color_slider(ui: &mut Ui, value: &mut f32, max: f32, color: impl Fn(f32) -> Color32) -> bool {
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = 170.;
+        ui.spacing_mut().slider_rail_height = 0.;
+        ui.spacing_mut().interact_size.y = 22.;
+        let w = &mut ui.visuals_mut().widgets;
+        for w in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+            w.bg_fill = Color32::WHITE;
+            w.fg_stroke = Stroke::new(1.5_f32, Color32::from_rgb(35, 49, 72));
+        }
+        let below = ui.painter().add(egui::Shape::Noop);
+        let slider = ui.add(egui::Slider::new(value, 0.0..=max).show_value(false));
+        let rail = slider
+            .rect
+            .shrink2(vec2(5., (slider.rect.height() - 10.) / 2.));
+        let mut mesh = egui::Mesh::default();
+        for i in 0..=24_u32 {
+            let t = i as f32 / 24.;
+            let x = rail.left() + rail.width() * t;
+            mesh.colored_vertex(Pos2::new(x, rail.top()), color(t));
+            mesh.colored_vertex(Pos2::new(x, rail.bottom()), color(t));
+            if i > 0 {
+                mesh.add_triangle(2 * i - 2, 2 * i - 1, 2 * i);
+                mesh.add_triangle(2 * i - 1, 2 * i, 2 * i + 1);
+            }
+        }
+        let end = |at, t| egui::Shape::circle_filled(at, 5., color(t));
+        let shapes = vec![
+            end(rail.left_center(), 0.),
+            end(rail.right_center(), 1.),
+            mesh.into(),
+        ];
+        ui.painter().set(below, egui::Shape::Vec(shapes));
+        slider.changed()
+    })
+    .inner
 }
 
 fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
     use ActiveTool::*;
     let eraser = app.last_eraser;
     let lang = app.lang;
-    ui.spacing_mut().item_spacing.x = 3.;
+    ui.spacing_mut().item_spacing.x = 4.;
     ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
     let height = if labels { 58. } else { 38. };
     let font = FontId::proportional(12.);
@@ -126,6 +174,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         let resp = match tool {
             Some(ObjectEraser | PixelEraser) => {
                 egui::menu::menu_custom_button(ui, button, |ui| {
+                    crate::ui::roomy_menu(ui);
                     for (kind, name) in [
                         (ObjectEraser, "Object eraser"),
                         (PixelEraser, "Pixel eraser"),
@@ -145,6 +194,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
             }
             Some(Shape) => {
                 egui::menu::menu_custom_button(ui, button, |ui| {
+                    crate::ui::roomy_menu(ui);
                     for (kind, name) in [
                         (ShapeKind::Line, "Line"),
                         (ShapeKind::Arrow, "Arrow"),
@@ -198,11 +248,12 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
             );
         }
         if matches!(tool, Some(Shape | ObjectEraser | PixelEraser)) {
-            let c = resp.rect.right_top() + vec2(-6., 9.);
-            ui.painter().add(egui::Shape::line(
-                vec![c - vec2(3., 1.), c + vec2(0., 2.), c + vec2(3., -1.)],
-                Stroke::new(1.4_f32, color),
-            ));
+            let x = if labels {
+                center.x + 21.
+            } else {
+                resp.rect.right() - 6.
+            };
+            chevron(ui.painter(), Pos2::new(x, origin.y + 3.), color);
         }
         let name = match tool {
             Some(ObjectEraser) => app.t("Object eraser"),
@@ -331,9 +382,14 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
         let (rect, resp) = ui.allocate_exact_size(vec2(size, 36.), Sense::click());
         let fill = Color32::from_rgb(r, g, b);
         let radius = size * 0.35;
-        ui.painter().circle_filled(rect.center(), radius, fill);
+        // Visible around black ink in the dark theme and white ink in the light one.
+        let edge = if ui.visuals().dark_mode {
+            Color32::from_white_alpha(70)
+        } else {
+            Color32::from_black_alpha(55)
+        };
         ui.painter()
-            .circle_stroke(rect.center(), radius, ui.visuals().window_stroke);
+            .circle(rect.center(), radius, fill, Stroke::new(1_f32, edge));
         if selected || resp.hovered() {
             ui.painter().circle_stroke(
                 rect.center(),
@@ -368,14 +424,19 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, app.t("Custom color"))
     });
+    let button = response.rect;
     if response.on_hover_text(app.t("Custom color")).clicked() {
         app.color_picker.open = !app.color_picker.open;
     }
-    ui.separator();
+    if app.color_picker.open {
+        color_window(app, ui.ctx(), button);
+    }
+    divider(ui);
     let is_text = app.tool == ActiveTool::Text;
     let label = app.t(if is_text { "Size" } else { "Width" });
     if ui.available_width() > 218. {
         ui.label(&label);
+        ui.add_space(6.);
     }
     ui.spacing_mut().slider_width = (ui.available_width() - 84.).clamp(54., 145.);
     ui.spacing_mut().interact_size.y = 20.;

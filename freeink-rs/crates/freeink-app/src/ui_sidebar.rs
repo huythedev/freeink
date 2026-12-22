@@ -1,248 +1,294 @@
 use crate::state::{new_id, now_ms, FreeInkApp};
-use crate::ui::{muted, paper_preview, primary};
-use egui::{vec2, Align, Color32, Layout, RichText};
-use freeink_core::{duplicate_page, tr};
+use crate::ui::{
+    bar, bold, field, hint, icon_button, muted, paper_preview, primary, FOOT_HEIGHT, HEAD_HEIGHT,
+};
+use egui::{vec2, Align, Color32, Layout, Margin, RichText};
+use freeink_core::duplicate_page;
 
 pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
     if !app.sidebar_open {
         return;
     }
-    let lang = app.lang;
+    let fill = ctx.style().visuals.panel_fill;
     egui::SidePanel::left("freeink_sidebar")
-        .default_width(248.)
-        .width_range(212.0..=(ctx.screen_rect().width() - 500.).clamp(212., 380.))
-        .frame(
-            egui::Frame::NONE
-                .fill(ctx.style().visuals.panel_fill)
-                .inner_margin(14),
-        )
+        .default_width(264.)
+        .width_range(232.0..=(ctx.screen_rect().width() - 500.).clamp(232., 380.))
+        .frame(egui::Frame::NONE.fill(fill))
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(app.t("My notes")).font(crate::ui::bold(19.)));
-                ui.label(RichText::new(app.notes.len().to_string()).color(muted(ui)));
-            });
-            ui.add_space(6.);
-            if ui
-                .add_sized(
-                    [ui.available_width(), 38.],
-                    primary(format!("+   {}", app.t("New note"))),
-                )
-                .clicked()
-            {
-                app.new_note_modal.title.clear();
-                app.new_note_modal.open = true;
-            }
-            ui.add(
-                egui::TextEdit::singleline(&mut app.search_query)
-                    .margin(egui::Margin::symmetric(10, 9))
-                    .hint_text(tr(lang, "Search notes…"))
-                    .desired_width(f32::INFINITY),
-            );
-            ui.add_space(6.);
-            let q = app.search_query.trim().to_lowercase();
-            let mut action = None;
-            egui::ScrollArea::vertical()
-                .max_height((ui.available_height() - 82.).max(60.))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let mut found = false;
-                    for (i, note) in app.notes.iter().enumerate() {
-                        if !q.is_empty() && !note.title.to_lowercase().contains(&q) {
-                            continue;
-                        }
-                        found = true;
-                        let selected = i == app.current_note_idx;
-                        let count = note.pages.len();
-                        let title = if note.title.trim().is_empty() {
-                            app.t("Untitled note")
-                        } else {
-                            note.title.clone()
-                        };
-                        ui.push_id(&note.id, |ui| {
-                            let (row, response) = ui.allocate_exact_size(
-                                vec2(ui.available_width(), 62.),
-                                egui::Sense::click(),
-                            );
-                            if response.gained_focus() {
-                                response.scroll_to_me(None);
-                            }
-                            if !ui.is_rect_visible(row) {
-                                return;
-                            }
-                            response.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::WidgetType::SelectableLabel,
-                                    true,
-                                    selected,
-                                    &title,
-                                )
-                            });
-                            if selected || response.hovered() {
-                                ui.painter().rect_filled(
-                                    row,
-                                    9.,
-                                    if selected {
-                                        ui.visuals().selection.bg_fill
-                                    } else {
-                                        ui.visuals().extreme_bg_color
-                                    },
-                                );
-                            }
-                            let preview = egui::Rect::from_center_size(
-                                row.left_center() + vec2(23., 0.),
-                                vec2(25., 34.),
-                            );
-                            if let Some(page) = note.pages.first() {
-                                paper_preview(ui, preview, page.template);
-                            }
-                            let text_rect = egui::Rect::from_min_max(
-                                row.min + vec2(46., 10.),
-                                row.max - vec2(34., 6.),
-                            );
-                            let color = if selected {
-                                ui.visuals().hyperlink_color
-                            } else {
-                                ui.visuals().text_color()
-                            };
-                            ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
-                                ui.spacing_mut().item_spacing.y = 4.;
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&title)
-                                            .color(color)
-                                            .font(crate::ui::bold(14.)),
-                                    )
-                                    .truncate()
-                                    .selectable(false)
-                                    .sense(egui::Sense::hover()),
-                                );
-                                let pages = app.t(if count == 1 { "page" } else { "pages" });
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(format!("{count} {pages}"))
-                                            .size(12.)
-                                            .color(muted(ui)),
-                                    )
-                                    .selectable(false),
-                                );
-                            });
-                            let mut actions = |ui: &mut egui::Ui| {
-                                for (name, act) in [
-                                    ("Rename", SidebarAction::Rename(i)),
-                                    ("Duplicate", SidebarAction::Duplicate(i)),
-                                    ("Export", SidebarAction::Export(i)),
-                                ] {
-                                    if ui.button(app.t(name)).clicked() {
-                                        action = Some(act);
-                                        ui.close_menu();
-                                    }
-                                }
-                                ui.separator();
-                                ui.menu_button(
-                                    RichText::new(app.t("Delete"))
-                                        .color(ui.visuals().error_fg_color),
-                                    |ui| {
-                                        ui.label(app.t("Delete this note permanently?"));
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    RichText::new(app.t("Delete"))
-                                                        .color(Color32::WHITE),
-                                                )
-                                                .fill(Color32::from_rgb(187, 52, 63)),
-                                            )
-                                            .clicked()
-                                        {
-                                            action = Some(SidebarAction::Delete(i));
-                                            ui.close_menu();
-                                        }
-                                    },
-                                );
-                            };
-                            response.context_menu(&mut actions);
-                            let menu_rect = egui::Rect::from_center_size(
-                                row.right_center() - vec2(18., 0.),
-                                vec2(32., 32.),
-                            );
-                            ui.scope_builder(
-                                egui::UiBuilder::new().max_rect(menu_rect).layout(
-                                    Layout::centered_and_justified(egui::Direction::TopDown),
-                                ),
-                                |ui| {
-                                    ui.spacing_mut().button_padding.x = 4.;
-                                    egui::menu::menu_custom_button(
-                                        ui,
-                                        egui::Button::new("•••")
-                                            .fill(Color32::TRANSPARENT)
-                                            .stroke(egui::Stroke::NONE)
-                                            .min_size(menu_rect.size()),
-                                        &mut actions,
-                                    )
-                                    .response
-                                    .on_hover_text(app.t("Options"));
-                                },
-                            );
-                            if response
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .on_hover_text(&title)
-                                .clicked()
-                                && !selected
-                            {
-                                action = Some(SidebarAction::Switch(i));
-                            }
+            egui::TopBottomPanel::top("sidebar_head")
+                .exact_height(HEAD_HEIGHT)
+                .frame(bar(ctx))
+                .show_separator_line(false)
+                .show_inside(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        crate::ui_topbar::logo(app, ui);
+                        ui.label(RichText::new("FreeInk").font(bold(20.)));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            crate::ui_topbar::sidebar_button(app, ui);
                         });
+                    });
+                });
+            egui::TopBottomPanel::bottom("sidebar_foot")
+                .exact_height(FOOT_HEIGHT)
+                .frame(bar(ctx))
+                .show_inside(ui, |ui| foot(app, ui));
+            let body = egui::Frame::NONE.inner_margin(Margin {
+                left: 16,
+                right: 16,
+                top: 4,
+                bottom: 8,
+            });
+            egui::CentralPanel::default()
+                .frame(body)
+                .show_inside(ui, |ui| notes(app, ui));
+        });
+}
+
+fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    ui.horizontal_centered(|ui| {
+        if ui.button(app.t("Keyboard shortcuts")).clicked() {
+            app.show_shortcuts = true;
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let dark = ui.visuals().dark_mode;
+            let name = app.t(if dark { "Light mode" } else { "Dark mode" });
+            let theme = icon_button(ui, true, name, |p, c, stroke| {
+                if dark {
+                    p.circle_stroke(c, 3.8, stroke);
+                    for i in 0..8 {
+                        let ray = egui::Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
+                        p.line_segment([c + ray * 6.6, c + ray * 8.8], stroke);
                     }
-                    if !found {
-                        ui.colored_label(muted(ui), app.t("No matching notes"));
+                } else {
+                    // A crescent: the outer edge of one circle, then back along another.
+                    let arc = |x: f32, r: f32, from: f32, to: f32| {
+                        (0..=16).map(move |i| {
+                            let turn = from + (to - from) * i as f32 / 16.;
+                            c + vec2(x, -x) + r * egui::Vec2::angled(turn)
+                        })
+                    };
+                    let mut moon: Vec<_> = arc(0., 7.8, 0.15, 4.56).collect();
+                    moon.extend(arc(3.4, 5.6, 3.55, 1.16));
+                    p.add(egui::Shape::closed_line(moon, stroke));
+                }
+            });
+            if theme.clicked() {
+                app.dark = Some(!dark);
+            }
+        });
+    });
+}
+
+fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let new = primary(format!("+   {}", app.t("New note")));
+    if ui.add_sized([ui.available_width(), 40.], new).clicked() {
+        app.new_note_modal.title.clear();
+        app.new_note_modal.open = true;
+    }
+    let hint = hint(ui, app.t("Search notes…"));
+    field(
+        ui,
+        egui::TextEdit::singleline(&mut app.search_query)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+    );
+    ui.add_space(8.);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(app.t("My notes"))
+                .font(bold(13.))
+                .color(muted(ui)),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(
+                RichText::new(app.notes.len().to_string())
+                    .size(13.)
+                    .color(muted(ui)),
+            );
+        });
+    });
+    let q = app.search_query.trim().to_lowercase();
+    let mut action = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.;
+            let mut found = false;
+            for (i, note) in app.notes.iter().enumerate() {
+                if !q.is_empty() && !note.title.to_lowercase().contains(&q) {
+                    continue;
+                }
+                found = true;
+                let selected = i == app.current_note_idx;
+                let count = note.pages.len();
+                let title = if note.title.trim().is_empty() {
+                    app.t("Untitled note")
+                } else {
+                    note.title.clone()
+                };
+                ui.push_id(&note.id, |ui| {
+                    let (row, response) = ui
+                        .allocate_exact_size(vec2(ui.available_width(), 58.), egui::Sense::click());
+                    if response.gained_focus() {
+                        response.scroll_to_me(None);
+                    }
+                    if !ui.is_rect_visible(row) {
+                        return;
+                    }
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::SelectableLabel,
+                            true,
+                            selected,
+                            &title,
+                        )
+                    });
+                    if selected || response.hovered() {
+                        ui.painter().rect_filled(
+                            row,
+                            9.,
+                            if selected {
+                                ui.visuals().selection.bg_fill
+                            } else {
+                                ui.visuals().widgets.inactive.weak_bg_fill
+                            },
+                        );
+                    }
+                    let preview = egui::Rect::from_center_size(
+                        row.left_center() + vec2(23., 0.),
+                        vec2(25., 34.),
+                    );
+                    if let Some(page) = note.pages.first() {
+                        paper_preview(ui, preview, page.template);
+                    }
+                    let text_rect =
+                        egui::Rect::from_min_max(row.min + vec2(48., 11.), row.max - vec2(36., 6.));
+                    let color = if selected {
+                        ui.visuals().hyperlink_color
+                    } else {
+                        ui.visuals().text_color()
+                    };
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
+                        ui.spacing_mut().item_spacing.y = 4.;
+                        ui.add(
+                            egui::Label::new(RichText::new(&title).color(color).font(bold(14.)))
+                                .truncate()
+                                .selectable(false)
+                                .sense(egui::Sense::hover()),
+                        );
+                        let pages = app.t(if count == 1 { "page" } else { "pages" });
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("{count} {pages}"))
+                                    .size(12.)
+                                    .color(muted(ui)),
+                            )
+                            .selectable(false),
+                        );
+                    });
+                    let mut actions = |ui: &mut egui::Ui| {
+                        crate::ui::roomy_menu(ui);
+                        for (name, act) in [
+                            ("Rename", SidebarAction::Rename(i)),
+                            ("Duplicate", SidebarAction::Duplicate(i)),
+                            ("Export", SidebarAction::Export(i)),
+                        ] {
+                            if ui.button(app.t(name)).clicked() {
+                                action = Some(act);
+                                ui.close_menu();
+                            }
+                        }
+                        ui.separator();
+                        ui.menu_button(
+                            RichText::new(app.t("Delete")).color(ui.visuals().error_fg_color),
+                            |ui| {
+                                crate::ui::roomy_menu(ui);
+                                ui.spacing_mut().item_spacing.y = 8.;
+                                ui.label(app.t("Delete this note permanently?"));
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(app.t("Delete")).color(Color32::WHITE),
+                                        )
+                                        .fill(Color32::from_rgb(187, 52, 63)),
+                                    )
+                                    .clicked()
+                                {
+                                    action = Some(SidebarAction::Delete(i));
+                                    ui.close_menu();
+                                }
+                            },
+                        );
+                    };
+                    response.context_menu(&mut actions);
+                    let menu_rect = egui::Rect::from_center_size(
+                        row.right_center() - vec2(18., 0.),
+                        vec2(32., 32.),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(menu_rect)
+                            .layout(Layout::centered_and_justified(egui::Direction::TopDown)),
+                        |ui| {
+                            ui.spacing_mut().button_padding.x = 4.;
+                            egui::menu::menu_custom_button(
+                                ui,
+                                egui::Button::new(RichText::new("•••").color(muted(ui)))
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(egui::Stroke::NONE)
+                                    .min_size(menu_rect.size()),
+                                &mut actions,
+                            )
+                            .response
+                            .on_hover_text(app.t("Options"));
+                        },
+                    );
+                    if response
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(&title)
+                        .clicked()
+                        && !selected
+                    {
+                        action = Some(SidebarAction::Switch(i));
                     }
                 });
-            if let Some(act) = action {
-                match act {
-                    SidebarAction::Switch(i) => app.switch_note(i),
-                    SidebarAction::Export(i) => {
-                        app.switch_note(i);
-                        app.open_export_modal();
-                    }
-                    SidebarAction::Duplicate(i) => {
-                        app.commit_text_edit();
-                        let mut clone = app.complete_note(i);
-                        clone.id = Some(new_id());
-                        clone.title = format!("{} ({})", clone.title, app.t("copy"));
-                        clone.created = now_ms();
-                        clone.modified = now_ms();
-                        clone.pages = clone
-                            .pages
-                            .iter()
-                            .map(|p| duplicate_page(p, new_id))
-                            .collect();
-                        app.add_note(clone);
-                        app.show_toast(app.t("Note duplicated"), None, None);
-                    }
-                    SidebarAction::Rename(i) => {
-                        if let Some(id) = app.notes[i].id.clone() {
-                            app.rename_modal.note_id = id;
-                            app.rename_modal.title = app.notes[i].title.clone();
-                            app.rename_modal.open = true;
-                        }
-                    }
-                    SidebarAction::Delete(i) => app.delete_note(i),
+            }
+            if !found {
+                ui.colored_label(muted(ui), app.t("No matching notes"));
+            }
+        });
+    if let Some(act) = action {
+        match act {
+            SidebarAction::Switch(i) => app.switch_note(i),
+            SidebarAction::Export(i) => {
+                app.switch_note(i);
+                app.open_export_modal();
+            }
+            SidebarAction::Duplicate(i) => {
+                app.commit_text_edit();
+                let mut clone = app.complete_note(i);
+                clone.id = Some(new_id());
+                clone.title = format!("{} ({})", clone.title, app.t("copy"));
+                clone.created = now_ms();
+                clone.modified = now_ms();
+                clone.pages = clone
+                    .pages
+                    .iter()
+                    .map(|p| duplicate_page(p, new_id))
+                    .collect();
+                app.add_note(clone);
+                app.show_toast(app.t("Note duplicated"), None, None);
+            }
+            SidebarAction::Rename(i) => {
+                if let Some(id) = app.notes[i].id.clone() {
+                    app.rename_modal.note_id = id;
+                    app.rename_modal.title = app.notes[i].title.clone();
+                    app.rename_modal.open = true;
                 }
             }
-
-            ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                if app.store.is_ok() && app.save_error.is_none() {
-                    ui.label(
-                        RichText::new(app.t("Saved locally on this device"))
-                            .size(12.)
-                            .color(muted(ui)),
-                    );
-                }
-                if ui.button(app.t("Keyboard shortcuts")).clicked() {
-                    app.show_shortcuts = true;
-                }
-                ui.separator();
-            });
-        });
+            SidebarAction::Delete(i) => app.delete_note(i),
+        }
+    }
 }
 
 enum SidebarAction {

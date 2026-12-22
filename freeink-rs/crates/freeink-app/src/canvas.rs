@@ -1,6 +1,7 @@
 use crate::state::{
     handles, is_selected, new_id, ActiveTool, FreeInkApp, TextEditSession, PAGE_MARGIN,
 };
+use crate::ui::{bar, divider, draw_lines, icon_button, menu_arrow, menu_title, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
     parse_rgba8, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W,
@@ -352,8 +353,8 @@ impl FreeInkApp {
 pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
     let mut fit = false;
     egui::TopBottomPanel::bottom("freeink_statusbar")
-        .exact_height(50.)
-        .frame(crate::ui::bar(ctx))
+        .exact_height(FOOT_HEIGHT)
+        .frame(bar(ctx))
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
                 let compact = ui.available_width() < 630.;
@@ -363,14 +364,14 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 }
                 let total = app.current_note().pages.len();
                 let cur = app.current_page_idx + 1;
-                if ui
-                    .add_enabled(
-                        cur > 1,
-                        egui::Button::new(egui::RichText::new("‹").size(19.)),
-                    )
-                    .on_hover_text(app.t("Previous page"))
+                let arrow = |ui: &mut egui::Ui, side: f32, enabled, name| {
+                    icon_button(ui, enabled, name, |p, c, stroke| {
+                        let side = [[-2.5 * side, -5.], [2.5 * side, 0.], [-2.5 * side, 5.]];
+                        draw_lines(p, c, stroke, &[&side]);
+                    })
                     .clicked()
-                {
+                };
+                if arrow(ui, -1., cur > 1, app.t("Previous page")) {
                     app.go_to_page(app.current_page_idx - 1);
                 }
                 ui.label(if compact {
@@ -378,14 +379,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 } else {
                     format!("{}  {cur} / {total}", app.t("Page"))
                 });
-                if ui
-                    .add_enabled(
-                        cur < total,
-                        egui::Button::new(egui::RichText::new("›").size(19.)),
-                    )
-                    .on_hover_text(app.t("Next page"))
-                    .clicked()
-                {
+                if arrow(ui, 1., cur < total, app.t("Next page")) {
                     app.go_to_page(app.current_page_idx + 1);
                 }
                 if ui
@@ -407,11 +401,12 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     app.mark_changed();
                 }
 
-                ui.separator();
+                divider(ui);
                 let current_tpl = app.current_page().template;
-                let paper_label = format!("{}  ˅", app.t("Paper"));
+                let paper_label = menu_title(app.t("Paper"));
                 let has_paper = app.current_page().pdf.is_none();
                 let paper = |ui: &mut egui::Ui| {
+                    crate::ui::roomy_menu(ui);
                     for (tpl, name) in crate::ui::PAPERS {
                         if ui
                             .selectable_label(current_tpl == tpl, app.t(name))
@@ -436,7 +431,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         ui.close_menu();
                     }
                 };
-                ui.add_enabled_ui(has_paper, |ui| ui.menu_button(paper_label, paper));
+                ui.add_enabled_ui(has_paper, |ui| {
+                    let button = egui::Button::new(paper_label).stroke(Stroke::NONE);
+                    let menu = egui::menu::menu_custom_button(ui, button, paper);
+                    menu_arrow(ui, &menu.response);
+                });
 
                 if ui.available_width() > 400. {
                     ui.colored_label(
@@ -446,7 +445,13 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     fit = ui.button(app.t("Fit")).clicked();
-                    if ui.button("+").on_hover_text(app.t("Zoom in")).clicked() {
+                    let minus: &[[f32; 2]] = &[[-5.5, 0.], [5.5, 0.]];
+                    let plus: &[&[[f32; 2]]] = &[minus, &[[0., -5.5], [0., 5.5]]];
+                    if icon_button(ui, true, app.t("Zoom in"), |p, c, s| {
+                        draw_lines(p, c, s, plus)
+                    })
+                    .clicked()
+                    {
                         app.set_zoom(app.zoom + 0.15);
                     }
                     if ui
@@ -457,7 +462,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.set_zoom(1.);
                         app.pan.x = 0.;
                     }
-                    if ui.button("−").on_hover_text(app.t("Zoom out")).clicked() {
+                    if icon_button(ui, true, app.t("Zoom out"), |p, c, s| {
+                        draw_lines(p, c, s, &[minus])
+                    })
+                    .clicked()
+                    {
                         app.set_zoom(app.zoom - 0.15);
                     }
                 });

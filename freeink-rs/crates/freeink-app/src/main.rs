@@ -208,12 +208,27 @@ impl FreeInkApp {
         })
     }
 
+    fn apply_theme(&self, ctx: &egui::Context) {
+        use egui::{SystemTheme, ThemePreference};
+        let (theme, title_bar) = match self.dark {
+            None => (ThemePreference::System, SystemTheme::SystemDefault),
+            Some(true) => (ThemePreference::Dark, SystemTheme::Dark),
+            Some(false) => (ThemePreference::Light, SystemTheme::Light),
+        };
+        if ctx.options(|o| o.theme_preference) != theme {
+            ctx.set_theme(theme);
+            ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(title_bar));
+        }
+    }
+
     fn draw_workspace(&mut self, ctx: &egui::Context) {
         if self.views.is_empty() {
             self.sidebar_open = ctx.screen_rect().width() >= 1100.;
         }
-        ui_topbar::draw_topbar(self, ctx);
+        self.apply_theme(ctx);
+        // The sidebar comes first: its edge is one line from the top of the window to the bottom.
         ui_sidebar::draw_sidebar(self, ctx);
+        ui_topbar::draw_topbar(self, ctx);
         ui_ribbon::draw_ribbon(self, ctx);
         let ink = self.ink;
         self.use_tool_ink();
