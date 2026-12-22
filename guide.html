@@ -18,7 +18,7 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=2">
   <title>User guide · FreeInk</title>
-  <script src="main.js?v=3" defer></script>
+  <script src="main.js?v=4" defer></script>
 </head>
 <body id="top" class="docs guide" data-title-vi="Hướng dẫn sử dụng · FreeInk" data-description-vi="Tạo sổ, ghi chú trên tài liệu và tra phím tắt của FreeInk trên Windows và Mac.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -65,7 +65,7 @@
           <ol>
             <li data-vi="Bấm + Ghi chú mới hoặc nhấn Ctrl + N. Đặt tên rồi chọn mẫu giấy.">Click + New note or press Ctrl + N. Give the note a title and pick a paper style.</li>
             <li data-vi="Chọn Bút mực và bắt đầu viết. Dùng Thêm trang, Giấy và Vừa trang trên thanh dưới để chỉnh sổ.">Pick the pen and start writing. Use Add page, Paper and Fit on the bottom bar to adjust the notebook.</li>
-            <li data-vi="Tìm theo tên ở danh sách bên trái. Nếu danh sách đang ẩn, bấm nút cạnh logo để mở lại.">Search by title in the left sidebar. The button beside the logo opens the sidebar if it’s hidden.</li>
+            <li data-vi="Tìm theo tên ở danh sách bên trái, không cần gõ dấu. Nếu danh sách đang ẩn, bấm nút cạnh logo để mở lại.">Search by title in the left sidebar, with or without accents. The button beside the logo opens the sidebar if it’s hidden.</li>
           </ol>
           <a href="./#preview"><img id="preview-image" src="assets/freeink-editor.png" width="1300" height="900" alt="FreeInk showing a physics notebook"></a><p data-vi="Mở menu ••• ở góc trên bên phải để đổi ngôn ngữ, giao diện, lực nhấn bút hoặc độ mượt của nét.">Open ••• at the top right to change the language, theme, pen pressure or smoothing.</p>
         </section>
@@ -80,8 +80,8 @@
         <section id="files" class="lesson">
           <div class="number">03</div>
           <h2><span data-vi="PDF, Word và ảnh">PDF, Word and pictures</span></h2>
-          <p data-vi="Nhấn Ctrl + O hoặc thả tệp vào FreeInk. Bạn có thể viết trực tiếp lên PDF. Khi xuất PDF, chữ và đồ họa vector gốc vẫn được giữ nguyên. FreeInk chưa hỗ trợ PDF có mật khẩu hoặc lớn hơn 300 MB.">Press Ctrl + O or drop a file into FreeInk. On a PDF, write directly over the page. Exporting to PDF preserves the original text and vectors. Password-protected files and PDFs over 300 MB are unsupported.</p>
-          <p data-vi="Tài liệu Word (.docx) được chuyển thành văn bản sửa được. Ảnh và bố cục phức tạp sẽ mất khi nhập.">A Word document (.docx) becomes editable text. Complex layouts and pictures are omitted.</p>
+          <p data-vi="Nhấn Ctrl + O hoặc thả tệp vào FreeInk. Bạn có thể viết trực tiếp lên PDF. Khi xuất PDF, chữ và đồ họa vector gốc vẫn được giữ nguyên. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. FreeInk chưa mở được PDF lớn hơn 300 MB.">Press Ctrl + O or drop a file into FreeInk. On a PDF, write directly over the page. Exporting to PDF preserves the original text and vectors. If a PDF has a password, FreeInk asks for it. PDFs over 300 MB are unsupported.</p>
+          <p data-vi="Tài liệu Word (.docx) được chuyển thành văn bản sửa được. Ảnh, số thứ tự và hàng của bảng được giữ lại. Bố cục phức tạp sẽ mất khi nhập.">A Word document (.docx) becomes editable text. Pictures, list numbers and table rows come along. Complex layouts are omitted.</p>
           <p data-vi="Dán ảnh bằng Ctrl + V hoặc thả tệp PNG, JPG, WebP hay GIF. Kéo góc để đổi kích thước. Giữ Shift khi kéo góc để thay đổi tỉ lệ.">Paste a picture with Ctrl + V or drop in a PNG, JPG, WebP or GIF. Drag a corner to resize. Hold Shift at a corner to change the proportions.</p>
         </section>
         <section id="save" class="lesson">
@@ -95,8 +95,9 @@
         <section id="keys" class="lesson">
           <div class="number">05</div>
           <h2><span data-vi="Phím tắt">Keyboard shortcuts</span></h2>
-          <p data-vi="Trên Mac, dùng Cmd thay cho Ctrl. Giữ phím cách và kéo để di chuyển trang.">On a Mac, use Cmd instead of Ctrl. Hold Space and drag to pan.</p><dl class="keys">
-            <div><dt data-vi="Bút mực / Bút chì / Bút đánh dấu">Pen / Pencil / Highlighter</dt><dd><kbd>P / K / H</kbd></dd></div>
+          <p data-vi="Trên Mac, dùng Cmd thay cho Ctrl. Giữ phím cách và kéo để di chuyển trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to.">On a Mac, use Cmd instead of Ctrl. Hold Space and drag to pan. On a touch screen, move and zoom with two fingers.</p><dl class="keys">
+            <div><dt data-vi="Bút mực / Bút chì / Bút đánh dấu">Pen / Pencil / Highlighter</dt><dd><kbd>P, B / K / H</kbd></dd></div>
+            <div><dt data-vi="Nét mảnh hơn / dày hơn">Thinner / Thicker</dt><dd><kbd>[ / ]</kbd></dd></div>
             <div><dt data-vi="Tẩy / Tẩy từng phần">Eraser / Pixel eraser</dt><dd><kbd>E / Shift + E</kbd></dd></div>
             <div><dt data-vi="Khoanh chọn / Hình dạng / Văn bản / Di chuyển">Lasso / Shapes / Text / Pan</dt><dd><kbd>L / S / T / V</kbd></dd></div>
             <div><dt data-vi="Kéo trang khi đang vẽ">Pan while drawing</dt><dd><kbd>Space</kbd></dd></div>
@@ -109,7 +110,7 @@
             <div><dt data-vi="Hoàn tác / Làm lại">Undo / Redo</dt><dd><kbd>Ctrl + Z / Ctrl + Shift + Z</kbd></dd></div>
             <div><dt data-vi="Chọn tất cả / Nhân bản">Select all / Duplicate</dt><dd><kbd>Ctrl + A / Ctrl + D</kbd></dd></div>
             <div><dt data-vi="Xóa phần đã chọn">Delete selection</dt><dd><kbd>Delete</kbd></dd></div>
-            <div><dt data-vi="Dán ảnh">Paste picture</dt><dd><kbd>Ctrl + V</kbd></dd></div>
+            <div><dt data-vi="Sao chép / Cắt / Dán">Copy / Cut / Paste</dt><dd><kbd>Ctrl + C / X / V</kbd></dd></div>
           </dl>
         </section>
 
