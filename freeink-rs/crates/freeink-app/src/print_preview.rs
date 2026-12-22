@@ -12,7 +12,7 @@ use windows::core::{
 };
 use windows::Foundation::{AsyncOperationCompletedHandler, IAsyncOperation, TypedEventHandler};
 use windows::Graphics::Printing::*;
-use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_UNEXPECTED};
+use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_UNEXPECTED, RPC_S_CALLPENDING};
 use windows::Win32::Graphics::Direct2D::{Common::*, *};
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::*;
@@ -40,8 +40,6 @@ struct Job {
     current: usize,
     answer: Sender<std::result::Result<Printed, String>>,
     busy: Arc<AtomicBool>,
-    /// The window is on the screen and asked what to print.
-    opened: AtomicBool,
     /// The window asked for the pages.
     asked: AtomicBool,
     ctx: egui::Context,
@@ -73,7 +71,6 @@ pub fn open(ctx: &egui::Context, title: &str, pages: &[Page], current: usize) ->
         current,
         answer,
         busy: busy.clone(),
-        opened: AtomicBool::new(false),
         asked: AtomicBool::new(false),
         ctx: ctx.clone(),
     });
@@ -90,7 +87,6 @@ fn show(job: Arc<Job>) -> Result<()> {
             |_: &Option<PrintManager>, args: &Option<PrintTaskRequestedEventArgs>| {
                 let job = NEWEST.lock().unwrap().clone();
                 if let (Some(job), Some(args)) = (job, args) {
-                    job.opened.store(true, Relaxed);
                     if let Err(e) = offer(&job, args) {
                         job.tell(Err(e.message()));
                     }
@@ -103,16 +99,14 @@ fn show(job: Arc<Job>) -> Result<()> {
     *NEWEST.lock().unwrap() = Some(job.clone());
     let shown: IAsyncOperation<bool> = unsafe { interop.ShowPrintUIForWindowAsync(window)? };
     let _ = shown.SetCompleted(&AsyncOperationCompletedHandler::new(move |shown, _| {
-        if !shown.is_some_and(|s| s.GetResults().unwrap_or(false)) {
-            if job.opened.load(Relaxed) {
-                // Windows stopped waiting for an answer, but leaves the window open. The older
-                // one would come on top of it.
-                job.tell(Err(
-                    "The print window is not ready. Close it and print again".into(),
-                ));
-            } else {
-                job.no_window();
-            }
+        match shown.map(|s| s.GetResults()) {
+            Some(Ok(true)) => {}
+            // Windows stopped waiting for `offer`, but leaves the window open. The older one would
+            // open as well.
+            Some(Err(e)) if e.code() == RPC_S_CALLPENDING => job.tell(Err(
+                "The print window is not ready. Close it and print again".into(),
+            )),
+            _ => job.no_window(),
         }
         Ok(())
     }));
@@ -558,7 +552,6 @@ mod tests {
                 current: 0,
                 answer: std::sync::mpsc::channel().0,
                 busy: Default::default(),
-                opened: Default::default(),
                 asked: Default::default(),
                 ctx: Default::default(),
             };
