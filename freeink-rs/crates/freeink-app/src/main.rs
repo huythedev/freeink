@@ -338,6 +338,11 @@ fn main() -> eframe::Result<()> {
             .with_maximized(cfg!(windows))
             .with_icon(icon),
         renderer: eframe::Renderer::Wgpu,
+        // Every frame that waits for the screen makes the ink trail the pen. The default is 2.
+        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
+            desired_maximum_frame_latency: Some(1),
+            ..Default::default()
+        },
         ..Default::default()
     };
 

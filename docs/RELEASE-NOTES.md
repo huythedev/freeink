@@ -16,6 +16,7 @@
 - FreeInk opens at once, however many notes you have. With 50 notes of 20 pages it took 1.7 seconds and 500 MB of memory; now 0.3 seconds and 131 MB.
 - Notes take about half the space on your disk after you edit them. They look the same.
 - Pages with many partly erased shapes, texts and pictures no longer slow down the pen.
+- Ink reaches the screen up to one frame sooner while you write.
 - Exporting all pages as pictures uses the whole processor.
 
 ## Fixes
@@ -47,7 +48,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - **Dùng hai ngón để di chuyển và phóng to trang** trên màn hình cảm ứng. Trên touchpad, chụm hai ngón để phóng to. Bàn tay đặt cạnh bút không làm trang chạy.
 - **Cập nhật an toàn hơn.** Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.
 - **Mở tệp ngay từ thư mục.** Bấm chuột phải vào PDF rồi chọn **Mở bằng ▸ FreeInk**. Trên Mac, nay bấm đúp vào tệp `.freeink` cũng mở được.
-- **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Xuất mọi trang thành ảnh cũng nhanh hơn.
+- **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Mực hiện sớm hơn tới một khung hình khi viết. Xuất mọi trang thành ảnh cũng nhanh hơn.
 - **Sửa lỗi:** Hoàn tác và Làm lại nay chuyển tới trang vừa thay đổi. Trước đây một nét ở trang khác có thể mất mà bạn không thấy.
 - **Sửa lỗi:** trên trang PDF dài, ảnh mới chèn có thể nằm ngoài màn hình.
 - **Sửa lỗi:** xuất mọi trang thành ảnh ghi đè ảnh cũ trùng tên. Nay ảnh mới có tên khác.
