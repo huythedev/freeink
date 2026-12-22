@@ -730,7 +730,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 };
                 let size = app.eraser_width as f32 * app.zoom;
                 let path: Vec<Pos2> = app.live_erase_pts.iter().map(at).collect();
-                let shade = Color32::from_rgba_unmultiplied(150, 165, 190, 110);
+                let shade = Color32::from_rgba_premultiplied(60, 67, 80, 110);
                 painter.add(egui::Shape::line(path, Stroke::new(size, shade)));
                 let edge = Stroke::new(1.5_f32, Color32::from_rgb(91, 108, 134));
                 painter.circle_stroke(at(last), size / 2.0, edge);
@@ -751,11 +751,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         painter.rect_stroke(frame, 0.0, stroke, egui::StrokeKind::Middle);
                     }
                     ShapeKind::Ellipse => {
-                        painter.add(egui::Shape::ellipse_stroke(
-                            frame.center(),
-                            frame.size() / 2.0,
-                            stroke,
-                        ));
+                        let edge = (0..90).map(|i| {
+                            let turn = i as f32 * std::f32::consts::TAU / 90.0;
+                            frame.center() + frame.size() / 2.0 * Vec2::angled(turn)
+                        });
+                        painter.add(egui::Shape::closed_line(edge.collect(), stroke));
                     }
                     ShapeKind::Triangle => {
                         let corners = vec![at((x + x2) / 2.0, y), b, at(x, y2)];
