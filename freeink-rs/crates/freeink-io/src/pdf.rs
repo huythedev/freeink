@@ -63,7 +63,34 @@ impl PdfWriter {
         self.put(id, format!("<</Length {}>>", bytes.len()), Some(bytes));
         id
     }
-    fn finish(self) -> Vec<u8> {
+    /// Pack the drawings, which are text and take most of the file. Nothing is lost.
+    fn pack_streams(&mut self) {
+        let objects = &mut self.objects[..];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let share = objects.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            for objects in objects.chunks_mut(share) {
+                scope.spawn(move || {
+                    for obj in objects.iter_mut().flatten() {
+                        let Some(bytes) = obj.bytes.as_mut() else {
+                            continue;
+                        };
+                        if obj.dict.contains("/Filter ") {
+                            continue;
+                        }
+                        let packed = pack(bytes);
+                        obj.dict = obj.dict.replace(
+                            &format!("/Length {}", bytes.len()),
+                            &format!("/Filter /FlateDecode /Length {}", packed.len()),
+                        );
+                        *bytes = packed;
+                    }
+                });
+            }
+        });
+    }
+    fn finish(mut self) -> Vec<u8> {
+        self.pack_streams();
         let mut out = Vec::new();
         let mut offsets = vec![0usize; self.objects.len()];
         out.extend_from_slice(b"%PDF-1.4\n%FreeInk vector\n");
@@ -94,6 +121,12 @@ impl PdfWriter {
         );
         out
     }
+}
+
+fn pack(bytes: &[u8]) -> Vec<u8> {
+    let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+    let written = z.write_all(bytes).and_then(|()| z.finish());
+    written.expect("writing to memory cannot fail")
 }
 
 /// Size and number of colors of a JPEG, from its frame header.
@@ -149,17 +182,13 @@ fn write_image(w: &mut PdfWriter, src: &str) -> Result<usize, IoError> {
     let img = image::load_from_memory(&raw)
         .map_err(|e| IoError::Image(e.to_string()))?
         .to_rgba8();
-    let pack = |bytes: Vec<u8>| {
-        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
-        z.write_all(&bytes)?;
-        z.finish()
-    };
     let (width, height) = img.dimensions();
-    let rgb = pack(img.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect())?;
+    let rgb: Vec<u8> = img.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb = pack(&rgb);
     if img.pixels().all(|p| p[3] == 255) {
         return Ok(put(width, height, "DeviceRGB", "FlateDecode", rgb));
     }
-    let alpha = pack(img.pixels().map(|p| p[3]).collect())?;
+    let alpha = pack(&img.pixels().map(|p| p[3]).collect::<Vec<_>>());
     let alpha = put(width, height, "DeviceGray", "FlateDecode", alpha);
     let color = format!("DeviceRGB /SMask {alpha} 0 R");
     Ok(put(width, height, &color, "FlateDecode", rgb))

@@ -366,9 +366,9 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
         },
     )
     .unwrap();
-    let text = String::from_utf8_lossy(&pdf);
-    assert!(text.starts_with("%PDF-1.4"));
-    assert!(text.contains("/BM /Multiply"));
+    assert!(pdf.starts_with(b"%PDF-1.4"));
+    let text = unpacked(&pdf);
+    assert!(text.contains("/BM/Multiply"));
     assert!(text.contains("/SMask"));
     assert!(text.contains("72 0 m 72 1056 l S"));
 
@@ -380,7 +380,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
         },
     )
     .unwrap();
-    assert!(!String::from_utf8_lossy(&no_bg).contains("72 0 m 72 1056 l S"));
+    assert!(!unpacked(&no_bg).contains("72 0 m 72 1056 l S"));
 }
 
 #[test]
@@ -551,9 +551,9 @@ fn pdf_text_keeps_vietnamese_letters() {
     if let Ok(out) = std::env::var("PDF_OUT") {
         std::fs::write(&out, &pdf).unwrap();
     }
-    let pdf = String::from_utf8_lossy(&pdf);
+    let pdf = unpacked(&pdf);
     // "ế" (U+1EBF) can be copied and searched.
-    assert!(pdf.contains("/Subtype /Type3") && pdf.contains("<1EBF> endbfchar"));
+    assert!(pdf.contains("/Subtype/Type3") && pdf.contains("<1EBF> endbfchar"));
     // Every letter is there, and none is an empty drawing (machines without fonts have none).
     if engine.font_system.db().faces().next().is_some() {
         let clusters = engine.outlines("Tiếng Việt đường", 700.0, 26.0, 400);
@@ -562,6 +562,16 @@ fn pdf_text_keeps_vietnamese_letters() {
             .iter()
             .all(|c| c.text == " " || !c.outline.is_empty()));
     }
+}
+
+/// Everything in a PDF as text, with its drawings.
+fn unpacked(pdf: &[u8]) -> String {
+    let mut doc = lopdf::Document::load_mem(pdf).unwrap();
+    doc.decompress();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    assert!(pdf.len() < out.len(), "exported files are packed");
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Three pages of text: plain, turned with an offset crop, and a wide slide.
