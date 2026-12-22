@@ -9,7 +9,7 @@
 - **PDFs with a password** open. FreeInk asks for it. The note keeps a copy without the password.
 - **Two fingers move and zoom the page** on a touch screen, and pinching on a touchpad zooms. A hand resting beside the pen does neither.
 - **Safer updates.** If a later version does not run on your computer, FreeInk goes back to this one by itself.
-- **On a Mac, double-click a `.freeink` file** to open it.
+- **Open files from your folders.** Right-click a PDF and choose **Open with ▸ FreeInk**. On a Mac, double-clicking a `.freeink` file works now, too.
 
 ## Faster
 
@@ -46,7 +46,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - **Mở được PDF có mật khẩu.** FreeInk sẽ hỏi mật khẩu. Ghi chú giữ một bản sao không còn mật khẩu.
 - **Dùng hai ngón để di chuyển và phóng to trang** trên màn hình cảm ứng. Trên touchpad, chụm hai ngón để phóng to. Bàn tay đặt cạnh bút không làm trang chạy.
 - **Cập nhật an toàn hơn.** Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.
-- **Trên Mac, bấm đúp vào tệp `.freeink`** để mở.
+- **Mở tệp ngay từ thư mục.** Bấm chuột phải vào PDF rồi chọn **Mở bằng ▸ FreeInk**. Trên Mac, nay bấm đúp vào tệp `.freeink` cũng mở được.
 - **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Xuất mọi trang thành ảnh cũng nhanh hơn.
 - **Sửa lỗi:** Hoàn tác và Làm lại nay chuyển tới trang vừa thay đổi. Trước đây một nét ở trang khác có thể mất mà bạn không thấy.
 - **Sửa lỗi:** trên trang PDF dài, ảnh mới chèn có thể nằm ngoài màn hình.

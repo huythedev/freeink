@@ -10,6 +10,7 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
 const KIND: &str = "FreeInk.Native";
+const PDF_PROGRAMS: &str = r"Software\Classes\.pdf\OpenWithProgids";
 /// Written by `installer/windows.iss`.
 const INSTALLED: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Uninstall\org.freeink.native_is1";
@@ -76,12 +77,13 @@ pub fn show_version(program: &Path) -> Result<()> {
 }
 
 /// Take over `.freeink` files, unless another program that still exists opens them: the old
-/// installed app passes them on to this one.
+/// installed app passes them on to this one. PDFs only get this app in their "Open with" menu.
 pub fn register(program: &Path) -> Result<()> {
     let command_key = format!(r"{KIND}\shell\open\command");
     let command = format!("\"{}\" \"%1\"", program.display());
     let kind = class(".freeink").unwrap_or_default();
-    if kind == KIND && class(&command_key).as_deref() == Some(&command) {
+    let listed = read(HKEY_CURRENT_USER, PDF_PROGRAMS, KIND).is_some();
+    if kind == KIND && class(&command_key).as_deref() == Some(&command) && listed {
         return Ok(());
     }
     if !kind.is_empty() && kind != KIND {
@@ -101,6 +103,7 @@ pub fn register(program: &Path) -> Result<()> {
     )?;
     write_class(&command_key, &command)?;
     write_class(".freeink", KIND)?;
+    write(PDF_PROGRAMS, KIND, "")?;
     // SAFETY: this event takes no data.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     Ok(())

@@ -157,6 +157,16 @@ jobs:
                 <key>CFBundleTypeRole</key>
                 <string>Editor</string>
               </dict>
+              <dict>
+                <key>LSItemContentTypes</key>
+                <array>
+                  <string>com.adobe.pdf</string>
+                </array>
+                <key>CFBundleTypeRole</key>
+                <string>Viewer</string>
+                <key>LSHandlerRank</key>
+                <string>Alternate</string>
+              </dict>
             </array>
           </dict>
           </plist>

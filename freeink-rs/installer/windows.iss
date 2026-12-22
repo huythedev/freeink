@@ -49,8 +49,9 @@ Name: "{autoprograms}\FreeInk"; Filename: "{app}\FreeInk.exe"
 Name: "{autodesktop}\FreeInk"; Filename: "{app}\FreeInk.exe"; Tasks: desktopicon
 
 [Registry]
-; The app writes this when it starts.
+; The app writes these when it starts, too, for those who did not install it.
 Root: HKCU; Subkey: "Software\Classes\FreeInk.Native"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "FreeInk.Native"; ValueData: ""; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\FreeInk.exe"; Description: "{cm:LaunchProgram,FreeInk}"; Flags: nowait postinstall skipifsilent

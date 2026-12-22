@@ -210,6 +210,7 @@ async function native([older,newer]){
   fs.writeFileSync(file,JSON.stringify({app:'FreeInk',version:2,note:{title:'Từ Explorer',pages:[{template:'ruled',items:[]}]}}));
   powershell(`Start-Process '${file}'`);
   await until('a double-clicked file opens',async()=>(await savedNotes(database)).notes.some(n=>n.title==='Từ Explorer'),60);
+  assert(forPdfs(),'PDFs can be opened with it');
   powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await until('the app closes',()=>ended,30);
   await until('the newer app is in place',()=>sha(program)===sha(newer),60);
@@ -224,6 +225,7 @@ async function native([older,newer]){
   console.log('The native app updated itself.');server.close();
 }
 
+const forPdfs=()=>powershell("(Get-Item 'HKCU:\\Software\\Classes\\.pdf\\OpenWithProgids').Property").stdout.includes('FreeInk.Native');
 const install=file=>spawnSync(path.resolve(file),['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status;
 
 /** Install the native app, use it, install it again while it is open, and uninstall it. */
@@ -251,6 +253,7 @@ async function setup([file]){
   powershell(`Start-Process '${note}'`);
   const arrived=async()=>(await savedNotes(database)).notes.some(n=>n.title==='Đã cài đặt');
   await until('a double-clicked file opens',arrived,60);await wait(1500);picture('2-installed');
+  assert(forPdfs(),'PDFs can be opened with it');
 
   const before=fs.statSync(program).ctimeMs;
   assert.equal(install(file),0,'installs over an open app');
@@ -259,6 +262,7 @@ async function setup([file]){
   const uninstall=path.join(path.dirname(program),'unins000.exe');
   assert.equal(spawnSync(uninstall,['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status,0);
   await until('nothing is left of the app',()=>!fs.existsSync(path.dirname(program))&&!fs.existsSync(shortcut)&&!listed()&&!running(),60);
+  assert(!forPdfs(),'PDFs are no longer offered to it');
   assert(await arrived(),'uninstalling keeps the notes');
 }
 
