@@ -2763,6 +2763,21 @@ mod tests {
     }
 
     #[test]
+    fn a_print_job_that_crashed_does_not_block_the_next() {
+        let mut app = app();
+        let (job, printing) = std::sync::mpsc::channel();
+        app.printing = Some(printing);
+        app.poll_printing();
+        assert!(
+            app.printing.is_some() && app.toast.is_none(),
+            "still running"
+        );
+        drop(job);
+        app.poll_printing();
+        assert!(app.printing.is_none() && app.toast.is_some());
+    }
+
+    #[test]
     fn everything_but_the_paper_is_selected_and_copied() {
         let mut app = app();
         app.add_note(Note::new("n".into(), "all", PageTemplate::Blank, 1));

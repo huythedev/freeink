@@ -144,6 +144,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Printing…" => "Đang in…",
         "Sent to the printer" => "Đã gửi tới máy in",
         "Could not print: {error}" => "Không in được: {error}",
+        "The print job stopped" => "Việc in bị dừng giữa chừng",
         "No printer is set up" => "Chưa cài máy in nào",
         "Undo / Redo" => "Hoàn tác / Làm lại",
         "Delete selection" => "Xóa phần đã chọn",

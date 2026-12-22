@@ -26,8 +26,11 @@ impl FreeInkApp {
 
     /// Tell how the print job in the background ended.
     pub fn poll_printing(&mut self) {
-        let Some(result) = self.printing.as_ref().and_then(|p| p.try_recv().ok()) else {
-            return;
+        use std::sync::mpsc::TryRecvError;
+        let result = match self.printing.as_ref().map(|p| p.try_recv()) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(result)) => result,
+            Some(Err(TryRecvError::Disconnected)) => Err("The print job stopped".into()),
         };
         self.printing = None;
         let text = match result {
