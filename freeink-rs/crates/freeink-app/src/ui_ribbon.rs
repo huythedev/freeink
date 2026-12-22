@@ -207,6 +207,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         let name = match tool {
             Some(ObjectEraser) => app.t("Object eraser"),
             Some(PixelEraser) => app.t("Pixel eraser"),
+            None => app.t("Ruler: draw straight lines"),
             _ => label,
         };
         resp.widget_info(|| {
@@ -371,7 +372,8 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
         app.color_picker.open = !app.color_picker.open;
     }
     ui.separator();
-    let label = app.t("Width");
+    let is_text = app.tool == ActiveTool::Text;
+    let label = app.t(if is_text { "Size" } else { "Width" });
     if ui.available_width() > 218. {
         ui.label(&label);
     }
@@ -384,6 +386,11 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     ui.visuals_mut().selection.bg_fill = accent;
     let slider = if app.tool == ActiveTool::PixelEraser {
         egui::Slider::new(&mut app.eraser_width, 2.0..=100.)
+    } else if is_text {
+        // An opened file may hold larger letters; showing them must not shrink them.
+        egui::Slider::new(&mut app.width, 8.0..=96.)
+            .step_by(1.)
+            .clamping(egui::SliderClamping::Edits)
     } else {
         egui::Slider::new(&mut app.width, 1.0..=24.)
     };

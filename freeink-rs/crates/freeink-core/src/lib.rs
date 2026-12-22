@@ -10,7 +10,7 @@ pub use color::{hex_to_hsv, hsv_to_hex, normalize_hex, parse_rgba8, Hsv};
 pub use history::{HistorySnapshot, HistoryStack, PageSnapshot};
 pub use hit::{
     duplicate_item, duplicate_page, hit_image, hit_item, item_bounds, move_item, point_in_polygon,
-    point_segment_distance,
+    point_segment_distance, TextHeight,
 };
 pub use i18n::{tr, tr_fmt, tr_message, Language};
 pub use image_tools::{

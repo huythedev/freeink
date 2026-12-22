@@ -1,5 +1,6 @@
 use crate::IoError;
 use freeink_core::{Item, Note, Page, PageTemplate, LIMITS};
+use freeink_render::TextEngine;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::fs::File;
@@ -13,10 +14,10 @@ use zip::ZipArchive;
 const MAX_DOCX_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_ZIP_ENTRIES: usize = 5_000;
 
-/// Pure-Rust DOCX importer reading `word/document.xml` safely with bounded zip
+/// Pure-Rust DOCX importer (text only) reading `word/document.xml` safely with bounded zip
 /// expansion and text limits. Reflows paragraphs, headings, and table rows into
 /// editable FreeInk text boxes.
-pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
+pub fn import_docx_file(path: &Path, engine: &mut TextEngine) -> Result<Note, IoError> {
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() || meta.len() > MAX_DOCX_BYTES {
         return Err(IoError::Invalid(
@@ -45,77 +46,10 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
     archive
         .by_name("word/document.xml")
         .map_err(|_| IoError::Invalid("Invalid DOCX archive: missing word/document.xml".into()))?
+        .take(LIMITS.zip_bytes) // the size in the archive's own list can be false
         .read_to_string(&mut xml)?;
 
-    let mut reader = Reader::from_str(&xml);
-    reader.config_mut().trim_text(false);
-    let mut buf = Vec::new();
-    let mut in_p = false;
-    let mut in_t = false;
-    let mut is_heading = false;
-    let mut current_text = String::new();
-    let mut blocks: Vec<(String, bool)> = Vec::new();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"w:p" {
-                    in_p = true;
-                    is_heading = false;
-                    current_text.clear();
-                } else if name.as_ref() == b"w:t" && in_p {
-                    in_t = true;
-                } else if name.as_ref() == b"w:pStyle" && in_p {
-                    for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"w:val" {
-                            let val = String::from_utf8_lossy(&attr.value);
-                            if val.starts_with("Heading") || val == "Title" {
-                                is_heading = true;
-                            }
-                        }
-                    }
-                }
-            }
-            Ok(Event::Empty(e)) => {
-                if e.name().as_ref() == b"w:pStyle" && in_p {
-                    for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"w:val" {
-                            let val = String::from_utf8_lossy(&attr.value);
-                            if val.starts_with("Heading") || val == "Title" {
-                                is_heading = true;
-                            }
-                        }
-                    }
-                }
-            }
-            Ok(Event::Text(e)) if in_t => {
-                if let Ok(text) = e.unescape() {
-                    current_text.push_str(&text);
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"w:t" {
-                    in_t = false;
-                } else if name.as_ref() == b"w:p" && in_p {
-                    in_p = false;
-                    let trimmed = current_text
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    if !trimmed.is_empty() {
-                        blocks.push((trimmed, is_heading));
-                    }
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(IoError::Invalid(format!("Malformed DOCX XML: {e}"))),
-            _ => {}
-        }
-        buf.clear();
-    }
-
+    let blocks = read_blocks(&xml)?;
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -128,7 +62,8 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
 
     let mut pages = Vec::new();
     let mut page = Page::new(PageTemplate::Blank);
-    let mut y = 64.0_f64;
+    let top = 64.0_f64;
+    let mut y = top;
     let margin = 55.0_f64;
     let content_w = 706.0_f64;
     let bottom = 990.0_f64;
@@ -139,32 +74,36 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
         if total_chars > LIMITS.text {
             return Err(IoError::Invalid("DOCX text exceeds import limit".into()));
         }
-        let size = if heading { 25.0 } else { 19.0 };
-        let est_chars_per_line = (content_w / (size * 0.52)).max(12.0) as usize;
-        let est_lines = (text.chars().count() / est_chars_per_line).max(1) as f64;
-        let block_h = est_lines * size * 1.44 + 12.0;
-        if y + block_h > bottom && !page.items.is_empty() {
-            pages.push(page);
-            if pages.len() >= LIMITS.pages {
-                return Err(IoError::Invalid(
-                    "DOCX exceeds the 2,000-page import limit".into(),
-                ));
+        let (size, weight) = if heading { (25.0, 600) } else { (19.0, 400) };
+        let mut rest = text.as_str();
+        while !rest.is_empty() {
+            // A paragraph longer than a page continues on the next one.
+            let (len, height) = engine.fit(rest, content_w, size, weight, bottom - top);
+            if y + height > bottom && !page.items.is_empty() {
+                pages.push(page);
+                if pages.len() >= LIMITS.pages {
+                    return Err(IoError::Invalid(
+                        "DOCX exceeds the 2,000-page import limit".into(),
+                    ));
+                }
+                page = Page::new(PageTemplate::Blank);
+                y = top;
             }
-            page = Page::new(PageTemplate::Blank);
-            y = 64.0;
+            let (part, after) = rest.split_at(len);
+            page.items.push(Arc::new(Item::Text {
+                id: Some(Uuid::new_v4().to_string()),
+                text: part.trim().into(),
+                x: margin,
+                y,
+                w: content_w,
+                size,
+                weight,
+                color: "#273449".into(),
+                erasures: Vec::new(),
+            }));
+            y += height + 12.0;
+            rest = after.trim_start();
         }
-        page.items.push(Arc::new(Item::Text {
-            id: Some(Uuid::new_v4().to_string()),
-            text,
-            x: margin,
-            y,
-            w: content_w,
-            size,
-            weight: if heading { 600 } else { 400 },
-            color: "#273449".into(),
-            erasures: Vec::new(),
-        }));
-        y += block_h;
     }
     pages.push(page);
 
@@ -175,4 +114,67 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
         modified: now_ms,
         pages,
     })
+}
+
+/// Paragraphs of `word/document.xml`, and whether each is a heading.
+fn read_blocks(xml: &str) -> Result<Vec<(String, bool)>, IoError> {
+    fn finish(text: &mut String, heading: bool, blocks: &mut Vec<(String, bool)>) {
+        let lines = text
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
+        let block = lines.collect::<Vec<_>>().join("\n");
+        if !block.trim().is_empty() {
+            blocks.push((block.trim().into(), heading));
+        }
+        text.clear();
+    }
+    let mut reader = Reader::from_str(xml);
+    let mut blocks = Vec::new();
+    let mut text = String::new();
+    let (mut in_text, mut heading) = (false, false);
+    // Text boxes are inside a paragraph and have their own.
+    let mut depth = 0;
+    loop {
+        let event = reader.read_event();
+        match event.map_err(|e| IoError::Invalid(format!("Malformed DOCX XML: {e}")))? {
+            // The same text box again, for old programs.
+            Event::Start(e) if e.name().as_ref() == b"mc:Fallback" => {
+                let end = e.to_end().into_owned();
+                reader
+                    .read_to_end(end.name())
+                    .map_err(|e| IoError::Invalid(format!("Malformed DOCX XML: {e}")))?;
+            }
+            Event::Start(e) if e.name().as_ref() == b"w:p" => {
+                finish(&mut text, heading, &mut blocks);
+                heading = false;
+                depth += 1;
+            }
+            Event::End(e) if e.name().as_ref() == b"w:p" => {
+                finish(&mut text, heading, &mut blocks);
+                heading = false;
+                depth -= 1;
+            }
+            Event::End(e) if e.name().as_ref() == b"w:t" => in_text = false,
+            Event::Text(e) if in_text => {
+                if let Ok(part) = e.unescape() {
+                    text.push_str(&part);
+                }
+            }
+            Event::Start(e) | Event::Empty(e) if depth > 0 => match e.name().as_ref() {
+                b"w:t" => in_text = true,
+                b"w:tab" => text.push(' '),
+                b"w:br" | b"w:cr" => text.push('\n'),
+                b"w:noBreakHyphen" => text.push('-'),
+                b"w:pStyle" => {
+                    let style = e.attributes().flatten();
+                    heading |= style
+                        .filter(|a| a.key.as_ref() == b"w:val")
+                        .any(|a| a.value.starts_with(b"Heading") || a.value.as_ref() == b"Title");
+                }
+                _ => {}
+            },
+            Event::Eof => return Ok(blocks),
+            _ => {}
+        }
+    }
 }

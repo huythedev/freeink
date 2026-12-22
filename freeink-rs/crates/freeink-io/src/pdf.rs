@@ -9,9 +9,7 @@ use crate::IoError;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use flate2::{write::ZlibEncoder, Compression};
 use freeink_core::{parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W};
-use freeink_ink::{
-    outline, InkTool, Point2, RawSample, Ribbon, SmoothingLevel, StrokeStyle, PATH_BATCH_SIZE,
-};
+use freeink_ink::{outline, InkTool, Point2, RawSample, Ribbon, StrokeStyle, PATH_BATCH_SIZE};
 use freeink_render::{OutlineCommand, TextCluster, TextEngine, TEXT_EM};
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -627,21 +625,9 @@ fn wrap_masked(
     let mut mask_path = format!("q 1 g 0 0 816 {height} re f Q\n");
     for m in erasures {
         let aspect = m.aspect.unwrap_or(1.0);
-        let pts: Vec<RawSample> = m
-            .points
-            .iter()
-            .map(|p| RawSample::new(p.x, p.y / aspect, 0.5))
-            .collect();
+        let (points, style) = m.stroke();
         let _ = writeln!(mask_path, "q 1 0 0 {aspect:.12} 0 0 cm");
-        mask_path.push_str(&pressure_stroke_stream(
-            &pts,
-            StrokeStyle {
-                tool: InkTool::Pen,
-                width: m.width,
-                smoothing: SmoothingLevel::Off,
-            },
-            "#000000",
-        ));
+        mask_path.push_str(&pressure_stroke_stream(&points, style, "#000000"));
         mask_path.push_str("Q\n");
     }
     let mask_id = w.alloc();
@@ -669,11 +655,10 @@ fn wrap_masked(
     let item_id = w.alloc();
     let item_name = format!("Item{}", xrefs.len());
     let item_bytes = cmd.into_bytes();
+    // `cmd` shows at most one object, the newest. Listing all of them made huge files.
     let xobj_refs = xrefs
-        .iter()
-        .map(|(n, id)| format!("/{n} {id} 0 R"))
-        .collect::<Vec<_>>()
-        .join(" ");
+        .last()
+        .map_or(String::new(), |(n, id)| format!("/{n} {id} 0 R"));
     w.put(
         item_id,
         format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 {height}] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</Font {fonts_id} 0 R /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R>> /XObject <<{xobj_refs}>>>> /Length {}>>", item_bytes.len()),

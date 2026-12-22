@@ -28,13 +28,9 @@ pub struct ImportedImage {
     pub h: u32,
 }
 
-/// 1:1 port of `sanitizeFileName` in `desktop-files.js`.
+/// A title as a file name that Windows and Mac accept. The caller adds the ending.
 pub fn sanitize_file_name(name: &str, fallback: &str) -> String {
-    let base = Path::new(name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("");
-    let cleaned: String = base
+    let cleaned: String = name
         .chars()
         .map(|c| {
             if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
@@ -48,8 +44,16 @@ pub fn sanitize_file_name(name: &str, fallback: &str) -> String {
         .collect();
     let trimmed = cleaned.trim_start_matches('.').trim();
     let limited: String = trimmed.chars().take(120).collect();
+    // Windows keeps these for devices, also with an ending.
+    let device = limited.split('.').next().unwrap_or("").trim_end();
+    let device = device.to_ascii_uppercase();
+    let numbered = device.len() == 4
+        && (device.starts_with("COM") || device.starts_with("LPT"))
+        && device.ends_with(|c: char| c.is_ascii_digit());
     if limited.is_empty() {
         fallback.to_string()
+    } else if numbered || ["CON", "PRN", "AUX", "NUL"].contains(&device.as_str()) {
+        format!("_{limited}")
     } else {
         limited
     }

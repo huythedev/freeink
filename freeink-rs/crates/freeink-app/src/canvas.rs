@@ -3,8 +3,7 @@ use crate::state::{
 };
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
-    hit_item, item_bounds, parse_rgba8, point_in_polygon, BoxRect, Item, Page, ResizeHandle,
-    ShapeKind, PAGE_W,
+    parse_rgba8, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
@@ -107,15 +106,24 @@ impl FreeInkApp {
                         y: p.1,
                         ..sample
                     });
+                    if self.ruler {
+                        buf.straighten();
+                    }
                     self.input_count_window += 1;
                 }
             }
             // Not on lift: one tap must not take two stacked items.
             ActiveTool::ObjectEraser if phase == PointerPhase::Up => {}
             ActiveTool::ObjectEraser => {
-                let hit = |it: &Arc<Item>| hit_item(it, px, py);
-                if let Some(idx) = self.current_page().items.iter().rposition(hit) {
-                    self.push_history();
+                if down {
+                    self.erased = false;
+                }
+                let items = &self.current_page().items;
+                if let Some(idx) = items.iter().rposition(|it| self.hits(it, px, py)) {
+                    // One undo brings back everything a swipe took.
+                    if !std::mem::replace(&mut self.erased, true) {
+                        self.push_history();
+                    }
                     self.current_page_mut().items.remove(idx);
                     self.mark_changed();
                     self.rebuild_page();
@@ -197,7 +205,7 @@ impl FreeInkApp {
         } else {
             for it in &self.current_page().items {
                 if is_selected(&self.selection, it) {
-                    outline(item_bounds(it));
+                    outline(self.bounds(it));
                 }
             }
         }
@@ -313,7 +321,7 @@ impl FreeInkApp {
                 .current_page()
                 .items
                 .iter()
-                .rfind(|it| hit_item(it, x, y));
+                .rfind(|it| self.hits(it, x, y));
             if let Some(id) = top.filter(|_| tap).and_then(|it| it.id()) {
                 picked.push(id.to_string());
             }
@@ -326,7 +334,7 @@ impl FreeInkApp {
                         points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
                     }
                     _ => {
-                        let b = item_bounds(it);
+                        let b = self.bounds(it);
                         point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
                     }
                 };
@@ -623,7 +631,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         .items
                         .iter()
                         .rev()
-                        .find(|it| matches!(***it, Item::Text { .. }) && hit_item(it, px, py))
+                        .find(|it| matches!(***it, Item::Text { .. }) && app.hits(it, px, py))
                     {
                         if let Item::Text {
                             id,
@@ -637,16 +645,19 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ..
                         } = &**existing
                         {
+                            let (size, color) = (*size, color.clone());
                             app.text_edit = Some(TextEditSession {
                                 item_id: id.clone(),
                                 x: *x,
                                 y: *y,
                                 w: *w,
-                                size: *size,
+                                size,
                                 weight: *weight,
                                 color: color.clone(),
                                 text: text.clone(),
                             });
+                            app.set_color(&color);
+                            app.width = size;
                         }
                     } else {
                         let x = px.min(PAGE_W - 180.0);
@@ -655,7 +666,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             x,
                             y: py.min((height - 60.0).max(0.0)),
                             w: 280.0_f64.min(PAGE_W - x),
-                            size: 22.0,
+                            size: app.width,
                             weight: 400,
                             color: app.color.clone(),
                             text: String::new(),
@@ -702,25 +713,6 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 && near.into_iter().any(|i| app.prepare_page(ctx, i))
             {
                 ctx.request_repaint();
-            }
-
-            // Ruler visual guide
-            if app.ruler {
-                let r_rect = Rect::from_min_size(
-                    page_rect.left_top() + Vec2::new(140.0, 170.0) * app.zoom,
-                    Vec2::new(430.0, 48.0) * app.zoom,
-                );
-                painter.rect_filled(
-                    r_rect,
-                    2.0,
-                    Color32::from_rgba_unmultiplied(182, 224, 248, 95),
-                );
-                painter.rect_stroke(
-                    r_rect,
-                    2.0,
-                    Stroke::new(1.0_f32, Color32::from_rgb(0x61, 0x80, 0xa6)),
-                    egui::StrokeKind::Inside,
-                );
             }
 
             // What the pixel eraser will take away
@@ -795,16 +787,31 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
             // Inline Text Editor (native egui TextEdit -> full Vietnamese IME via winit!)
             let hint = app.t("Type your note…");
+            let dark = app.current_page().template == freeink_core::PageTemplate::Dark;
+            let paper = if dark {
+                Color32::from_rgb(36, 51, 64)
+            } else {
+                Color32::WHITE
+            };
             if let Some(sess) = &mut app.text_edit {
+                if app.tool == ActiveTool::Text {
+                    // The color and size controls change the text being typed.
+                    sess.color.clone_from(&app.color);
+                    sess.size = app.width;
+                }
+                let [r, g, b, _] = parse_rgba8(&sess.color);
                 let pos = page_rect.left_top() + Vec2::new(sess.x as f32, sess.y as f32) * app.zoom;
                 let width = (sess.w as f32 * app.zoom).max(160.0);
                 let mut done = false;
                 egui::Area::new(egui::Id::new("inline_text_edit"))
-                    .fixed_pos(pos)
+                    .fixed_pos(pos - Vec2::new(4., 2.)) // its inner margin
                     .show(ctx, |ui| {
                         let te = ui.add(
                             egui::TextEdit::multiline(&mut sess.text)
                                 .desired_width(width)
+                                .font(egui::FontId::proportional(sess.size as f32 * app.zoom))
+                                .text_color(Color32::from_rgb(r, g, b))
+                                .background_color(paper)
                                 .hint_text(hint),
                         );
                         te.request_focus();

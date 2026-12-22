@@ -153,6 +153,7 @@ async function windows([oldSetup,feed]){
   await until('the new app closes',()=>!processes('FreeInk').length,30);
   spawn(program,[],{detached:true,stdio:'ignore'}).unref();
   await until('the shortcut starts the new app',()=>processes('FreeInk').includes(native),60);
+  assert.match(powershell("(Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\\.freeink').'(default)'").stdout,/FreeInk\.Notebook/,'files stay with the installed app');
   await wait(3000);assert.equal((await savedNotes(database)).notes.length,notes.length+1,'nothing is moved twice');
   powershell("Get-Process FreeInk | ForEach-Object { [void]$_.CloseMainWindow() }");
   await until('the new app closes',()=>!processes('FreeInk').length,30);
@@ -193,6 +194,11 @@ async function native([older,newer]){
   await until('the app downloads the update by itself',()=>downloaded||assert(!ended,'the app ended'),90);
   await wait(4000);picture('7-native-update');
   assert.equal(sha(program),sha(older),'not replaced while it is open');
+  // It opens .freeink files without having been installed.
+  const file=path.join(dir,'Từ Explorer.freeink'),database=path.join(process.env.LOCALAPPDATA,'freeink','FreeInk','data','freeink.db');
+  fs.writeFileSync(file,JSON.stringify({app:'FreeInk',version:2,note:{title:'Từ Explorer',pages:[{template:'ruled',items:[]}]}}));
+  powershell(`Start-Process '${file}'`);
+  await until('a double-clicked file opens',async()=>(await savedNotes(database)).notes.some(n=>n.title==='Từ Explorer'),60);
   powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await until('the app closes',()=>ended,30);
   await until('the newer app is in place',()=>sha(program)===sha(newer),60);

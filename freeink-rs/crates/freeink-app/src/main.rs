@@ -4,6 +4,8 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod canvas;
+#[cfg(all(windows, not(debug_assertions)))]
+mod file_type;
 mod instance;
 mod state;
 mod ui;
@@ -213,6 +215,11 @@ impl FreeInkApp {
         ui_topbar::draw_topbar(self, ctx);
         ui_sidebar::draw_sidebar(self, ctx);
         ui_ribbon::draw_ribbon(self, ctx);
+        let ink = self.ink;
+        self.use_tool_ink();
+        if ink != self.ink {
+            ctx.request_repaint(); // the ribbon still shows the old color
+        }
         if self.views.is_empty() {
             self.set_zoom(
                 ((ctx.available_rect().width() - 44.) / freeink_core::PAGE_W as f32).min(1.),
@@ -263,6 +270,12 @@ fn main() -> eframe::Result<()> {
         Some(None) => return Ok(()),
         claimed => claimed.flatten(),
     };
+    #[cfg(all(windows, not(debug_assertions)))]
+    std::thread::spawn(|| {
+        if let Ok(program) = std::env::current_exe() {
+            let _ = file_type::register(&program);
+        }
+    });
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../../assets/app.png"))
         .expect("bundled FreeInk logo");
 

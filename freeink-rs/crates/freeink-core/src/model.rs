@@ -1,4 +1,4 @@
-use freeink_ink::{InkTool, RawSample, SmoothingLevel};
+use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -60,6 +60,34 @@ pub struct ErasureMask {
     pub points: Vec<MaskPoint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aspect: Option<f64>,
+    /// As wide at the ends as in the middle. Older marks get narrower there, and keep doing
+    /// so, or ink that was left would vanish from old notes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub even: bool,
+}
+
+impl ErasureMask {
+    /// The mark as a pen stroke, before `aspect` stretches it.
+    pub fn stroke(&self) -> (Vec<RawSample>, StrokeStyle) {
+        let aspect = self.aspect.unwrap_or(1.0);
+        let points = self.points.iter();
+        // The highlighter is the tool that keeps its width, 5 times the given one.
+        let (tool, width) = if self.even {
+            (InkTool::Highlighter, self.width / 5.0)
+        } else {
+            (InkTool::Pen, self.width)
+        };
+        (
+            points
+                .map(|p| RawSample::new(p.x, p.y / aspect, 0.5))
+                .collect(),
+            StrokeStyle {
+                tool,
+                width,
+                smoothing: SmoothingLevel::Off,
+            },
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

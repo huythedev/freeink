@@ -59,6 +59,7 @@ fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
                 MaskPoint { x: 210.0, y: 100.0 },
             ],
             aspect: None,
+            even: false,
         }],
     };
     draw_item(&mut pm, &wide, PageTemplate::Blank, 1.0);
@@ -89,6 +90,7 @@ fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
                 MaskPoint { x: 150.0, y: 370.0 },
             ],
             aspect: None,
+            even: false,
         }],
     };
     draw_item(&mut pm, &shape, PageTemplate::Blank, 1.0);
@@ -232,4 +234,36 @@ fn exports_transparent_png_and_jpeg() {
     )
     .unwrap();
     assert_eq!(&jpg[..3], &[0xff, 0xd8, 0xff]);
+}
+
+#[test]
+fn a_big_picture_is_shrunk_smoothly() {
+    use base64::Engine as _;
+    // Black and white columns one pixel wide come out as even gray.
+    let img = image::GrayImage::from_fn(1200, 1200, |x, _| image::Luma([(x % 2) as u8 * 255]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let data = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
+    let mut page = Page::new(PageTemplate::Blank);
+    page.items.push(
+        Item::Image {
+            id: None,
+            src: format!("data:image/png;base64,{data}").into(),
+            x: 100.0,
+            y: 100.0,
+            w: 170.0,
+            h: 170.0,
+            locked: false,
+            erasures: Vec::new(),
+        }
+        .into(),
+    );
+    let mut surface = WetDrySurface::new(1.0);
+    let mut resources = freeink_render::RenderResources::new();
+    surface.rebuild_dry_with_resources(&page, &mut resources, false);
+    let rgba = surface.composite_rgba_patch(surface.full_rect());
+    for x in 102..268 {
+        let gray = rgba[(180 * 816 + x) * 4];
+        assert!((120..=136).contains(&gray), "column {x}: {gray}");
+    }
 }

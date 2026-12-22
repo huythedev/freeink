@@ -23,9 +23,11 @@ serde.workspace = true
 serde_json.workspace = true
 zip.workspace = true
 sha2.workspace = true
+sys-locale = "0.3"
 
 # eframe brings only Vulkan and OpenGL, which many PCs lack. Direct3D 12 also works without a GPU.
 [target.'cfg(windows)'.dependencies]
+windows.workspace = true
 wgpu = { version = "24", default-features = false, features = ["dx12"] }
 
 [target.'cfg(windows)'.build-dependencies]

@@ -415,6 +415,7 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     Some(v) => Some(check_number(Some(v), Some(1.0), 1e-9, 1e9)?),
                     None => None,
                 },
+                even: mask.get("even").and_then(Value::as_bool) == Some(true),
             });
         }
         *Arc::make_mut(item).erasures_mut() = validated_masks;

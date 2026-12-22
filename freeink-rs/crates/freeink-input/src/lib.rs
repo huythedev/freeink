@@ -211,6 +211,27 @@ impl LiveStrokeBuffer {
         added
     }
 
+    /// Make the stroke one straight line to the newest sample, exactly level or upright when
+    /// it nearly is, and as wide as chosen: pressure would change all of it at once.
+    pub fn straighten(&mut self) {
+        let (Some(from), Some(to)) = (self.points.first().copied(), self.points.pop()) else {
+            return;
+        };
+        let (dx, dy) = ((to.x - from.x).abs(), (to.y - from.y).abs());
+        let end = RawSample {
+            x: if dx < dy * 0.05 { from.x } else { to.x },
+            y: if dy < dx * 0.05 { from.y } else { to.y },
+            t: to.t,
+            ..RawSample::new(0.0, 0.0, 0.5)
+        };
+        let start = RawSample {
+            t: from.t,
+            ..RawSample::new(from.x, from.y, 0.5)
+        };
+        self.points = vec![start, end];
+        self.predicted.clear();
+    }
+
     /// Samples to draw while the pen is down. Timestamps are stripped as in `finalize`:
     /// they switch on a filter that saved strokes never get, and predicted points have
     /// none, so the whole stroke would jump whenever a prediction came or went.
@@ -238,6 +259,33 @@ impl LiveStrokeBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ruler_makes_one_straight_line() {
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
+        for (i, (x, y)) in [(10., 10.), (40., 60.), (90., 30.), (210., 14.)]
+            .into_iter()
+            .enumerate()
+        {
+            buf.push(&PointerEvent {
+                pointer_id: 1,
+                source: InputSource::Pen,
+                phase: PointerPhase::Move,
+                x,
+                y,
+                pressure: 0.2 * i as f64,
+                tilt_x: 30.0,
+                tilt_y: 0.0,
+                twist: 0.0,
+                eraser_tip: false,
+                time_ms: i as f64 * 5.0,
+            });
+            buf.straighten();
+        }
+        let line = [(10., 10.), (210., 10.)].map(|(x, y)| RawSample::new(x, y, 0.5));
+        assert_eq!(buf.wet_points(), line);
+        assert_eq!(buf.finalize(), line);
+    }
 
     #[test]
     fn palm_rejector_blocks_touch_during_and_after_pen() {

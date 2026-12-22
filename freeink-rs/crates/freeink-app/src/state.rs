@@ -159,6 +159,9 @@ pub struct Settings {
     lang: Language,
     color: String,
     width: f64,
+    pencil: (String, f64),
+    highlighter: (String, f64),
+    text: (String, f64),
     eraser_width: f64,
     pixel_eraser: bool,
     smoothing: SmoothingLevel,
@@ -171,6 +174,9 @@ impl Default for Settings {
             lang: Language::En,
             color: PALETTE[0].into(),
             width: 3.0,
+            pencil: (PALETTE[0].into(), 2.0),
+            highlighter: (PALETTE[2].into(), 4.0),
+            text: (PALETTE[0].into(), 22.0),
             eraser_width: 20.0,
             pixel_eraser: false,
             smoothing: SmoothingLevel::Natural,
@@ -268,8 +274,13 @@ pub struct FreeInkApp {
     pub tool: ActiveTool,
     pub last_eraser: ActiveTool,
     pub shape_kind: ShapeKind,
+    /// Color and width of the tool in use. For text, the width is the letter size.
     pub color: String,
     pub width: f64,
+    /// What each tool goes back to: pen and shapes, pencil, highlighter, text.
+    pub inks: [(String, f64); 4],
+    /// The one `color` and `width` belong to.
+    pub ink: usize,
     pub eraser_width: f64,
     pub smoothing: SmoothingLevel,
     pub pressure: bool,
@@ -293,6 +304,8 @@ pub struct FreeInkApp {
     pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
     pub drawing: Option<InputSource>,
+    /// The object eraser already took something in this gesture.
+    pub erased: bool,
     /// Tool of the gesture in progress: the pen's eraser end overrides `tool`.
     pub gesture_tool: ActiveTool,
     pub pen_queue: PenQueue,
@@ -345,6 +358,14 @@ pub fn now_ms() -> i64 {
 
 pub fn new_id() -> String {
     Uuid::new_v4().to_string()
+}
+
+/// The language to start with, before one was chosen.
+fn system_language() -> Language {
+    match sys_locale::get_locale() {
+        Some(name) if name.starts_with("vi") && !cfg!(test) => Language::Vi,
+        _ => Language::En,
+    }
 }
 
 pub fn doc_stem(title: &str) -> String {
@@ -459,6 +480,8 @@ impl FreeInkApp {
             shape_kind: ShapeKind::Line,
             color: default_color.clone(),
             width: 3.0,
+            inks: Default::default(),
+            ink: 0,
             eraser_width: 20.0,
             smoothing: SmoothingLevel::Natural,
             pressure: true,
@@ -478,6 +501,7 @@ impl FreeInkApp {
             live_lasso: Vec::new(),
             drag: None,
             drawing: None,
+            erased: false,
             gesture_tool: ActiveTool::Pen,
             pen_queue: PenQueue::default(),
             palm: PalmRejector::new(500.0),
@@ -691,11 +715,34 @@ impl FreeInkApp {
         self.save_due = Some((now + Duration::from_secs(1)).min(since + Duration::from_secs(10)));
     }
 
+    /// Pen, pencil, highlighter and text each have their own color and width.
+    pub fn use_tool_ink(&mut self) {
+        self.inks[self.ink] = (self.color.clone(), self.width);
+        self.ink = match self.tool {
+            ActiveTool::Pen | ActiveTool::Shape => 0,
+            ActiveTool::Pencil => 1,
+            ActiveTool::Highlighter => 2,
+            ActiveTool::Text => 3,
+            _ => return,
+        };
+        let (color, width) = self.inks[self.ink].clone();
+        if color != self.color {
+            self.set_color(&color);
+        }
+        self.width = width;
+    }
+
     fn settings(&self) -> Settings {
+        let mut inks = self.inks.clone();
+        inks[self.ink] = (self.color.clone(), self.width);
+        let [(color, width), pencil, highlighter, text] = inks;
         Settings {
             lang: self.lang,
-            color: self.color.clone(),
-            width: self.width,
+            color,
+            width,
+            pencil,
+            highlighter,
+            text,
             eraser_width: self.eraser_width,
             pixel_eraser: self.last_eraser == ActiveTool::PixelEraser,
             smoothing: self.smoothing,
@@ -712,10 +759,18 @@ impl FreeInkApp {
         // Unreadable settings are no reason to bother the user: start from the defaults.
         let s: Settings = saved
             .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default();
+            .unwrap_or_else(|| Settings {
+                lang: system_language(),
+                ..Settings::default()
+            });
         self.lang = s.lang;
         self.set_color(&s.color);
         self.width = s.width.clamp(1.0, 24.0);
+        let pen = (self.color.clone(), self.width);
+        let ink = |(color, width): (String, f64)| (color, width.clamp(1.0, 24.0));
+        let text = (s.text.0, s.text.1.clamp(1.0, 200.0));
+        self.inks = [pen, ink(s.pencil), ink(s.highlighter), text];
+        self.ink = 0;
         self.eraser_width = s.eraser_width.clamp(2.0, 100.0);
         if s.pixel_eraser {
             self.last_eraser = ActiveTool::PixelEraser;
@@ -1062,12 +1117,24 @@ impl FreeInkApp {
         self.show_toast(self.t("Note deleted"), None, None);
     }
 
+    pub fn bounds(&self, item: &Item) -> BoxRect {
+        item_bounds(item, &|t, w, s, b| {
+            self.resources.text.borrow_mut().height(t, w, s, b)
+        })
+    }
+
+    pub fn hits(&self, item: &Item, x: f64, y: f64) -> bool {
+        hit_item(item, x, y, &|t, w, s, b| {
+            self.resources.text.borrow_mut().height(t, w, s, b)
+        })
+    }
+
     /// Bounds around the selected items.
     pub fn selection_bounds(&self) -> Option<BoxRect> {
         let items = self.current_page().items.iter();
         items
             .filter(|it| is_selected(&self.selection, it))
-            .map(|it| item_bounds(it))
+            .map(|it| self.bounds(it))
             .reduce(|a, b| {
                 let (x, y) = (a.x.min(b.x), a.y.min(b.y));
                 BoxRect {
@@ -1099,8 +1166,11 @@ impl FreeInkApp {
             .flatten()
             .map(|(h, ..)| h);
         let mut items = self.current_page().items.iter();
+        // Anywhere in the box that is shown around a selected item.
+        let inside =
+            |b: BoxRect| (b.x..=b.x + b.w).contains(&p.0) && (b.y..=b.y + b.h).contains(&p.1);
         if handle.is_none()
-            && !items.any(|it| is_selected(&self.selection, it) && hit_item(it, p.0, p.1))
+            && !items.any(|it| is_selected(&self.selection, it) && inside(self.bounds(it)))
         {
             return false;
         }
@@ -1252,7 +1322,8 @@ impl FreeInkApp {
         let trimmed = sess.text.trim();
         let same = |it: &Arc<Item>| {
             it.id() == sess.item_id.as_deref()
-                && matches!(&**it, Item::Text { text, .. } if *text == sess.text)
+                && matches!(&**it, Item::Text { text, size, color, .. }
+                    if *text == sess.text && *size == sess.size && *color == sess.color)
         };
         if sess.item_id.is_some() && self.current_page().items.iter().any(same) {
             return; // opened and closed without a change
@@ -1263,7 +1334,13 @@ impl FreeInkApp {
             if trimmed.is_empty() {
                 page.items
                     .retain(|it| it.id() != Some(existing_id.as_str()));
-            } else if let Some(Item::Text { text, w, .. }) = page
+            } else if let Some(Item::Text {
+                text,
+                w,
+                size,
+                color,
+                ..
+            }) = page
                 .items
                 .iter_mut()
                 .find(|it| it.id() == Some(existing_id.as_str()))
@@ -1271,6 +1348,8 @@ impl FreeInkApp {
             {
                 *text = sess.text;
                 *w = sess.w;
+                *size = sess.size;
+                *color = sess.color;
             }
             self.mark_changed();
             self.rebuild_page();
@@ -1486,7 +1565,7 @@ impl FreeInkApp {
                 }
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
-            "docx" => match import_docx_file(path) {
+            "docx" => match import_docx_file(path, self.resources.text.get_mut()) {
                 Ok(note) => {
                     self.add_note(note);
                     self.show_toast("DOCX imported", None, None);
@@ -1667,7 +1746,7 @@ impl FreeInkApp {
                 };
                 match create_vector_pdf(
                     &pages,
-                    &mut self.resources.text,
+                    self.resources.text.get_mut(),
                     PdfExportOptions {
                         include_background: include_bg,
                     },
@@ -1832,9 +1911,10 @@ impl FreeInkApp {
                 .map(|p| freeink_core::model::MaskPoint { x: p.x, y: p.y })
                 .collect(),
             aspect: None,
+            even: true,
         };
-        let (items, changed) =
-            freeink_core::erase_items(&self.current_page().items, mask, freeink_core::item_bounds);
+        let items = &self.current_page().items;
+        let (items, changed) = freeink_core::erase_items(items, mask, |it| self.bounds(it));
         if changed {
             self.push_history();
             self.current_page_mut().items = items;
@@ -2293,6 +2373,91 @@ mod tests {
     }
 
     #[test]
+    fn each_tool_keeps_its_own_color_and_width() {
+        let mut app = app();
+        let mut pick = |tool, set: Option<(&str, f64)>| {
+            app.tool = tool;
+            app.use_tool_ink();
+            let was = (app.color.clone(), app.width);
+            if let Some((color, width)) = set {
+                app.set_color(color);
+                app.width = width;
+            }
+            was
+        };
+        let red = || ("#ff0000".to_string(), 5.0);
+        pick(ActiveTool::Pen, Some(("#ff0000", 5.0)));
+        let first = pick(ActiveTool::Highlighter, Some(("#00ff00", 7.0)));
+        assert_eq!(first, (PALETTE[2].to_string(), 4.0));
+        assert_eq!(pick(ActiveTool::Lasso, None), ("#00ff00".to_string(), 7.0));
+        assert_eq!(pick(ActiveTool::Shape, None), red());
+        assert_eq!(pick(ActiveTool::Text, None).1, 22.0, "letter size");
+        assert_eq!(pick(ActiveTool::Pen, None), red());
+
+        // Also after a restart, whichever tool was in use.
+        pick(ActiveTool::Highlighter, None);
+        app.save_settings();
+        app.load_settings();
+        app.tool = ActiveTool::Pen;
+        app.use_tool_ink();
+        assert_eq!((app.color.clone(), app.width), red());
+        app.tool = ActiveTool::Highlighter;
+        app.use_tool_ink();
+        assert_eq!(app.width, 7.0);
+    }
+
+    #[test]
+    fn erasers_reach_wrapped_lines_and_one_undo_brings_back_a_swipe() {
+        use egui::{pos2, vec2, Event, PointerButton, Pos2, RawInput, Rect};
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "erase", PageTemplate::Blank, 1));
+        for y in [100.0, 400.0] {
+            app.text_edit = typing(None, &"many words ".repeat(12));
+            app.text_edit.as_mut().unwrap().y = y;
+            app.commit_text_edit();
+        }
+        let box_ = app.bounds(&app.current_page().items[0]);
+        assert!(box_.h > 100.0, "wraps to {} high", box_.h);
+        let low = box_.y + box_.h - 15.0;
+        app.apply_pixel_eraser(vec![RawSample::new(50.0, low, 0.5)]);
+        assert_eq!(app.current_page().items[0].erasures().len(), 1);
+        assert_eq!(app.current_page().items[1].erasures().len(), 0);
+        app.undo();
+
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1420., 920.));
+        let frame = |app: &mut FreeInkApp, events| {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        app.tool = ActiveTool::ObjectEraser;
+        frame(&mut app, vec![]);
+        let canvas = pos2(
+            screen.right() - app.view_size.x / 2. - PAGE_W as f32 * app.zoom / 2.,
+            screen.bottom() - 50. - app.view_size.y + PAGE_MARGIN,
+        );
+        let at = |y: f64| canvas + vec2(50., y as f32) * app.zoom;
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let (a, b) = (at(low), at(low + 300.0));
+        frame(&mut app, vec![Event::PointerMoved(a), button(a, true)]);
+        frame(&mut app, vec![Event::PointerMoved(b)]);
+        frame(&mut app, vec![button(b, false)]);
+        assert_eq!(app.current_page().items.len(), 0);
+        app.undo();
+        assert_eq!(app.current_page().items.len(), 2);
+    }
+
+    #[test]
     fn edits_are_saved_after_a_pause_and_undo_shares_items() {
         let ctx = egui::Context::default();
         let _ = ctx.run(Default::default(), |_| {}); // starts out unfocused
@@ -2373,7 +2538,7 @@ mod tests {
             let mut items = app.current_page().items.iter();
             items
                 .find(|it| matches!(***it, Item::Image { .. }))
-                .map(|it| item_bounds(it))
+                .map(|it| app.bounds(it))
                 .unwrap()
         };
         let near = |a: f64, b: f64| assert!((a - b).abs() < 1.0, "{a} is not {b}");
@@ -2419,7 +2584,7 @@ mod tests {
             .current_page()
             .items
             .iter()
-            .map(|i| item_bounds(i))
+            .map(|i| app.bounds(i))
             .collect();
         assert!(boxes[1].x != boxes[2].x);
         app.selection = first.clone();

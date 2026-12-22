@@ -15,7 +15,7 @@ pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_E
 use freeink_core::{
     parse_rgba8, stroke_bounds, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W,
 };
-use freeink_ink::{outline, InkTool, RawSample, Ribbon, SmoothingLevel, StrokeStyle};
+use freeink_ink::{outline, InkTool, RawSample, Ribbon, StrokeStyle};
 use image::{ColorType, ImageFormat};
 use std::f64::consts::PI;
 use std::io::Cursor;
@@ -363,19 +363,8 @@ fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32, x: 
     erase_paint.anti_alias = true;
     for mask in erasures {
         let aspect = mask.aspect.unwrap_or(1.0);
-        let pts: Vec<RawSample> = mask
-            .points
-            .iter()
-            .map(|p| RawSample::new(p.x, p.y / aspect, 0.5))
-            .collect();
-        let mo = outline(
-            &pts,
-            &StrokeStyle {
-                tool: InkTool::Pen,
-                width: mask.width,
-                smoothing: SmoothingLevel::Off,
-            },
-        );
+        let (points, style) = mask.stroke();
+        let mo = outline(&points, &style);
         let tf = Transform::from_scale(scale, scale * aspect as f32).post_translate(-x, -y);
         for ribbon in &mo.ribbons {
             if let Some(path) = build_ribbon_path(ribbon) {
@@ -591,6 +580,7 @@ pub fn draw_item_with_resources(
         } => {
             if let Some(r) = res {
                 r.text
+                    .get_mut()
                     .draw_text(target, text, *x, *y, *w, *size, *weight, color, scale);
             }
         }
@@ -598,7 +588,7 @@ pub fn draw_item_with_resources(
             src, x, y, w, h, ..
         } => {
             if let Some(r) = res {
-                if let Some(img) = r.images.get_or_decode(src) {
+                if let Some(img) = r.images.get_or_decode(src, *w as f32 * scale) {
                     let sx = (*w as f32 * scale) / img.width().max(1) as f32;
                     let sy = (*h as f32 * scale) / img.height().max(1) as f32;
                     let tf = Transform::from_scale(sx, sy)

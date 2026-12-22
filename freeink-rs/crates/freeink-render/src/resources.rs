@@ -6,19 +6,40 @@ use cosmic_text::{
     LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight,
 };
 use freeink_core::parse_rgba8;
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
-use tiny_skia::{ColorU8, Pixmap};
+use tiny_skia::{BlendMode, ColorU8, FilterQuality, Pixmap, PixmapPaint, Transform as Placement};
 
-const MAX_CACHE_ENTRIES: usize = 8;
-const MAX_CACHE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_CACHE_BYTES: usize = 192 * 1024 * 1024;
 
-/// Bounded LRU decoded-image cache (matches `Runtime.LruCache` limits in JS).
+/// A picture of half the size. Shrinking by more than that at once leaves jagged edges.
+fn halve(p: &Pixmap) -> Option<Pixmap> {
+    let (w, h) = ((p.width() / 2).max(1), (p.height() / 2).max(1));
+    let mut half = Pixmap::new(w, h)?;
+    let paint = PixmapPaint {
+        opacity: 1.0,
+        blend_mode: BlendMode::Source,
+        quality: FilterQuality::Bilinear,
+    };
+    let scale = Placement::from_scale(w as f32 / p.width() as f32, h as f32 / p.height() as f32);
+    half.draw_pixmap(0, 0, p.as_ref(), &paint, scale, None);
+    Some(half)
+}
+
+/// The picture, its size in bytes and its source. There is no picture for damaged data, so
+/// that it is not tried again on every draw.
+type CachedImage = (Option<Pixmap>, usize, Arc<str>);
+
+/// Decoded pictures, the longest unused ones dropped first.
 /// Keyed by address, which stays unique while the entry holds the `Arc`: hashing the data
-/// itself reads megabytes on every draw.
+/// itself reads megabytes on every draw. The second part counts how often it was halved.
 pub struct ImageCache {
-    map: HashMap<usize, (Pixmap, usize, Arc<str>)>,
-    order: VecDeque<usize>,
+    map: HashMap<(usize, u32), CachedImage>,
+    order: VecDeque<(usize, u32)>,
+    /// Full width of each picture, by address.
+    widths: HashMap<usize, u32>,
     weight: usize,
 }
 
@@ -33,6 +54,7 @@ impl ImageCache {
         Self {
             map: HashMap::new(),
             order: VecDeque::new(),
+            widths: HashMap::new(),
             weight: 0,
         }
     }
@@ -40,47 +62,52 @@ impl ImageCache {
     pub fn clear(&mut self) {
         self.map.clear();
         self.order.clear();
+        self.widths.clear();
         self.weight = 0;
     }
 
-    pub fn get_or_decode(&mut self, src: &Arc<str>) -> Option<&Pixmap> {
-        let key = src.as_ptr() as usize;
+    /// The picture, at most twice as wide as the `width` in pixels it is drawn with.
+    pub fn get_or_decode(&mut self, src: &Arc<str>, width: f32) -> Option<&Pixmap> {
+        let at = src.as_ptr() as usize;
+        let halvings = |full: u32| (full as f32 / width.max(1.0)).log2().max(0.0) as u32;
+        let mut key = (at, halvings(self.widths.get(&at).copied().unwrap_or(0)));
         if self.map.contains_key(&key) {
             self.order.retain(|k| *k != key);
-            self.order.push_back(key);
-            return self.map.get(&key).map(|(p, ..)| p);
+        } else {
+            let mut picture = decode(src);
+            if let Some(full) = &picture {
+                self.widths.insert(at, full.width());
+                key.1 = halvings(full.width());
+            }
+            for _ in 0..key.1 {
+                picture = picture.and_then(|p| halve(&p));
+            }
+            let bytes = picture.as_ref().map_or(0, |p| p.data().len());
+            self.weight += bytes;
+            self.map.insert(key, (picture, bytes, src.clone()));
         }
-        let (_, b64) = src.split_once(',')?;
-        let raw = BASE64.decode(b64).ok()?;
-        let img = image::load_from_memory(&raw).ok()?.to_rgba8();
-        let (w, h) = (img.width(), img.height());
-        let mut pixmap = Pixmap::new(w, h)?;
-        let dst = pixmap.data_mut();
-        for (i, px) in img.pixels().enumerate() {
-            let pre = ColorU8::from_rgba(px[0], px[1], px[2], px[3]).premultiply();
-            let o = i * 4;
-            dst[o] = pre.red();
-            dst[o + 1] = pre.green();
-            dst[o + 2] = pre.blue();
-            dst[o + 3] = pre.alpha();
-        }
-        let bytes = (w as usize) * (h as usize) * 4;
-        self.weight += bytes;
-        self.map.insert(key, (pixmap, bytes, src.clone()));
         self.order.push_back(key);
-        while self.map.len() > MAX_CACHE_ENTRIES
-            || (self.weight > MAX_CACHE_BYTES && self.map.len() > 1)
-        {
-            if let Some(oldest) = self.order.pop_front() {
-                if let Some((_, w_bytes, _)) = self.map.remove(&oldest) {
-                    self.weight = self.weight.saturating_sub(w_bytes);
-                }
-            } else {
+        while self.weight > MAX_CACHE_BYTES && self.map.len() > 1 {
+            let Some(oldest) = self.order.pop_front() else {
                 break;
+            };
+            if let Some((_, bytes, _)) = self.map.remove(&oldest) {
+                self.weight -= bytes;
             }
         }
-        self.map.get(&key).map(|(p, ..)| p)
+        self.map.get(&key)?.0.as_ref()
     }
+}
+
+fn decode(src: &str) -> Option<Pixmap> {
+    let (_, b64) = src.split_once(',')?;
+    let raw = BASE64.decode(b64).ok()?;
+    let img = image::load_from_memory(&raw).ok()?.to_rgba8();
+    let mut pixmap = Pixmap::new(img.width(), img.height())?;
+    for (dst, px) in pixmap.pixels_mut().iter_mut().zip(img.pixels()) {
+        *dst = ColorU8::from_rgba(px[0], px[1], px[2], px[3]).premultiply();
+    }
+    Some(pixmap)
 }
 
 /// Font units per em of `TextCluster` outlines.
@@ -101,6 +128,8 @@ pub struct TextCluster {
 pub struct TextEngine {
     pub font_system: FontSystem,
     pub swash_cache: SwashCache,
+    /// Heights already measured, by a hash of what was asked.
+    heights: HashMap<u64, f64>,
 }
 
 impl Default for TextEngine {
@@ -114,6 +143,7 @@ impl TextEngine {
         Self {
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
+            heights: HashMap::new(),
         }
     }
 
@@ -132,6 +162,45 @@ impl TextEngine {
         borrowed.set_text(text, attrs, Shaping::Advanced);
         borrowed.shape_until_scroll(true);
         buffer
+    }
+
+    /// How much of `text` fits into `limit`: its length in bytes, and its height. Always at
+    /// least one line.
+    pub fn fit(
+        &mut self,
+        text: &str,
+        width: f64,
+        size: f64,
+        weight: u16,
+        limit: f64,
+    ) -> (usize, f64) {
+        let buffer = self.layout(text, width as f32, (size as f32).max(4.0), weight);
+        let mut height = 0.0;
+        for run in buffer.layout_runs() {
+            let bottom = f64::from(run.line_top + run.line_height);
+            if bottom > limit && height > 0.0 {
+                let before = text.split_inclusive('\n').take(run.line_i);
+                let start = run.glyphs.iter().map(|g| g.start).min().unwrap_or(0);
+                return (before.map(str::len).sum::<usize>() + start, height);
+            }
+            height = bottom;
+        }
+        (text.len(), height)
+    }
+
+    pub fn height(&mut self, text: &str, width: f64, size: f64, weight: u16) -> f64 {
+        let mut hash = DefaultHasher::new();
+        (text, width.to_bits(), size.to_bits(), weight).hash(&mut hash);
+        let key = hash.finish();
+        if let Some(height) = self.heights.get(&key) {
+            return *height;
+        }
+        let (_, height) = self.fit(text, width, size, weight, f64::INFINITY);
+        if self.heights.len() > 10_000 {
+            self.heights.clear();
+        }
+        self.heights.insert(key, height);
+        height
     }
 
     /// The outlines `draw_text` fills, for vector output.
@@ -232,7 +301,8 @@ impl TextEngine {
 }
 
 pub struct RenderResources {
-    pub text: TextEngine,
+    /// In a cell because measuring a text changes the font caches.
+    pub text: RefCell<TextEngine>,
     pub images: ImageCache,
     pub pdfs: PdfPictures,
 }
@@ -246,7 +316,7 @@ impl Default for RenderResources {
 impl RenderResources {
     pub fn new() -> Self {
         Self {
-            text: TextEngine::new(),
+            text: RefCell::new(TextEngine::new()),
             images: ImageCache::new(),
             pdfs: PdfPictures::default(),
         }

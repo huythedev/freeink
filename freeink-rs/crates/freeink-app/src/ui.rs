@@ -5,7 +5,8 @@ pub const BLUE: Color32 = Color32::from_rgb(38, 101, 211);
 
 pub fn configure(ctx: &egui::Context, resources: &freeink_render::RenderResources) {
     // The bundled egui fonts lack Vietnamese vowels with tone marks.
-    let db = resources.text.font_system.db();
+    let text = resources.text.borrow();
+    let db = text.font_system.db();
     let mut fonts = egui::FontDefinitions::default();
     for (family, names) in [
         (

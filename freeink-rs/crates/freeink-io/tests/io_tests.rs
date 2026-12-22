@@ -12,12 +12,15 @@ use zip::write::FileOptions;
 use zip::ZipWriter;
 
 #[test]
-fn sanitize_matches_js_contract() {
+fn titles_become_valid_file_names() {
     assert_eq!(
         sanitize_file_name("../../evil:name?.pdf", "x"),
-        "evil_name_.pdf"
+        "_.._evil_name_.pdf"
     );
     assert_eq!(sanitize_file_name("", "fallback"), "fallback");
+    assert_eq!(sanitize_file_name("Toán 1/2", "x"), "Toán 1_2");
+    assert_eq!(sanitize_file_name("con", "x"), "_con");
+    assert_eq!(sanitize_file_name("Computer", "x"), "Computer");
 }
 
 #[test]
@@ -122,6 +125,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
                 width: 8.0,
                 points: vec![MaskPoint { x: 100.0, y: 110.0 }],
                 aspect: None,
+                even: false,
             }],
         }
         .into(),
@@ -197,10 +201,58 @@ fn docx_importer_extracts_paragraphs_and_headings() {
         .unwrap();
         zip.finish().unwrap();
     }
-    let note = import_docx_file(&docx_path).unwrap();
+    let note = import_docx_file(&docx_path, &mut TextEngine::new()).unwrap();
     assert_eq!(note.title, "sample");
     assert_eq!(note.pages[0].items.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
+    let path = temp_file("long.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file("word/document.xml", FileOptions::default())
+        .unwrap();
+    let words = "lorem ipsum dolor ".repeat(8); // a little more than one line
+    let long = "sit amet elit ".repeat(500); // more than a page
+    let xml = format!(
+        "<w:document><w:body><w:p><w:r><w:t>{words}</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>one</w:t><w:tab/><w:t>two &amp;</w:t><w:br/><w:t>three</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>before </w:t><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p>\
+         </w:txbxContent><mc:Fallback><w:p><w:r><w:t>box</w:t></w:r></w:p></mc:Fallback>\
+         <w:t>after</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>{long}</w:t></w:r></w:p></w:body></w:document>"
+    );
+    zip.write_all(xml.as_bytes()).unwrap();
+    zip.finish().unwrap();
+    let mut engine = TextEngine::new();
+    let note = import_docx_file(&path, &mut engine).unwrap();
+    std::fs::remove_file(&path).unwrap();
+
+    let mut texts = Vec::new();
+    for page in &note.pages {
+        let mut below = 0.0;
+        for item in &page.items {
+            let Item::Text {
+                text,
+                y,
+                w,
+                size,
+                weight,
+                ..
+            } = &**item
+            else {
+                panic!("only text");
+            };
+            assert!(*y >= below, "{text:.20} overlaps");
+            below = y + engine.height(text, *w, *size, *weight);
+            assert!(below < 1000.0, "{text:.20} leaves the page");
+            texts.push(text.clone());
+        }
+    }
+    assert_eq!(texts[1..5], ["one two &\nthree", "before", "box", "after"]);
+    assert_eq!(texts[5..].join(" "), long.trim(), "no words are lost");
+    assert!(note.pages.len() > 1);
 }
 
 fn temp_file(name: &str) -> std::path::PathBuf {
@@ -490,6 +542,7 @@ fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
             MaskPoint { x: 320.0, y: 500.0 },
         ],
         aspect: None,
+        even: false,
     };
     let mut dots = image::RgbaImage::from_pixel(200, 200, image::Rgba([0, 90, 200, 255]));
     for i in 0..200 * 40 {
