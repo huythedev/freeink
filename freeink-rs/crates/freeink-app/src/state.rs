@@ -564,6 +564,9 @@ impl FreeInkApp {
     /// Finish typing and save while the current indices still point at the edited note.
     /// Call before adding, removing or switching notes.
     fn finish_edits(&mut self) {
+        if self.drawing.is_some() {
+            self.discard_gesture(); // or its ink would land in the next note
+        }
         self.commit_text_edit();
         self.save_pending();
     }
@@ -1618,6 +1621,14 @@ mod tests {
         frame(&mut app, &[(Up, 720., 0., true)], &[]);
         assert_eq!(app.current_page().items.len(), 1);
         assert_eq!(app.tool, ActiveTool::Pen);
+
+        // Opening another note mid-stroke does not carry the ink over.
+        frame(&mut app, &[(Down, 700., 0.5, false)], &[]);
+        app.switch_note(1);
+        let count = app.current_page().items.len();
+        frame(&mut app, &[(Up, 740., 0., false)], &[]);
+        assert_eq!(app.current_page().items.len(), count);
+        app.switch_note(0);
 
         // Fingers still draw when no pen is around.
         for _ in 0..40 {

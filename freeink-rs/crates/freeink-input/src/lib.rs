@@ -117,7 +117,8 @@ impl PalmRejector {
             InputSource::Touch => {
                 !(self.pen_down || (ev.time_ms - self.last_pen_ms) < self.grace_ms)
             }
-            InputSource::Mouse => true,
+            // Some tablet drivers send mouse clicks along with the pen.
+            InputSource::Mouse => ev.time_ms - self.last_pen_ms >= self.grace_ms,
         }
     }
 }
@@ -272,6 +273,16 @@ mod tests {
             time_ms: 200.0,
             ..touch
         }));
+        let mouse = |time_ms| PointerEvent {
+            source: InputSource::Mouse,
+            time_ms,
+            ..pen_down
+        };
+        assert!(
+            !pr.should_accept(&mouse(130.0)),
+            "click repeated by the driver"
+        );
+        assert!(pr.should_accept(&mouse(500.0)));
         assert!(pr.should_accept(&late_touch));
         // A hovering pen keeps the palm out, but not for ever after it leaves.
         assert!(pr.should_accept(&PointerEvent {

@@ -165,8 +165,9 @@ impl FreeInkApp {
         }
     }
 
-    /// Drop what a palm drew before the pen arrived.
-    fn discard_gesture(&mut self) {
+    /// Drop the gesture in progress, such as what a palm drew before the pen arrived.
+    pub fn discard_gesture(&mut self) {
+        self.drawing = None;
         self.live_stroke = None;
         self.live_erase_pts.clear();
         self.live_shape = None;
