@@ -371,7 +371,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                         ("Space", "Pan canvas"),
                         ("Ctrl + S", "Save / sync linked .freeink"),
                         ("Ctrl + Shift + S", "Save as .freeink"),
-                        ("Ctrl + O", "Open .freeink / DOCX / Image"),
+                        ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
                         ("Ctrl + E", "Export dialog"),
                         ("Ctrl + Z / Shift + Z", "Undo / Redo"),
                         ("Ctrl + N", "New note"),

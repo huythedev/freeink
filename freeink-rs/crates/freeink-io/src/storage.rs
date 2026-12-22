@@ -2,7 +2,9 @@ use crate::IoError;
 use directories::ProjectDirs;
 use freeink_core::Note;
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -50,6 +52,12 @@ impl NotebookStore {
                 modified INTEGER NOT NULL,
                 json TEXT NOT NULL,
                 linked_path TEXT
+            );
+            CREATE TABLE IF NOT EXISTS pdfs (
+                note_id TEXT NOT NULL,
+                id TEXT NOT NULL,
+                data BLOB NOT NULL,
+                PRIMARY KEY (note_id, id)
             );
             CREATE TABLE IF NOT EXISTS meta (
                 key TEXT PRIMARY KEY,
@@ -107,7 +115,28 @@ impl NotebookStore {
             .ok_or_else(|| IoError::Invalid("Note is missing an id".into()))?;
         let json = serde_json::to_string(note)?;
         let linked = linked_path.and_then(|p| p.to_str());
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        // PDFs are big and never change, so each is written once, not at every save.
+        let mut stale = self.pdf_ids(id)?;
+        let on_disk = stale.clone();
+        for pdf in note.pages.iter().filter_map(|p| p.pdf.as_ref()) {
+            stale.remove(&pdf.file);
+        }
+        for file in stale {
+            tx.execute(
+                "DELETE FROM pdfs WHERE note_id = ?1 AND id = ?2",
+                params![id, file],
+            )?;
+        }
+        for (file, data) in note.pdf_files() {
+            if !on_disk.contains(&file) {
+                tx.execute(
+                    "INSERT INTO pdfs (note_id, id, data) VALUES (?1, ?2, ?3)",
+                    params![id, file, *data],
+                )?;
+            }
+        }
+        tx.execute(
             "INSERT INTO notes (id, title, created, modified, json, linked_path)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(id) DO UPDATE SET
@@ -117,12 +146,44 @@ impl NotebookStore {
                 linked_path = excluded.linked_path",
             params![id, note.title, note.created, note.modified, json, linked],
         )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn pdf_ids(&self, note_id: &str) -> Result<BTreeSet<String>, IoError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM pdfs WHERE note_id = ?1")?;
+        let ids = stmt.query_map([note_id], |row| row.get(0))?;
+        Ok(ids.collect::<Result<_, _>>()?)
+    }
+
+    /// `load_all` leaves PDFs out to save memory. Read those of one note.
+    pub fn load_pdfs(&self, note: &mut Note) -> Result<(), IoError> {
+        let mut pdfs = note.pages.iter().filter_map(|p| p.pdf.as_ref());
+        if pdfs.all(|pdf| pdf.data.is_some()) {
+            return Ok(());
+        }
+        let mut files = note.pdf_files();
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, data FROM pdfs WHERE note_id = ?1")?;
+        let rows = stmt.query_map([&note.id], |row| {
+            Ok((row.get(0)?, Arc::new(row.get::<_, Vec<u8>>(1)?)))
+        })?;
+        for row in rows {
+            let (id, data): (String, _) = row?;
+            files.entry(id).or_insert(data);
+        }
+        note.set_pdf_files(&files);
         Ok(())
     }
 
     pub fn delete_note(&self, id: &str) -> Result<(), IoError> {
-        self.conn
-            .execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM pdfs WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
+        tx.commit()?;
         Ok(())
     }
 

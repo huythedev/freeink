@@ -229,6 +229,7 @@ where
     Page {
         id: Some(next_id()),
         template: page.template,
+        pdf: page.pdf.clone(),
         items: page
             .items
             .iter()

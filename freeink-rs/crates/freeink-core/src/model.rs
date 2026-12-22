@@ -1,9 +1,12 @@
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub const PAGE_W: f64 = 816.0;
 pub const PAGE_H: f64 = 1056.0;
+/// Screen textures cannot be much taller than this.
+pub const MAX_PAGE_H: f64 = 8000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
@@ -188,6 +191,23 @@ impl Item {
     }
 }
 
+/// The original page of an imported PDF, shown under the ink.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PdfPage {
+    /// Id of the PDF, which is stored once per note or file, apart from the pages.
+    pub file: String,
+    /// Counted from 0.
+    pub page: u32,
+    /// Page height when its width is `PAGE_W`.
+    pub height: f64,
+    /// The whole PDF. Only the open note keeps it in memory.
+    #[serde(skip)]
+    pub data: Option<Arc<Vec<u8>>>,
+}
+
+/// PDFs by id.
+pub type PdfFiles = BTreeMap<String, Arc<Vec<u8>>>;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -197,6 +217,8 @@ pub struct Page {
     #[serde(default)]
     /// Shared with undo snapshots; edit through `Arc::make_mut`.
     pub items: Vec<Arc<Item>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfPage>,
 }
 
 impl Page {
@@ -205,7 +227,13 @@ impl Page {
             id: None,
             template,
             items: Vec::new(),
+            pdf: None,
         }
+    }
+
+    /// Every page is `PAGE_W` wide.
+    pub fn height(&self) -> f64 {
+        self.pdf.as_ref().map_or(PAGE_H, |p| p.height)
     }
 }
 
@@ -230,6 +258,20 @@ impl Note {
             created: now_ms,
             modified: now_ms,
             pages: vec![Page::new(template)],
+        }
+    }
+
+    /// The PDFs behind the pages, as far as they are in memory.
+    pub fn pdf_files(&self) -> PdfFiles {
+        let pdfs = self.pages.iter().filter_map(|p| p.pdf.as_ref());
+        pdfs.filter_map(|p| Some((p.file.clone(), p.data.clone()?)))
+            .collect()
+    }
+
+    /// Give every page its PDF, or none to free the memory.
+    pub fn set_pdf_files(&mut self, files: &PdfFiles) {
+        for pdf in self.pages.iter_mut().filter_map(|p| p.pdf.as_mut()) {
+            pdf.data = files.get(&pdf.file).cloned();
         }
     }
 
@@ -301,6 +343,8 @@ pub struct SingleNoteEnvelope {
     pub version: u32,
     #[serde(default)]
     pub exported: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pdfs: BTreeMap<String, String>,
     pub note: Note,
 }
 
@@ -311,5 +355,7 @@ pub struct LibraryBackupEnvelope {
     pub kind: String,
     #[serde(default)]
     pub exported: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pdfs: BTreeMap<String, String>,
     pub notes: Vec<Note>,
 }

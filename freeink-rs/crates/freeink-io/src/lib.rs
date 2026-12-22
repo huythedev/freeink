@@ -1,6 +1,7 @@
 pub mod docx;
 pub mod files;
 pub mod pdf;
+pub mod pdf_import;
 pub mod storage;
 
 use thiserror::Error;
@@ -15,6 +16,8 @@ pub enum IoError {
     Sqlite(#[from] rusqlite::Error),
     #[error("Image error: {0}")]
     Image(String),
+    #[error("{0}")]
+    Pdf(String),
     #[error("Invalid file: {0}")]
     Invalid(String),
     #[error("{0}")]
@@ -23,8 +26,9 @@ pub enum IoError {
 
 pub use docx::import_docx_file;
 pub use files::{
-    decode_data_url_jpeg, import_image_file, import_image_rgba, load_freeink_file,
-    sanitize_file_name, save_library_backup, save_note_file, write_atomic, ImportedImage,
+    import_image_file, import_image_rgba, load_freeink_file, sanitize_file_name,
+    save_library_backup, save_note_file, write_atomic, ImportedImage,
 };
 pub use pdf::{create_vector_pdf, PdfExportOptions};
+pub use pdf_import::import_pdf_file;
 pub use storage::{LoadedLibrary, NotebookStore};

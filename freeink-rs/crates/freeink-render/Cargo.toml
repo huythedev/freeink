@@ -11,4 +11,5 @@ freeink-ink.workspace = true
 freeink-core.workspace = true
 cosmic-text.workspace = true
 image.workspace = true
+hayro.workspace = true
 base64.workspace = true

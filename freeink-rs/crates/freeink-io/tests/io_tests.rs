@@ -3,7 +3,7 @@ use freeink_core::{
 };
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::{
-    create_vector_pdf, import_docx_file, load_freeink_file, sanitize_file_name,
+    create_vector_pdf, import_docx_file, import_pdf_file, load_freeink_file, sanitize_file_name,
     save_library_backup, save_note_file, NotebookStore, PdfExportOptions,
 };
 use freeink_render::TextEngine;
@@ -284,4 +284,196 @@ fn pdf_text_keeps_vietnamese_letters() {
             .iter()
             .all(|c| c.text == " " || !c.outline.is_empty()));
     }
+}
+
+/// Three pages of text: plain, turned with an offset crop, and a wide slide.
+fn sample_pdf() -> Vec<u8> {
+    let mut page = Page::new(PageTemplate::Blank);
+    page.items.push(
+        Item::Text {
+            id: None,
+            text: "Original text".into(),
+            x: 100.0,
+            y: 100.0,
+            w: 500.0,
+            size: 30.0,
+            weight: 400,
+            color: "#000000".into(),
+            erasures: Vec::new(),
+        }
+        .into(),
+    );
+    let pages = vec![page; 3];
+    let pdf = create_vector_pdf(&pages, &mut TextEngine::new(), PdfExportOptions::default());
+    let mut doc = lopdf::Document::load_mem(&pdf.unwrap()).unwrap();
+    let ids: Vec<_> = doc.page_iter().collect();
+    let boxed = |v: [i64; 4]| v.map(lopdf::Object::from).to_vec();
+    let turned = doc.get_dictionary_mut(ids[1]).unwrap();
+    turned.set("CropBox", boxed([50, 100, 450, 700]));
+    turned.set("Rotate", 90);
+    let slide = doc.get_dictionary_mut(ids[2]).unwrap();
+    slide.set("MediaBox", boxed([0, 400, 612, 792]));
+    let mut out = Vec::new();
+    doc.save_to(&mut out).unwrap();
+    out
+}
+
+/// The middle of everything red on a page, as a share of its size.
+fn red_spot(page: &Page) -> (f64, f64) {
+    let png = freeink_render::render_page_export(
+        page,
+        1.0,
+        freeink_render::ExportBackground::Paper,
+        freeink_render::ExportImageFormat::Png,
+        &mut freeink_render::RenderResources::new(),
+    );
+    let img = image::load_from_memory(&png.unwrap()).unwrap().to_rgb8();
+    let red = |p: &image::Rgb<u8>| p[0] > 200 && p[1] < 60 && p[2] < 60;
+    let spots = img.enumerate_pixels().filter(|(.., p)| red(p));
+    let (mut n, mut sx, mut sy) = (0.0, 0.0, 0.0);
+    for (x, y, _) in spots {
+        (n, sx, sy) = (n + 1.0, sx + f64::from(x), sy + f64::from(y));
+    }
+    assert!(n > 100.0, "the ink is missing");
+    let (w, h) = img.dimensions();
+    (sx / n / f64::from(w), sy / n / f64::from(h))
+}
+
+#[test]
+fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
+    let path = temp_file("source.pdf");
+    std::fs::write(&path, sample_pdf()).unwrap();
+    let mut note = import_pdf_file(&path).unwrap();
+    let heights: Vec<_> = note.pages.iter().map(|p| p.height().round()).collect();
+    assert_eq!(heights, [1056.0, 544.0, 523.0]); // turned: 600 x 400 points
+    for page in &mut note.pages {
+        let Item::Stroke { mut points, .. } = (*stroke(0.0, 60)).clone() else {
+            unreachable!()
+        };
+        for (i, p) in points.iter_mut().enumerate() {
+            (p.x, p.y) = (600.0 + i as f64, 150.0);
+        }
+        page.items.push(
+            Item::Stroke {
+                id: None,
+                ink_version: 2,
+                tool: InkTool::Pen,
+                color: "#ff0000".into(),
+                width: 20.0,
+                smoothing: None,
+                points,
+                erasures: Vec::new(),
+            }
+            .into(),
+        );
+    }
+    // A repeated page and one of our own pages in between, and the turned page left out.
+    let own = Page::new(PageTemplate::Ruled);
+    let mut mixed = vec![note.pages[2].clone(), own, note.pages[0].clone()];
+    mixed.push(note.pages[0].clone());
+    mixed[3].items.clear();
+
+    let mut engine = TextEngine::new();
+    for (pages, inked) in [(&note.pages, vec![0, 1, 2]), (&mixed, vec![0, 2])] {
+        let pdf = create_vector_pdf(pages, &mut engine, PdfExportOptions::default()).unwrap();
+        std::fs::write(&path, &pdf).unwrap();
+        let again = import_pdf_file(&path).unwrap();
+        assert_eq!(again.pages.len(), pages.len());
+        for i in inked {
+            let (want, got) = (red_spot(&pages[i]), red_spot(&again.pages[i]));
+            let far = (want.0 - got.0).hypot(want.1 - got.1);
+            assert!(far < 0.004, "page {i}: {want:?} became {got:?}");
+        }
+        let doc = lopdf::Document::load_mem(&pdf).unwrap();
+        let source = lopdf::Document::load_mem(&sample_pdf()).unwrap();
+        let original = source.get_page_content(source.page_iter().next().unwrap());
+        let id = doc.page_iter().nth(if pages.len() == 3 { 0 } else { 3 });
+        let content = doc.get_page_content(id.unwrap());
+        assert!(
+            content.windows(original.len()).any(|w| w == original),
+            "the original drawing commands must be unchanged"
+        );
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn pdfs_are_stored_once_and_travel_in_freeink_files() {
+    let path = temp_file("source.pdf");
+    std::fs::write(&path, sample_pdf()).unwrap();
+    let mut note = import_pdf_file(&path).unwrap();
+    let id = note.id.clone().unwrap();
+    let store = NotebookStore::open_in_memory().unwrap();
+    store.save_note(&note, None).unwrap();
+    store.save_note(&note, None).unwrap();
+    let (mut closed, _) = store.load_all().unwrap().notes.remove(0);
+    assert!(closed.pages[0].pdf.as_ref().unwrap().data.is_none());
+
+    // Saving a closed note keeps its PDF, but its file would lack it.
+    store.save_note(&closed, None).unwrap();
+    assert!(save_note_file(&path, &closed).is_err());
+    store.load_pdfs(&mut closed).unwrap();
+    assert_eq!(closed.pages, note.pages);
+
+    save_library_backup(&path, &[closed.clone(), closed]).unwrap();
+    let Ok(ValidatedBackup::LibraryBackup(notes)) = load_freeink_file(&path) else {
+        panic!("the backup must open");
+    };
+    assert_eq!(notes[1].pages[2].pdf, note.pages[2].pdf);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("JVBERi0").count(), 1, "one copy of the PDF");
+
+    // Without its PDF pages, or deleted, a note needs no PDF.
+    let lost = |id: &str| {
+        let mut n = Note::new(id.into(), "x", PageTemplate::Blank, 1);
+        n.pages[0].pdf = notes[0].pages[0].pdf.clone();
+        n.set_pdf_files(&Default::default());
+        store.load_pdfs(&mut n).unwrap();
+        n.pdf_files().is_empty()
+    };
+    assert!(!lost(&id));
+    note.pages = vec![Page::new(PageTemplate::Blank)];
+    store.save_note(&note, None).unwrap();
+    assert!(lost(&id));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
+    let path = temp_file("bad.pdf");
+    for bytes in [&b"hello"[..], b"%PDF-1.4\n1 0 obj <</Type /Catalog", b""] {
+        std::fs::write(&path, bytes).unwrap();
+        assert!(import_pdf_file(&path).is_err());
+    }
+    // Without stream lengths it can be shown, but the export would lose the pages.
+    let mut broken = sample_pdf();
+    while let Some(at) = broken.windows(7).position(|w| w == b"/Length") {
+        broken[at + 1] = b'X';
+    }
+    std::fs::write(&path, broken).unwrap();
+    assert!(import_pdf_file(&path).is_err());
+
+    let photo = image::RgbImage::from_fn(40, 30, |x, y| image::Rgb([x as u8 * 6, y as u8 * 8, 90]));
+    let file = temp_file("photo.jpg");
+    photo.save(&file).unwrap();
+    let raw = std::fs::read(&file).unwrap();
+    let img = freeink_io::import_image_file(&file).unwrap();
+    let mut page = Page::new(PageTemplate::Blank);
+    page.items.push(
+        Item::Image {
+            id: None,
+            src: img.data_url.into(),
+            x: 0.0,
+            y: 0.0,
+            w: 40.0,
+            h: 30.0,
+            locked: false,
+            erasures: Vec::new(),
+        }
+        .into(),
+    );
+    let pdf = create_vector_pdf(&[page], &mut TextEngine::new(), PdfExportOptions::default());
+    let pdf = pdf.unwrap();
+    assert!(pdf.windows(raw.len()).any(|w| w == raw), "same JPEG bytes");
+    let _ = (std::fs::remove_file(&path), std::fs::remove_file(&file));
 }

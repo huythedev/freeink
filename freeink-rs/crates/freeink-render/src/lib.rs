@@ -5,9 +5,11 @@
 //! (including elliptical `aspect` support on all item kinds), `cosmic-text`
 //! Unicode/Vietnamese text, cached raster images, and PNG/JPEG exports.
 
+pub mod pdf_pages;
 pub mod resources;
 
 pub use cosmic_text::Command as OutlineCommand;
+pub use pdf_pages::{pdf_page_infos, PdfPageInfo, PdfPictures};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
 
 use freeink_core::{
@@ -313,6 +315,43 @@ pub fn draw_paper_template(pixmap: &mut Pixmap, template: PageTemplate, scale: f
     }
 }
 
+/// The paper, or the original PDF page. Returns false while a better picture is on its way.
+fn draw_page_background(
+    pixmap: &mut Pixmap,
+    page: &Page,
+    scale: f32,
+    resources: &mut RenderResources,
+    wait: bool,
+) -> bool {
+    let Some(pdf) = &page.pdf else {
+        draw_paper_template(pixmap, page.template, scale);
+        return true;
+    };
+    pixmap.fill(Color::WHITE);
+    let (w, h) = (pixmap.width(), pixmap.height());
+    let (picture, done) = resources.pdfs.get(pdf, w, h, wait);
+    if let Some(p) = picture {
+        if (p.width(), p.height()) == (w, h) {
+            pixmap.data_mut().copy_from_slice(p.data());
+        } else {
+            let tf =
+                Transform::from_scale(w as f32 / p.width() as f32, h as f32 / p.height() as f32);
+            let paint = PixmapPaint {
+                quality: FilterQuality::Bilinear,
+                ..PixmapPaint::default()
+            };
+            pixmap.draw_pixmap(0, 0, p.as_ref(), &paint, tf, None);
+        }
+    }
+    done
+}
+
+/// Pixels of a page `height` tall.
+fn page_pixels(height: f64, scale: f32) -> (u32, u32) {
+    let pixels = |v: f64| (v as f32 * scale).round().max(1.0) as u32;
+    (pixels(PAGE_W), pixels(height))
+}
+
 /// `x` and `y` are where `pixmap` starts on the page, in pixels.
 fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32, x: f32, y: f32) {
     if erasures.is_empty() {
@@ -600,11 +639,11 @@ pub fn draw_item(pixmap: &mut Pixmap, item: &Item, template: PageTemplate, scale
 pub fn render_items(
     items: &[std::sync::Arc<Item>],
     template: PageTemplate,
+    height: f64,
     scale: f32,
     resources: &mut RenderResources,
 ) -> Option<Pixmap> {
-    let w = (PAGE_W as f32 * scale).round().max(1.0) as u32;
-    let h = (PAGE_H as f32 * scale).round().max(1.0) as u32;
+    let (w, h) = page_pixels(height, scale);
     let mut pixmap = Pixmap::new(w, h)?;
     for item in items {
         draw_item_with_resources(&mut pixmap, item, template, scale, Some(resources));
@@ -621,8 +660,7 @@ pub fn render_page_export(
     resources: &mut RenderResources,
 ) -> Result<Vec<u8>, String> {
     let s = scale.clamp(0.5, 4.0);
-    let w = (PAGE_W as f32 * s).round().max(1.0) as u32;
-    let h = (PAGE_H as f32 * s).round().max(1.0) as u32;
+    let (w, h) = page_pixels(page.height(), s);
     let mut pixmap =
         Pixmap::new(w, h).ok_or_else(|| "Failed to allocate export canvas".to_string())?;
     let effective_bg =
@@ -632,6 +670,10 @@ pub fn render_page_export(
             background
         };
     match effective_bg {
+        // The PDF is what was written on, not decoration.
+        _ if page.pdf.is_some() => {
+            draw_page_background(&mut pixmap, page, s, resources, true);
+        }
         ExportBackground::Paper => draw_paper_template(&mut pixmap, page.template, s),
         ExportBackground::White => pixmap.fill(Color::WHITE),
         ExportBackground::Transparent => pixmap.fill(Color::TRANSPARENT),
@@ -689,9 +731,12 @@ pub struct WetDrySurface {
 
 impl WetDrySurface {
     pub fn new(scale: f32) -> Self {
+        Self::with_height(scale, PAGE_H)
+    }
+
+    fn with_height(scale: f32, height: f64) -> Self {
         let s = scale.clamp(0.4, 4.0);
-        let w = (PAGE_W as f32 * s).round().max(1.0) as u32;
-        let h = (PAGE_H as f32 * s).round().max(1.0) as u32;
+        let (w, h) = page_pixels(height, s);
         Self {
             dry: Pixmap::new(w, h).expect("allocate dry pixmap"),
             wet: None,
@@ -701,15 +746,24 @@ impl WetDrySurface {
         }
     }
 
-    pub fn resize_scale(&mut self, scale: f32) {
+    /// Returns whether the page changed size.
+    pub fn resize(&mut self, scale: f32, height: f64) -> bool {
         let s = scale.clamp(0.4, 4.0);
-        if s != self.scale {
-            *self = Self::new(s);
+        let size = (self.dry.width(), self.dry.height());
+        let resized = s != self.scale || size != page_pixels(height, s);
+        if resized {
+            *self = Self::with_height(s, height);
         }
+        resized
     }
 
-    pub fn rebuild_dry_with_resources(&mut self, page: &Page, resources: &mut RenderResources) {
-        draw_paper_template(&mut self.dry, page.template, self.scale);
+    /// Returns false when the PDF behind the page is still being drawn: rebuild again then.
+    pub fn rebuild_dry_with_resources(
+        &mut self,
+        page: &Page,
+        resources: &mut RenderResources,
+    ) -> bool {
+        let done = draw_page_background(&mut self.dry, page, self.scale, resources, false);
         for item in &page.items {
             draw_item_with_resources(
                 &mut self.dry,
@@ -720,6 +774,7 @@ impl WetDrySurface {
             );
         }
         self.clear_wet();
+        done
     }
 
     fn clear_rect_bytes(pixmap: &mut Pixmap, rect: DirtyRect) {

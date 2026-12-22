@@ -2,12 +2,13 @@ use crate::IoError;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use freeink_core::{
-    fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note, SingleNoteEnvelope,
-    ValidatedBackup,
+    check_pdfs, fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note,
+    SingleNoteEnvelope, ValidatedBackup,
 };
 use image::imageops::FilterType;
 use image::{ColorType, ImageFormat, ImageReader};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -84,10 +85,20 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), IoError> {
     Ok(())
 }
 
+fn pdfs_as_text(notes: &[Note]) -> BTreeMap<String, String> {
+    let files = notes.iter().flat_map(Note::pdf_files);
+    files
+        .map(|(id, data)| (id, BASE64.encode(&*data)))
+        .collect()
+}
+
 /// Write a `.freeink` file, but only one that opens again.
 fn write_notes(path: &Path, notes: &[Note], envelope: &impl Serialize) -> Result<(), IoError> {
-    for page in notes.iter().flat_map(|n| &n.pages) {
-        validate_page(&serde_json::to_value(page)?)?;
+    for note in notes {
+        check_pdfs(note)?;
+        for page in &note.pages {
+            validate_page(&serde_json::to_value(page)?)?;
+        }
     }
     let bytes = serde_json::to_vec(envelope)?;
     if bytes.len() as u64 > MAX_NOTE_BYTES {
@@ -103,6 +114,7 @@ pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
         app: "FreeInk".into(),
         version: 2,
         exported: iso_timestamp(),
+        pdfs: pdfs_as_text(std::slice::from_ref(note)),
         note: note.clone(),
     };
     write_notes(path, std::slice::from_ref(note), &envelope)
@@ -114,6 +126,7 @@ pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<(), IoError> {
         version: 2,
         kind: "library-backup".into(),
         exported: iso_timestamp(),
+        pdfs: pdfs_as_text(notes),
         notes: notes.to_vec(),
     };
     write_notes(path, notes, &envelope)
@@ -155,8 +168,17 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
             "Image exceeds the 100-megapixel import limit".into(),
         ));
     }
+    let jpeg = format == Some(ImageFormat::Jpeg);
     let img = image::load_from_memory(&raw).map_err(|e| IoError::Image(e.to_string()))?;
-    embed_image(img, format == Some(ImageFormat::Jpeg))
+    if jpeg && fitted_image(ow.into(), oh.into())? == (ow, oh) {
+        // Keep the photo as it is: compressing it again loses quality.
+        return Ok(ImportedImage {
+            data_url: format!("data:image/jpeg;base64,{}", BASE64.encode(&raw)),
+            w: ow,
+            h: oh,
+        });
+    }
+    embed_image(img, jpeg)
 }
 
 /// Import raw pixels, such as a screenshot from the clipboard.
@@ -205,37 +227,6 @@ fn embed_image(img: image::DynamicImage, jpeg: bool) -> Result<ImportedImage, Io
         w: tw,
         h: th,
     })
-}
-
-/// Decode an embedded data URL into JPEG bytes for PDF `/DCTDecode` embedding.
-pub fn decode_data_url_jpeg(src: &str) -> Result<(Vec<u8>, u32, u32), IoError> {
-    let (_header, b64) = src
-        .split_once(',')
-        .ok_or_else(|| IoError::Invalid("Unsupported embedded image".into()))?;
-    let raw = BASE64
-        .decode(b64)
-        .map_err(|e| IoError::Image(e.to_string()))?;
-    let img = image::load_from_memory(&raw).map_err(|e| IoError::Image(e.to_string()))?;
-    let (tw, th) = fitted_image(img.width() as f64, img.height() as f64)?;
-    let resized = if tw != img.width() || th != img.height() {
-        img.resize_exact(tw, th, FilterType::Lanczos3)
-    } else {
-        img
-    };
-    // Composite alpha over white for PDF RGB JPEG.
-    let rgba = resized.to_rgba8();
-    let mut rgb = Vec::with_capacity((tw * th * 3) as usize);
-    for px in rgba.pixels() {
-        let a = px[3] as u32;
-        let inv = 255 - a;
-        rgb.push(((px[0] as u32 * a + 255 * inv + 127) / 255) as u8);
-        rgb.push(((px[1] as u32 * a + 255 * inv + 127) / 255) as u8);
-        rgb.push(((px[2] as u32 * a + 255 * inv + 127) / 255) as u8);
-    }
-    let mut out = Cursor::new(Vec::new());
-    image::write_buffer_with_format(&mut out, &rgb, tw, th, ColorType::Rgb8, ImageFormat::Jpeg)
-        .map_err(|e| IoError::Image(e.to_string()))?;
-    Ok((out.into_inner(), tw, th))
 }
 
 fn iso_timestamp() -> String {

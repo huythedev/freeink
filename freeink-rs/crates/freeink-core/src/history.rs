@@ -1,4 +1,4 @@
-use crate::model::{Item, PageTemplate};
+use crate::model::{Item, PageTemplate, PdfPage};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ pub const MAX_HISTORY: usize = 45;
 pub struct PageSnapshot {
     pub template: PageTemplate,
     pub items: Vec<Arc<Item>>,
+    pub pdf: Option<PdfPage>,
 }
 
 #[derive(Debug, Clone)]

@@ -3,8 +3,7 @@ use crate::state::{
 };
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
-    hit_item, item_bounds, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_H,
-    PAGE_W,
+    hit_item, item_bounds, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
@@ -86,7 +85,10 @@ impl FreeInkApp {
             y: py,
             ..
         } = sample;
-        let p = (px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H));
+        let p = (
+            px.clamp(0.0, PAGE_W),
+            py.clamp(0.0, self.current_page().height()),
+        );
         let down = phase == PointerPhase::Down;
         match self.gesture_tool {
             ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
@@ -167,13 +169,14 @@ impl FreeInkApp {
 
         let mut shown = bounds;
         let template = self.current_page().template;
+        let height = self.current_page().height();
         if let Some(drag) = self.drag.as_ref().filter(|d| d.moved) {
             shown = drag.target();
             if drag.picture.is_none() {
                 let mut items = self.current_page().items.clone();
                 items.retain(|it| is_selected(&self.selection, it));
                 let scale = self.views[&self.current_page_idx].surface.scale;
-                let picture = render_items(&items, template, scale, &mut self.resources);
+                let picture = render_items(&items, template, height, scale, &mut self.resources);
                 let picture = picture.map(|p| {
                     let size = [p.width() as usize, p.height() as usize];
                     let img = egui::ColorImage::from_rgba_premultiplied(size, p.data());
@@ -184,7 +187,7 @@ impl FreeInkApp {
                 }
             }
             if let Some(tex) = self.drag.as_ref().and_then(|d| d.picture.as_ref()) {
-                let uv = |x: f64, y: f64| Pos2::new((x / PAGE_W) as f32, (y / PAGE_H) as f32);
+                let uv = |x: f64, y: f64| Pos2::new((x / PAGE_W) as f32, (y / height) as f32);
                 let b = bounds;
                 let uv = Rect::from_min_max(uv(b.x, b.y), uv(b.x + b.w, b.y + b.h));
                 painter.image(tex.id(), on_screen(shown), uv, Color32::WHITE);
@@ -397,7 +400,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
                 ui.separator();
                 let current_tpl = app.current_page().template;
-                ui.menu_button(format!("{}  ˅", app.t("Paper")), |ui| {
+                let paper_label = format!("{}  ˅", app.t("Paper"));
+                let has_paper = app.current_page().pdf.is_none();
+                let paper = |ui: &mut egui::Ui| {
                     for (tpl, name) in crate::ui::PAPERS {
                         if ui
                             .selectable_label(current_tpl == tpl, app.t(name))
@@ -413,14 +418,16 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     ui.separator();
                     if ui.button(app.t("Apply to all pages")).clicked() {
                         app.push_history();
-                        for p in &mut app.current_note_mut().pages {
+                        let pages = app.current_note_mut().pages.iter_mut();
+                        for p in pages.filter(|p| p.pdf.is_none()) {
                             p.template = current_tpl;
                         }
                         app.mark_changed();
                         app.rebuild_all_pages();
                         ui.close_menu();
                     }
-                });
+                };
+                ui.add_enabled_ui(has_paper, |ui| ui.menu_button(paper_label, paper));
 
                 if ui.available_width() > 400. {
                     ui.colored_label(
@@ -456,7 +463,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             if fit {
                 app.set_zoom(
                     ((avail.width() - 44.) / PAGE_W as f32)
-                        .min((avail.height() - 44.) / PAGE_H as f32),
+                        .min((avail.height() - 44.) / app.current_page().height() as f32),
                 );
                 app.pan.x = 0.;
                 app.go_to_page(app.current_page_idx);
@@ -491,17 +498,18 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 app.select_page(app.page_at(avail.height() / 2.0));
                 ctx.request_repaint();
             }
-            let page_size = Vec2::new(PAGE_W as f32, PAGE_H as f32) * app.zoom;
+            app.receive_pdf_pages();
+            let page_width = PAGE_W as f32 * app.zoom;
             let origin = Pos2::new(
-                avail.center().x - page_size.x * 0.5 + app.pan.x,
+                avail.center().x - page_width * 0.5 + app.pan.x,
                 avail.top() + PAGE_MARGIN + app.pan.y,
             );
-            let step = app.page_step();
             // Whole screen pixels keep the page texture sharp.
             let snap = |v: f32| (v * ctx.pixels_per_point()).round() / ctx.pixels_per_point();
-            let rect_of = |idx: usize| {
-                let min = Pos2::new(snap(origin.x), snap(origin.y + idx as f32 * step));
-                Rect::from_min_size(min, page_size)
+            let rect_of = |app: &FreeInkApp, idx: usize| {
+                let min = Pos2::new(snap(origin.x), snap(origin.y + app.page_top(idx)));
+                let height = app.current_note().pages[idx].height() as f32 * app.zoom;
+                Rect::from_min_size(min, Vec2::new(page_width, height))
             };
 
             // Pointer handling. A press that closes a menu or dialog must not draw.
@@ -561,7 +569,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     );
                     drag.keep_aspect = corner && !ctx.input(|i| i.modifiers.shift);
                 }
-                let page = rect_of(app.current_page_idx).min;
+                let page = rect_of(app, app.current_page_idx).min;
                 app.tool_sample(PointerEvent {
                     x: (sample.x - f64::from(page.x)) / f64::from(app.zoom),
                     y: (sample.y - f64::from(page.y)) / f64::from(app.zoom),
@@ -590,7 +598,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 }
                 app.wet_draw_us = w_start.elapsed().as_micros();
             }
-            let page_rect = rect_of(app.current_page_idx);
+            let page_rect = rect_of(app, app.current_page_idx);
 
             if resp.hovered() {
                 ctx.set_cursor_icon(match app.tool {
@@ -606,7 +614,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             {
                 let px = ((pos.x - page_rect.left()) / app.zoom) as f64;
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
-                if (0.0..=PAGE_W).contains(&px) && (0.0..=PAGE_H).contains(&py) {
+                let height = app.current_page().height();
+                if (0.0..=PAGE_W).contains(&px) && (0.0..=height).contains(&py) {
                     app.commit_text_edit();
                     if let Some(existing) = app
                         .current_page()
@@ -642,7 +651,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.text_edit = Some(TextEditSession {
                             item_id: None,
                             x: px.min(PAGE_W - 180.0),
-                            y: py.min(PAGE_H - 60.0),
+                            y: py.min((height - 60.0).max(0.0)),
                             w: 280.0_f64.min(PAGE_W - px),
                             size: 22.0,
                             weight: 400,
@@ -672,7 +681,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             };
             for idx in first..=last {
                 app.prepare_page(ctx, idx);
-                let rect = rect_of(idx);
+                let rect = rect_of(app, idx);
                 painter.add(shadow.as_shape(rect, 2.));
                 let view = &app.views[&idx];
                 if let Some(tex) = &view.texture {

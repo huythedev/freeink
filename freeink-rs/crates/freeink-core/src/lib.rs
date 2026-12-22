@@ -19,9 +19,10 @@ pub use image_tools::{
 };
 pub use model::{
     ErasureMask, Item, LibraryBackupEnvelope, Limits, MaskPoint, Note, Page, PageTemplate,
-    ShapeKind, SingleNoteEnvelope, LIMITS, PAGE_H, PAGE_W,
+    PdfFiles, PdfPage, ShapeKind, SingleNoteEnvelope, LIMITS, MAX_PAGE_H, PAGE_H, PAGE_W,
 };
 pub use runtime::{
-    erase_items, fitted_image, page_window, parse_backup, parse_page_range, scale_erasures,
-    stroke_bounds, translate_erasures, validate_page, PageWindow, RuntimeError, ValidatedBackup,
+    check_pdfs, erase_items, fitted_image, page_window, parse_backup, parse_page_range,
+    scale_erasures, stroke_bounds, translate_erasures, validate_page, PageWindow, RuntimeError,
+    ValidatedBackup,
 };

@@ -196,7 +196,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                     SidebarAction::Duplicate(i) => {
                         app.commit_text_edit();
-                        let mut clone = app.notes[i].clone();
+                        let mut clone = app.complete_note(i);
                         clone.id = Some(new_id());
                         clone.title = format!("{} (copy)", clone.title);
                         clone.created = now_ms();

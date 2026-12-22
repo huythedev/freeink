@@ -1,3 +1,4 @@
+use crate::pdf_pages::PdfPictures;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use cosmic_text::{
@@ -233,6 +234,7 @@ impl TextEngine {
 pub struct RenderResources {
     pub text: TextEngine,
     pub images: ImageCache,
+    pub pdfs: PdfPictures,
 }
 
 impl Default for RenderResources {
@@ -246,6 +248,7 @@ impl RenderResources {
         Self {
             text: TextEngine::new(),
             images: ImageCache::new(),
+            pdfs: PdfPictures::default(),
         }
     }
 }

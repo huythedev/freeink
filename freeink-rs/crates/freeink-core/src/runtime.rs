@@ -1,10 +1,14 @@
 use crate::color::normalize_hex;
 use crate::image_tools::BoxRect;
-use crate::model::{ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, LIMITS};
+use crate::model::{
+    ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, PdfFiles, PdfPage, ShapeKind, LIMITS,
+    MAX_PAGE_H,
+};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::{Deserialize, Serialize};
 use serde_json::{value::RawValue, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -415,10 +419,20 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
         }
         *Arc::make_mut(item).erasures_mut() = validated_masks;
     }
+    let pdf = match raw_page.get("pdf") {
+        None | Some(Value::Null) => None,
+        Some(pdf) => Some(PdfPage {
+            file: pdf["file"].as_str().unwrap_or_default().into(),
+            page: check_number(pdf.get("page"), None, 0.0, 1e6)? as u32,
+            height: check_number(pdf.get("height"), None, 1.0, MAX_PAGE_H)?,
+            data: None,
+        }),
+    };
     Ok(Page {
         id: None,
         template,
         items,
+        pdf,
     })
 }
 
@@ -426,6 +440,8 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
 /// parsed ink takes several times the memory of the file.
 #[derive(Deserialize)]
 struct RawFile<'a> {
+    #[serde(borrow)]
+    pdfs: Option<BTreeMap<String, &'a RawValue>>,
     kind: Option<Value>,
     title: Option<Value>,
     #[serde(borrow)]
@@ -440,13 +456,13 @@ fn parse<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, RuntimeError> {
     serde_json::from_str(json).map_err(|e| RuntimeError::Invalid(format!("Damaged file: {e}")))
 }
 
-fn read_note(raw: RawFile) -> Result<Note, RuntimeError> {
+fn read_note(raw: RawFile, pdfs: &PdfFiles) -> Result<Note, RuntimeError> {
     let raw_pages = raw.pages.unwrap_or_default();
     if raw_pages.is_empty() {
         return Err(RuntimeError::Invalid("Invalid note: no pages".into()));
     }
     let title = raw.title.as_ref().and_then(Value::as_str);
-    Ok(Note {
+    let mut note = Note {
         id: None,
         title: title.unwrap_or("Imported note").chars().take(200).collect(),
         created: 0,
@@ -455,23 +471,48 @@ fn read_note(raw: RawFile) -> Result<Note, RuntimeError> {
             .into_iter()
             .map(|page| validate_page(&parse(page.get())?))
             .collect::<Result<_, _>>()?,
-    })
+    };
+    note.set_pdf_files(pdfs);
+    check_pdfs(&note)?;
+    Ok(note)
+}
+
+/// A page without its PDF would silently show an empty sheet.
+pub fn check_pdfs(note: &Note) -> Result<(), RuntimeError> {
+    let lost = |p: &Page| p.pdf.as_ref().is_some_and(|pdf| pdf.data.is_none());
+    match note.pages.iter().position(lost) {
+        Some(i) => Err(RuntimeError::Invalid(format!(
+            "The PDF behind page {} of \"{}\" is missing",
+            i + 1,
+            note.title
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// Read and check the text of a `.freeink` file: one note, or a backup of many.
 pub fn parse_backup(json: &str) -> Result<ValidatedBackup, RuntimeError> {
     let mut file: RawFile = parse(json)?;
+    let mut pdfs = PdfFiles::new();
+    for (id, raw) in file.pdfs.take().unwrap_or_default() {
+        let data = BASE64.decode(parse::<&str>(raw.get())?);
+        let data = data.map_err(|e| RuntimeError::Invalid(format!("Damaged PDF: {e}")))?;
+        pdfs.insert(id, Arc::new(data));
+    }
     if file.kind.as_ref().is_some_and(|k| k == "library-backup") {
         if let Some(notes) = file.notes.take() {
             if notes.is_empty() {
                 return Err(RuntimeError::Invalid("Backup contains no notes".into()));
             }
-            let notes = notes.into_iter().map(|n| read_note(parse(n.get())?));
+            let notes = notes.into_iter().map(|n| read_note(parse(n.get())?, &pdfs));
             return Ok(ValidatedBackup::LibraryBackup(
                 notes.collect::<Result<_, _>>()?,
             ));
         }
     }
     let note = file.note.map(|n| parse(n.get())).transpose()?;
-    Ok(ValidatedBackup::Note(read_note(note.unwrap_or(file))?))
+    Ok(ValidatedBackup::Note(read_note(
+        note.unwrap_or(file),
+        &pdfs,
+    )?))
 }

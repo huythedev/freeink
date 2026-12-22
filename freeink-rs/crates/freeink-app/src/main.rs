@@ -189,7 +189,7 @@ fn main() -> eframe::Result<()> {
         .filter(|p| {
             p.extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("freeink"))
+                .is_some_and(|e| e.eq_ignore_ascii_case("freeink") || e.eq_ignore_ascii_case("pdf"))
         })
         .collect();
 

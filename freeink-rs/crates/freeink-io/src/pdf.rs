@@ -4,8 +4,10 @@
 //! XObjects, `/BM /Multiply` highlighters on light paper, `/SMask /Luminosity`
 //! pixel-eraser masks, aligned paper templates, and deduplicated JPEG images.
 
-use crate::files::decode_data_url_jpeg;
+use crate::pdf_import::add_original_pages;
 use crate::IoError;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use flate2::{write::ZlibEncoder, Compression};
 use freeink_core::{parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W};
 use freeink_ink::{
     outline, InkTool, Point2, RawSample, Ribbon, SmoothingLevel, StrokeStyle, PATH_BATCH_SIZE,
@@ -14,6 +16,7 @@ use freeink_render::{OutlineCommand, TextCluster, TextEngine, TEXT_EM};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy)]
@@ -535,6 +538,75 @@ impl PdfWriter {
     }
 }
 
+/// Size and number of colors of a JPEG, from its frame header.
+fn jpeg_shape(data: &[u8]) -> Option<(u32, u32, u8)> {
+    let mut at = 2;
+    loop {
+        let head = data.get(at..at + 10)?;
+        if head[0] != 0xff {
+            return None;
+        }
+        let two = |i: usize| u32::from(head[i]) << 8 | u32::from(head[i + 1]);
+        match head[1] {
+            0xff => at += 1,
+            0xc4 | 0xc8 | 0xcc => at += 2 + two(2) as usize,
+            0xc0..=0xcf => return Some((two(7), two(5), head[9])),
+            _ => at += 2 + two(2) as usize,
+        }
+    }
+}
+
+/// Embed an image without losing quality: a JPEG as it is, others packed like a PNG.
+fn write_image(w: &mut PdfWriter, src: &str) -> Result<usize, IoError> {
+    let (_, b64) = src
+        .split_once(',')
+        .ok_or_else(|| IoError::Invalid("Unsupported embedded image".into()))?;
+    let raw = BASE64
+        .decode(b64)
+        .map_err(|e| IoError::Image(e.to_string()))?;
+    let mut put = |width: u32, height: u32, color: &str, filter: &str, bytes: Vec<u8>| {
+        let id = w.alloc();
+        w.put(
+            id,
+            format!(
+                "<</Type /XObject /Subtype /Image /Width {width} /Height {height} \
+                 /ColorSpace /{color} /BitsPerComponent 8 /Filter /{filter} /Length {}>>",
+                bytes.len()
+            ),
+            Some(bytes),
+        );
+        id
+    };
+    if raw.starts_with(&[0xff, 0xd8]) {
+        match jpeg_shape(&raw) {
+            Some((width, height, 1)) => {
+                return Ok(put(width, height, "DeviceGray", "DCTDecode", raw))
+            }
+            Some((width, height, 3)) => {
+                return Ok(put(width, height, "DeviceRGB", "DCTDecode", raw))
+            }
+            _ => {} // print colors (CMYK): converted below
+        }
+    }
+    let img = image::load_from_memory(&raw)
+        .map_err(|e| IoError::Image(e.to_string()))?
+        .to_rgba8();
+    let pack = |bytes: Vec<u8>| {
+        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+        z.write_all(&bytes)?;
+        z.finish()
+    };
+    let (width, height) = img.dimensions();
+    let rgb = pack(img.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect())?;
+    if img.pixels().all(|p| p[3] == 255) {
+        return Ok(put(width, height, "DeviceRGB", "FlateDecode", rgb));
+    }
+    let alpha = pack(img.pixels().map(|p| p[3]).collect())?;
+    let alpha = put(width, height, "DeviceGray", "FlateDecode", alpha);
+    let color = format!("DeviceRGB /SMask {alpha} 0 R");
+    Ok(put(width, height, &color, "FlateDecode", rgb))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn wrap_masked(
     cmd: String,
@@ -547,11 +619,12 @@ fn wrap_masked(
     gs72: usize,
     gs28: usize,
     gs28m: usize,
+    height: f64,
 ) -> String {
     if cmd.is_empty() || erasures.is_empty() {
         return cmd;
     }
-    let mut mask_path = "q 1 g 0 0 816 1056 re f Q\n".to_string();
+    let mut mask_path = format!("q 1 g 0 0 816 {height} re f Q\n");
     for m in erasures {
         let aspect = m.aspect.unwrap_or(1.0);
         let pts: Vec<RawSample> = m
@@ -575,7 +648,7 @@ fn wrap_masked(
     let mask_bytes = mask_path.into_bytes();
     w.put(
         mask_id,
-        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 1056] /Group <</S /Transparency /CS /DeviceGray /I true>> /Resources <</ExtGState <</GS100 {gs100} 0 R>>>> /Length {}>>", mask_bytes.len()),
+        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 {height}] /Group <</S /Transparency /CS /DeviceGray /I true>> /Resources <</ExtGState <</GS100 {gs100} 0 R>>>> /Length {}>>", mask_bytes.len()),
         Some(mask_bytes),
     );
     let gs_id = w.alloc();
@@ -597,7 +670,7 @@ fn wrap_masked(
         .join(" ");
     w.put(
         item_id,
-        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 1056] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</Font {fonts_id} 0 R /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R>> /XObject <<{xobj_refs}>>>> /Length {}>>", item_bytes.len()),
+        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 {height}] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</Font {fonts_id} 0 R /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R>> /XObject <<{xobj_refs}>>>> /Length {}>>", item_bytes.len()),
         Some(item_bytes),
     );
     xrefs.push((item_name.clone(), item_id));
@@ -638,10 +711,15 @@ pub fn create_vector_pdf(
         let content_id = w.alloc();
         let mut xrefs: Vec<(String, usize)> = Vec::new();
         let mut mask_states: Vec<(String, usize)> = Vec::new();
-        let mut stream = format!(
-            "q .75 0 0 -.75 0 792 cm\n{}",
-            paper_stream(page.template, options.include_background)
-        );
+        let height = page.height();
+        // On an imported page, `add_original_pages` places the ink.
+        let mut stream = match page.pdf {
+            Some(_) => "q\n".into(),
+            None => format!(
+                "q .75 0 0 -.75 0 792 cm\n{}",
+                paper_stream(page.template, options.include_background)
+            ),
+        };
 
         for item in &page.items {
             match &**item {
@@ -671,7 +749,7 @@ pub fn create_vector_pdf(
                     let bytes = s.into_bytes();
                     w.put(
                         id,
-                        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 1056] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</ExtGState <</GS100 {gs100} 0 R>>>> /Length {}>>", bytes.len()),
+                        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 {height}] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</ExtGState <</GS100 {gs100} 0 R>>>> /Length {}>>", bytes.len()),
                         Some(bytes),
                     );
                     xrefs.push((name.clone(), id));
@@ -698,6 +776,7 @@ pub fn create_vector_pdf(
                         gs72,
                         gs28,
                         gs28m,
+                        height,
                     ));
                 }
                 Item::Shape {
@@ -723,6 +802,7 @@ pub fn create_vector_pdf(
                         gs72,
                         gs28,
                         gs28m,
+                        height,
                     ));
                 }
                 Item::Text {
@@ -749,6 +829,7 @@ pub fn create_vector_pdf(
                         gs72,
                         gs28,
                         gs28m,
+                        height,
                     ));
                 }
                 Item::Image {
@@ -763,13 +844,7 @@ pub fn create_vector_pdf(
                     let img_id = if let Some(&existing) = image_objects.get(src) {
                         existing
                     } else {
-                        let (jpeg, jw, jh) = decode_data_url_jpeg(src)?;
-                        let id = w.alloc();
-                        w.put(
-                            id,
-                            format!("<</Type /XObject /Subtype /Image /Width {jw} /Height {jh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {}>>", jpeg.len()),
-                            Some(jpeg),
-                        );
+                        let id = write_image(&mut w, src)?;
                         image_objects.insert(src.clone(), id);
                         id
                     };
@@ -793,6 +868,7 @@ pub fn create_vector_pdf(
                         gs72,
                         gs28,
                         gs28m,
+                        height,
                     ));
                 }
             }
@@ -838,5 +914,9 @@ pub fn create_vector_pdf(
         format!("<</Type /Catalog /Pages {pages_id} 0 R>>"),
         None,
     );
-    Ok(w.finish())
+    let pdf = w.finish();
+    if pages.iter().any(|p| p.pdf.is_some()) {
+        return add_original_pages(&pdf, pages);
+    }
+    Ok(pdf)
 }

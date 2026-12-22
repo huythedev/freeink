@@ -2,14 +2,14 @@ use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
     hex_to_hsv, hit_item, hsv_to_hex, item_bounds, move_item, parse_page_range, resize_box, tr,
     tr_fmt, BoxRect, ErasureMask, HistorySnapshot, HistoryStack, Item, Language, Note, Page,
-    PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_H, PAGE_W,
+    PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
 use freeink_io::{
-    create_vector_pdf, import_docx_file, import_image_file, import_image_rgba, load_freeink_file,
-    sanitize_file_name, save_library_backup, save_note_file, write_atomic, ImportedImage, IoError,
-    NotebookStore, PdfExportOptions,
+    create_vector_pdf, import_docx_file, import_image_file, import_image_rgba, import_pdf_file,
+    load_freeink_file, sanitize_file_name, save_library_backup, save_note_file, write_atomic,
+    ImportedImage, IoError, NotebookStore, PdfExportOptions,
 };
 use freeink_render::{
     render_page_export, DirtyRect, ExportBackground, ExportImageFormat, RenderResources,
@@ -100,6 +100,7 @@ pub struct Drag {
     pub from: (f64, f64),
     pub to: (f64, f64),
     pub keep_aspect: bool,
+    pub page_height: f64,
     pub moved: bool,
     pub picture: Option<TextureHandle>,
 }
@@ -109,11 +110,20 @@ impl Drag {
         let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
         let b = self.start;
         match self.handle {
-            Some(h) => resize_box(b, h, dx, dy, PAGE_W, PAGE_H, self.keep_aspect, 24.0),
+            Some(h) => resize_box(
+                b,
+                h,
+                dx,
+                dy,
+                PAGE_W,
+                self.page_height,
+                self.keep_aspect,
+                24.0,
+            ),
             // Its middle stays on the page, so it can always be grabbed again.
             None => BoxRect {
                 x: (b.x + dx).clamp(-b.w / 2.0, PAGE_W - b.w / 2.0),
-                y: (b.y + dy).clamp(-b.h / 2.0, PAGE_H - b.h / 2.0),
+                y: (b.y + dy).clamp(-b.h / 2.0, self.page_height - b.h / 2.0),
                 ..b
             },
         }
@@ -186,6 +196,8 @@ pub struct PageView {
     pub surface: WetDrySurface,
     pub texture: Option<TextureHandle>,
     stale: bool,
+    /// The PDF behind the page is still being drawn.
+    waiting: bool,
 }
 
 impl PageView {
@@ -194,6 +206,7 @@ impl PageView {
             surface: WetDrySurface::new(scale),
             texture: None,
             stale: true,
+            waiting: false,
         }
     }
 
@@ -334,7 +347,9 @@ pub fn handles(b: BoxRect) -> [(ResizeHandle, f64, f64); 8] {
 
 impl FreeInkApp {
     pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
-        let app = Self::with_store(NotebookStore::open_default(), startup_files);
+        let mut app = Self::with_store(NotebookStore::open_default(), startup_files);
+        let ctx = cc.egui_ctx.clone();
+        app.resources.pdfs.wake = Some(Arc::new(move || ctx.request_repaint()));
         crate::ui::configure(&cc.egui_ctx, &app.resources);
         #[cfg(windows)]
         {
@@ -491,6 +506,7 @@ impl FreeInkApp {
         if is_new_library {
             app.persist_current_note();
         }
+        app.load_current_pdfs();
         for file in startup_files {
             app.import_path(&file);
         }
@@ -573,6 +589,7 @@ impl FreeInkApp {
                 .map(|p| PageSnapshot {
                     template: p.template,
                     items: p.items.clone(),
+                    pdf: p.pdf.clone(),
                 })
                 .collect(),
         }
@@ -609,6 +626,7 @@ impl FreeInkApp {
                 id: None,
                 template: p.template,
                 items: p.items,
+                pdf: p.pdf,
             })
             .collect();
         if self.current_page_idx >= self.current_note().pages.len() {
@@ -774,8 +792,11 @@ impl FreeInkApp {
     /// Render the page if needed. Returns whether it had to.
     pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
         // One texture pixel per screen pixel, or pages look soft on scaled displays.
-        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / PAGE_H as f32;
-        let scale = (self.zoom * ctx.pixels_per_point()).clamp(0.4, gpu_limit.min(4.0));
+        let page = &self.notes[self.current_note_idx].pages[idx];
+        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / page.height().max(PAGE_W) as f32;
+        let scale = (self.zoom * ctx.pixels_per_point())
+            .min(gpu_limit)
+            .clamp(0.4, 4.0);
         let settle = Duration::from_millis(150).saturating_sub(self.zoomed_at.elapsed());
         let view = self
             .views
@@ -790,16 +811,19 @@ impl FreeInkApp {
                 return false;
             }
         }
-        let page = &self.notes[self.current_note_idx].pages[idx];
-        view.surface.resize_scale(scale);
+        if view.surface.resize(scale, page.height()) {
+            view.texture = None;
+        }
         let dragged = self.drag.as_ref().is_some_and(|d| d.moved) && idx == self.current_page_idx;
         if dragged {
             let mut rest = page.clone();
             rest.items.retain(|it| !is_selected(&self.selection, it));
-            view.surface
+            view.waiting = !view
+                .surface
                 .rebuild_dry_with_resources(&rest, &mut self.resources);
         } else {
-            view.surface
+            view.waiting = !view
+                .surface
                 .rebuild_dry_with_resources(page, &mut self.resources);
         }
         view.upload(ctx, view.surface.full_rect());
@@ -807,15 +831,32 @@ impl FreeInkApp {
         true
     }
 
-    /// Distance from the top of one page to the top of the next, in screen points.
-    pub fn page_step(&self) -> f32 {
-        (PAGE_H as f32 + PAGE_GAP) * self.zoom
+    /// Show PDF pages that were drawn in the background.
+    pub fn receive_pdf_pages(&mut self) {
+        // Never swap the page picture under a moving pen.
+        if self.drawing.is_none() && self.resources.pdfs.receive() {
+            for view in self.views.values_mut().filter(|v| v.waiting) {
+                view.stale = true;
+            }
+        }
+    }
+
+    /// Distance from the top of the first page to the top of another, in screen points.
+    /// One past the last page is allowed.
+    pub fn page_top(&self, idx: usize) -> f32 {
+        let above = self.current_note().pages[..idx].iter();
+        above.map(|p| p.height() as f32 + PAGE_GAP).sum::<f32>() * self.zoom
     }
 
     /// Page at a vertical position measured from the top of the canvas.
     pub fn page_at(&self, y: f32) -> usize {
-        let idx = (y - PAGE_MARGIN - self.pan.y) / self.page_step();
-        (idx.max(0.0) as usize).min(self.current_note().pages.len() - 1)
+        let pages = &self.current_note().pages;
+        let mut bottom = PAGE_MARGIN + self.pan.y;
+        let below = |p: &Page| {
+            bottom += (p.height() as f32 + PAGE_GAP) * self.zoom;
+            y < bottom
+        };
+        pages.iter().position(below).unwrap_or(pages.len() - 1)
     }
 
     /// Make a page current without scrolling.
@@ -829,13 +870,13 @@ impl FreeInkApp {
 
     pub fn go_to_page(&mut self, idx: usize) {
         self.select_page(idx);
-        self.pan.y = -(idx as f32) * self.page_step();
+        self.pan.y = -self.page_top(idx);
     }
 
     /// Keep the pages in reach of the viewport.
     pub fn clamp_pan(&mut self) {
-        let pages = self.current_note().pages.len() as f32;
-        let height = pages * self.page_step() - PAGE_GAP * self.zoom + PAGE_MARGIN * 2.0;
+        let pages = self.current_note().pages.len();
+        let height = self.page_top(pages) - PAGE_GAP * self.zoom + PAGE_MARGIN * 2.0;
         let width = PAGE_W as f32 * self.zoom + PAGE_MARGIN * 2.0;
         let extra = (Vec2::new(width, height) - self.view_size).max(Vec2::ZERO);
         self.pan.x = self.pan.x.clamp(-extra.x / 2.0, extra.x / 2.0);
@@ -888,13 +929,42 @@ impl FreeInkApp {
         self.activate_note(idx);
     }
 
+    /// Keep PDFs in memory for the open note, and for notes that are not saved yet.
+    fn load_current_pdfs(&mut self) {
+        let Ok(st) = &self.store else {
+            return;
+        };
+        for (i, note) in self.notes.iter_mut().enumerate() {
+            let saved = note.id.as_ref().is_none_or(|id| !self.unsaved.contains(id));
+            if i != self.current_note_idx && saved {
+                note.set_pdf_files(&Default::default());
+            }
+        }
+        let note = &mut self.notes[self.current_note_idx];
+        if let Err(e) = st.load_pdfs(note) {
+            self.show_toast(e.to_string(), None, None);
+        }
+    }
+
+    /// A copy of a note with its PDFs, which are not in memory while it is closed.
+    pub fn complete_note(&self, idx: usize) -> Note {
+        let mut note = self.notes[idx].clone();
+        if let Ok(st) = &self.store {
+            // Saving a note without its PDF is refused later, so nothing is lost silently.
+            let _ = st.load_pdfs(&mut note);
+        }
+        note
+    }
+
     fn activate_note(&mut self, idx: usize) {
         self.current_note_idx = idx;
         self.current_page_idx = 0;
         self.history.clear();
         self.selection.clear();
         self.resources.images.clear();
+        self.resources.pdfs.clear();
         self.pan = Vec2::ZERO;
+        self.load_current_pdfs();
         if let (Ok(st), Some(id)) = (&self.store, &self.notes[idx].id) {
             let _ = st.set_meta("current_note_id", id);
         }
@@ -990,6 +1060,7 @@ impl FreeInkApp {
             from: p,
             to: p,
             keep_aspect: true,
+            page_height: self.current_page().height(),
             moved: false,
             picture: None,
         });
@@ -1057,14 +1128,19 @@ impl FreeInkApp {
         self.commit_text_edit();
         let zoom = self.zoom as f64;
         let top = -(self.pan.y + PAGE_MARGIN) as f64 / zoom
-            - self.current_page_idx as f64 * (self.page_step() as f64 / zoom);
-        let bottom = (top + self.view_size.y as f64 / zoom).min(PAGE_H);
+            - self.page_top(self.current_page_idx) as f64 / zoom;
+        let page_height = self.current_page().height();
+        let bottom = (top + self.view_size.y as f64 / zoom).min(page_height);
         let top = top.max(0.0);
         let view = BoxRect {
             x: 0.0,
             y: top,
             w: PAGE_W,
-            h: if bottom > top { bottom - top } else { PAGE_H },
+            h: if bottom > top {
+                bottom - top
+            } else {
+                page_height
+            },
         };
         let place = |n| freeink_core::place_image(img.w as f64, img.h as f64, view, None, n);
         let mut rect = place(0.0);
@@ -1239,7 +1315,10 @@ impl FreeInkApp {
         else {
             return;
         };
-        match save_library_backup(&path, &self.notes) {
+        let notes: Vec<Note> = (0..self.notes.len())
+            .map(|i| self.complete_note(i))
+            .collect();
+        match save_library_backup(&path, &notes) {
             Ok(()) => {
                 let count = self.notes.len();
                 self.show_toast(format!("Backed up {count} notes"), Some(path), None);
@@ -1251,9 +1330,9 @@ impl FreeInkApp {
     pub fn open_file_dialog(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter(
-                "FreeInk / DOCX / Image",
+                "FreeInk / PDF / DOCX / Image",
                 &[
-                    "freeink", "json", "docx", "png", "jpg", "jpeg", "webp", "gif",
+                    "freeink", "json", "pdf", "docx", "png", "jpg", "jpeg", "webp", "gif",
                 ],
             )
             .pick_file()
@@ -1317,6 +1396,19 @@ impl FreeInkApp {
                     Err(e) => self.show_toast(e.to_string(), None, None),
                 }
             }
+            "pdf" => match import_pdf_file(path) {
+                Ok(mut note) => {
+                    note.created = now_ms();
+                    note.modified = now_ms();
+                    self.add_note(note);
+                    self.show_toast(
+                        self.t("PDF opened, the original file stays as it is"),
+                        None,
+                        None,
+                    );
+                }
+                Err(e) => self.show_toast(self.t(&e.to_string()), None, None),
+            },
             "docx" => match import_docx_file(path) {
                 Ok(note) => {
                     self.add_note(note);
@@ -1329,7 +1421,7 @@ impl FreeInkApp {
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
             _ => self.show_toast(
-                "Supported: .freeink, .docx, PNG, JPG, WebP, GIF",
+                "Supported: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF",
                 None,
                 None,
             ),
@@ -1699,7 +1791,7 @@ mod tests {
             assert_eq!(app.notes.len(), 2);
             assert_eq!(app.current_page().template, PageTemplate::Graph);
             click(&mut app, "Fit");
-            assert!(PAGE_H as f32 * app.zoom < size.y - 200.);
+            assert!(freeink_core::PAGE_H as f32 * app.zoom < size.y - 200.);
         }
     }
 
@@ -1762,7 +1854,7 @@ mod tests {
         app.go_to_page(3);
         frame(&mut app, vec![]);
         let canvas_top = screen.bottom() - 50. - app.view_size.y;
-        let y = canvas_top + PAGE_MARGIN + app.pan.y + 4.5 * app.page_step();
+        let y = canvas_top + PAGE_MARGIN + app.pan.y + 4.5 * app.page_top(1);
         let press = |pos, pressed| Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -2184,6 +2276,86 @@ mod tests {
         let app = restart(app);
         assert!(!app.current_link().unwrap().dirty);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn pdf_pages_open_draw_and_come_back() {
+        // A tall page and a slide.
+        let mut doc = lopdf::Document::with_version("1.4");
+        let tree = doc.new_object_id();
+        let kids: Vec<lopdf::Object> = [[0, 0, 595, 842], [0, 0, 960, 540]]
+            .into_iter()
+            .map(|size| {
+                let red =
+                    lopdf::Stream::new(Default::default(), b"1 0 0 rg 0 0 9999 9999 re f".into());
+                let red = doc.add_object(red);
+                let mut page = lopdf::Dictionary::new();
+                page.set("Type", "Page");
+                page.set("Parent", tree);
+                page.set("MediaBox", size.map(lopdf::Object::from).to_vec());
+                page.set("Contents", red);
+                doc.add_object(page).into()
+            })
+            .collect();
+        let mut pages = lopdf::Dictionary::new();
+        pages.set("Type", "Pages");
+        pages.set("Count", 2);
+        pages.set("Kids", kids);
+        doc.set_object(tree, pages);
+        let mut catalog = lopdf::Dictionary::new();
+        catalog.set("Type", "Catalog");
+        catalog.set("Pages", tree);
+        let catalog = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog);
+        let path = std::env::temp_dir().join(format!("{}.pdf", new_id()));
+        doc.save(&path).unwrap();
+
+        let mut app = app();
+        app.resources.pdfs.wake = Some(Arc::new(|| {}));
+        app.import_path(&path);
+        std::fs::remove_file(&path).unwrap(); // the note has its own copy
+        assert_eq!(app.current_note().pages.len(), 2);
+        app.zoom = 0.5;
+        let first = app.current_page().height() as f32;
+        assert!((first - 816. * 842. / 595.).abs() < 0.1);
+        assert_eq!(app.page_top(1), (first + PAGE_GAP) * 0.5);
+        assert_eq!(app.page_at(PAGE_MARGIN + app.page_top(1) - 1.), 0);
+        assert_eq!(app.page_at(PAGE_MARGIN + app.page_top(1) + 1.), 1);
+        assert_eq!(app.page_at(1e6), 1);
+
+        let ctx = egui::Context::default();
+        let red = |app: &mut FreeInkApp, ctx: &egui::Context, idx: usize| {
+            for _ in 0..500 {
+                app.receive_pdf_pages();
+                app.prepare_page(ctx, idx);
+                if !app.views[&idx].waiting {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let dry = &app.views[&idx].surface.dry;
+            let p = dry.pixel(dry.width() / 2, dry.height() - 2).unwrap();
+            (p.red(), p.green()) == (255, 0)
+        };
+        let frame = |app: &mut FreeInkApp, idx| {
+            let mut ok = false;
+            let _ = ctx.run(Default::default(), |ctx| ok = red(app, ctx, idx));
+            ok
+        };
+        assert!(frame(&mut app, 0) && frame(&mut app, 1));
+
+        // Undo keeps the original page, and so does closing the app or the note.
+        app.push_history();
+        app.current_page_mut().items.clear();
+        app.undo();
+        app.save_pending();
+        let mut app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+        assert!(frame(&mut app, 0));
+        app.create_note("other".into(), PageTemplate::Ruled);
+        assert!(app.notes[1].pdf_files().is_empty());
+        assert_eq!(app.complete_note(1).pdf_files().len(), 1);
+        app.switch_note(1);
+        assert!(frame(&mut app, 1));
     }
 
     #[test]
