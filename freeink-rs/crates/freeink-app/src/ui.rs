@@ -4,6 +4,11 @@ use egui::{
 };
 use freeink_core::PageTemplate;
 
+pub mod modals;
+pub mod ribbon;
+pub mod sidebar;
+pub mod topbar;
+
 pub const BLUE: Color32 = Color32::from_rgb(38, 101, 211);
 /// The sidebar's foot and the status bar share one top edge.
 pub const FOOT_HEIGHT: f32 = 50.;
@@ -403,5 +408,107 @@ pub fn paper_preview(ui: &Ui, rect: egui::Rect, template: PageTemplate) {
             r.y_range(),
             Stroke::new(1_f32, Color32::from_rgb(246, 168, 178)),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::tests::app;
+    use crate::state::FreeInkApp;
+    use egui::Vec2;
+    use freeink_core::Language;
+
+    #[test]
+    fn workspace_controls_work_at_desktop_and_minimum_sizes() {
+        use egui::{Event, PointerButton, RawInput, Rect, Shape};
+        for (size, lang, sidebar) in [
+            (Vec2::new(1420., 920.), Language::En, true),
+            (Vec2::new(760., 530.), Language::Vi, false),
+        ] {
+            let mut app = app();
+            app.lang = lang;
+            let ctx = egui::Context::default();
+            crate::ui::configure(&ctx, &app.resources);
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, size);
+            let frame = |app: &mut FreeInkApp, events| {
+                ctx.run(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| app.draw_workspace(ctx),
+                )
+            };
+            let press = |app: &mut FreeInkApp, pos| {
+                for pressed in [true, false] {
+                    frame(
+                        app,
+                        vec![
+                            Event::PointerMoved(pos),
+                            Event::PointerButton {
+                                pos,
+                                button: PointerButton::Primary,
+                                pressed,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                    );
+                }
+            };
+            let click = |app: &mut FreeInkApp, key: &str| {
+                let label = app.t(key);
+                let output = frame(app, vec![]);
+                let pos = output
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        Shape::Text(t) if t.galley.text().contains(&label) => {
+                            Some(t.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("missing {label}"));
+                assert!(screen.contains(pos));
+                press(app, pos);
+            };
+            frame(&mut app, vec![]);
+            assert_eq!(app.sidebar_open, sidebar);
+            for (choice, theme) in [("Light", egui::Theme::Light), ("Dark", egui::Theme::Dark)] {
+                app.dark = Some(theme == egui::Theme::Light);
+                let options = egui::pos2(size.x - 33., 30.);
+                press(&mut app, options);
+                click(&mut app, choice);
+                frame(&mut app, vec![]);
+                assert_eq!((ctx.theme(), app.dark), (theme, Some(choice == "Dark")));
+                press(&mut app, options); // closes the menu again
+            }
+            app.sidebar_open = true;
+            frame(&mut app, vec![]);
+            // The lines around the panels meet: one edge from top to bottom, one above the feet.
+            let panel = |id: &'static str| {
+                let state = egui::containers::panel::PanelState::load(&ctx, egui::Id::new(id));
+                state.unwrap().rect
+            };
+            let side = panel("freeink_sidebar");
+            assert_eq!(side.y_range(), screen.y_range());
+            for bar in ["freeink_topbar", "freeink_ribbon", "freeink_statusbar"] {
+                assert_eq!(panel(bar).left(), side.right(), "{bar}");
+            }
+            assert_eq!(
+                panel("sidebar_foot").top(),
+                panel("freeink_statusbar").top()
+            );
+            click(&mut app, "New note");
+            assert!(app.new_note_modal.open);
+            frame(&mut app, vec![]);
+            click(&mut app, "Graph paper");
+            click(&mut app, "Create note");
+            assert_eq!(app.notes.len(), 2);
+            assert_eq!(app.current_page().template, PageTemplate::Graph);
+            click(&mut app, "Fit");
+            assert!(freeink_core::PAGE_H as f32 * app.zoom < size.y - 200.);
+        }
     }
 }

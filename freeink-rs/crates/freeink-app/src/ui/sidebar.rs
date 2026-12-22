@@ -21,10 +21,10 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 .show_separator_line(false)
                 .show_inside(ui, |ui| {
                     ui.horizontal_centered(|ui| {
-                        crate::ui_topbar::logo(app, ui);
+                        crate::ui::topbar::logo(app, ui);
                         ui.label(RichText::new("FreeInk").font(bold(20.)));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            crate::ui_topbar::sidebar_button(app, ui);
+                            crate::ui::topbar::sidebar_button(app, ui);
                         });
                     });
                 });

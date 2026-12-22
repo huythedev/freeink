@@ -395,3 +395,24 @@ pub mod tests {
         let _ = std::fs::remove_file(file);
     }
 }
+
+#[cfg(test)]
+mod job_tests {
+    use crate::state::tests::app;
+
+    #[test]
+    fn a_print_job_that_crashed_does_not_block_the_next() {
+        let mut app = app();
+        let (job, answers) = std::sync::mpsc::channel();
+        let busy = Default::default();
+        app.printing = Some(crate::print::Printing { answers, busy });
+        app.poll_printing(&Default::default());
+        assert!(
+            app.printing.is_some() && app.toast.is_none(),
+            "still running"
+        );
+        drop(job);
+        app.poll_printing(&Default::default());
+        assert!(app.printing.is_none() && app.toast.is_some());
+    }
+}

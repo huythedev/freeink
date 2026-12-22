@@ -344,7 +344,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ("Ctrl + N", "New note"),
                             ("Delete", "Delete selection"),
                         ] {
-                            ui.colored_label(muted(ui), k.replace("Ctrl", crate::ui_topbar::MOD));
+                            ui.colored_label(muted(ui), k.replace("Ctrl", crate::ui::topbar::MOD));
                             ui.label(app.t(d));
                             ui.end_row();
                         }

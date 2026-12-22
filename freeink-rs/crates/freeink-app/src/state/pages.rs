@@ -1,0 +1,267 @@
+//! The pages on screen: their pictures, scrolling and zoom.
+
+use eframe::egui::{self, TextureHandle, Vec2};
+use freeink_core::{Page, PAGE_W};
+use freeink_render::{DirtyRect, WetDrySurface};
+use std::time::{Duration, Instant};
+
+use super::{is_selected, FreeInkApp};
+
+pub struct PageView {
+    pub surface: WetDrySurface,
+    pub texture: Option<TextureHandle>,
+    stale: bool,
+    /// The PDF behind the page is still being drawn.
+    waiting: bool,
+}
+
+impl PageView {
+    fn new(scale: f32) -> Self {
+        Self {
+            surface: WetDrySurface::new(scale),
+            texture: None,
+            stale: true,
+            waiting: false,
+        }
+    }
+
+    pub fn upload(&mut self, ctx: &egui::Context, rect: DirtyRect) {
+        let rgba = self.surface.composite_rgba_patch(rect);
+        let img =
+            egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
+        let options = egui::TextureOptions::LINEAR;
+        match &mut self.texture {
+            Some(tex) if rect == self.surface.full_rect() => tex.set(img, options),
+            Some(tex) => tex.set_partial([rect.x as usize, rect.y as usize], img, options),
+            None => self.texture = Some(ctx.load_texture("freeink_page", img, options)),
+        }
+    }
+}
+
+/// Space above the first page and below the last one, in screen points.
+pub const PAGE_MARGIN: f32 = 22.0;
+
+const PAGE_GAP: f32 = 24.0;
+
+impl FreeInkApp {
+    /// Redraw the current page before it is next shown.
+    pub fn rebuild_page(&mut self) {
+        if let Some(view) = self.views.get_mut(&self.current_page_idx) {
+            view.stale = true;
+        }
+    }
+
+    /// Redraw every page: the note or the page order changed.
+    pub fn rebuild_all_pages(&mut self) {
+        for view in self.views.values_mut() {
+            view.stale = true;
+        }
+    }
+
+    /// Render the page if needed. Returns whether it had to.
+    pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
+        // One texture pixel per screen pixel, or pages look soft on scaled displays.
+        let page = &self.notes[self.current_note_idx].pages[idx];
+        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / page.height().max(PAGE_W) as f32;
+        let scale = (self.zoom * ctx.pixels_per_point())
+            .min(gpu_limit)
+            .clamp(0.4, 4.0);
+        let settle = Duration::from_millis(150).saturating_sub(self.zoomed_at.elapsed());
+        let view = self
+            .views
+            .entry(idx)
+            .or_insert_with(|| PageView::new(scale));
+        if !view.stale {
+            if view.surface.scale == scale {
+                return false;
+            }
+            if !settle.is_zero() {
+                ctx.request_repaint_after(settle); // stretch the old picture meanwhile
+                return false;
+            }
+        }
+        view.surface.resize(scale, page.height());
+        // Finished pictures are not shown while the pen is down, so do not start one then.
+        let wait = self.drawing.is_some();
+        // What is being moved or typed is shown above the page.
+        let dragged = self.drag.as_ref().is_some_and(|d| d.moved);
+        let typed = self.text_edit.as_ref().and_then(|t| t.item_id.as_deref());
+        if idx == self.current_page_idx && (dragged || typed.is_some()) {
+            let mut rest = page.clone();
+            rest.items.retain(|it| {
+                !(dragged && is_selected(&self.selection, it))
+                    && (typed.is_none() || it.id() != typed)
+            });
+            view.waiting =
+                !view
+                    .surface
+                    .rebuild_dry_with_resources(&rest, &mut self.resources, wait);
+        } else {
+            view.waiting =
+                !view
+                    .surface
+                    .rebuild_dry_with_resources(page, &mut self.resources, wait);
+        }
+        view.upload(ctx, view.surface.full_rect());
+        view.stale = false;
+        true
+    }
+
+    /// Show PDF pages that were drawn in the background.
+    pub fn receive_pdf_pages(&mut self) {
+        // Never swap the page picture under a moving pen.
+        if self.drawing.is_none() && self.resources.pdfs.receive() {
+            for view in self.views.values_mut().filter(|v| v.waiting) {
+                view.stale = true;
+            }
+        }
+    }
+
+    /// Distance from the top of the first page to the top of another, in screen points.
+    /// One past the last page is allowed.
+    pub fn page_top(&self, idx: usize) -> f32 {
+        let above = self.current_note().pages[..idx].iter();
+        above.map(|p| p.height() as f32 + PAGE_GAP).sum::<f32>() * self.zoom
+    }
+
+    /// Page at a vertical position measured from the top of the canvas.
+    pub fn page_at(&self, y: f32) -> usize {
+        let pages = &self.current_note().pages;
+        let mut bottom = PAGE_MARGIN + self.pan.y;
+        let below = |p: &Page| {
+            bottom += (p.height() as f32 + PAGE_GAP) * self.zoom;
+            y < bottom
+        };
+        pages.iter().position(below).unwrap_or(pages.len() - 1)
+    }
+
+    /// Make a page current without scrolling.
+    pub fn select_page(&mut self, idx: usize) {
+        if idx != self.current_page_idx {
+            self.commit_text_edit();
+            self.selection.clear();
+            self.current_page_idx = idx;
+        }
+    }
+
+    pub fn go_to_page(&mut self, idx: usize) {
+        self.select_page(idx);
+        self.pan.y = -self.page_top(idx);
+    }
+
+    /// Keep the pages in reach of the viewport.
+    pub fn clamp_pan(&mut self) {
+        let pages = self.current_note().pages.len();
+        let height = self.page_top(pages) - PAGE_GAP * self.zoom + PAGE_MARGIN * 2.0;
+        let width = PAGE_W as f32 * self.zoom + PAGE_MARGIN * 2.0;
+        let extra = (Vec2::new(width, height) - self.view_size).max(Vec2::ZERO);
+        self.pan.x = self.pan.x.clamp(-extra.x / 2.0, extra.x / 2.0);
+        self.pan.y = self.pan.y.clamp(-extra.y, 0.0);
+    }
+
+    /// Zoom around the middle of the canvas.
+    pub fn set_zoom(&mut self, next: f32) {
+        self.zoom_at(next, self.view_size / 2.0);
+    }
+
+    /// Zoom while keeping the point under `anchor` (from the canvas top left) in place.
+    pub fn zoom_at(&mut self, next: f32, anchor: Vec2) {
+        let clamped = next.clamp(0.25, 3.0);
+        if (clamped - self.zoom).abs() > 0.01 {
+            let from_origin = anchor - Vec2::new(self.view_size.x / 2.0, PAGE_MARGIN);
+            self.pan = from_origin - (from_origin - self.pan) * (clamped / self.zoom);
+            self.zoom = clamped;
+            self.zoomed_at = Instant::now();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::new_id;
+    use crate::state::tests::app;
+    use freeink_core::PageTemplate;
+    use freeink_io::IoError;
+    use std::sync::Arc;
+
+    #[test]
+    fn pdf_pages_open_draw_and_come_back() {
+        // A tall page and a slide.
+        let mut doc = lopdf::Document::with_version("1.4");
+        let tree = doc.new_object_id();
+        let kids: Vec<lopdf::Object> = [[0, 0, 595, 842], [0, 0, 960, 540]]
+            .into_iter()
+            .map(|size| {
+                let red =
+                    lopdf::Stream::new(Default::default(), b"1 0 0 rg 0 0 9999 9999 re f".into());
+                let red = doc.add_object(red);
+                let mut page = lopdf::Dictionary::new();
+                page.set("Type", "Page");
+                page.set("Parent", tree);
+                page.set("MediaBox", size.map(lopdf::Object::from).to_vec());
+                page.set("Contents", red);
+                doc.add_object(page).into()
+            })
+            .collect();
+        let mut pages = lopdf::Dictionary::new();
+        pages.set("Type", "Pages");
+        pages.set("Count", 2);
+        pages.set("Kids", kids);
+        doc.set_object(tree, pages);
+        let mut catalog = lopdf::Dictionary::new();
+        catalog.set("Type", "Catalog");
+        catalog.set("Pages", tree);
+        let catalog = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog);
+        let path = std::env::temp_dir().join(format!("{}.pdf", new_id()));
+        doc.save(&path).unwrap();
+
+        let mut app = app();
+        app.resources.pdfs.wake = Some(Arc::new(|| {}));
+        app.import_path(&path);
+        std::fs::remove_file(&path).unwrap(); // the note has its own copy
+        assert_eq!(app.current_note().pages.len(), 2);
+        app.zoom = 0.5;
+        let first = app.current_page().height() as f32;
+        assert!((first - 816. * 842. / 595.).abs() < 0.1);
+        assert_eq!(app.page_top(1), (first + PAGE_GAP) * 0.5);
+        assert_eq!(app.page_at(PAGE_MARGIN + app.page_top(1) - 1.), 0);
+        assert_eq!(app.page_at(PAGE_MARGIN + app.page_top(1) + 1.), 1);
+        assert_eq!(app.page_at(1e6), 1);
+
+        let ctx = egui::Context::default();
+        let red = |app: &mut FreeInkApp, ctx: &egui::Context, idx: usize| {
+            for _ in 0..500 {
+                app.receive_pdf_pages();
+                app.prepare_page(ctx, idx);
+                if !app.views[&idx].waiting {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let dry = &app.views[&idx].surface.dry;
+            let p = dry.pixel(dry.width() / 2, dry.height() - 2).unwrap();
+            (p.red(), p.green()) == (255, 0)
+        };
+        let frame = |app: &mut FreeInkApp, idx| {
+            let mut ok = false;
+            let _ = ctx.run(Default::default(), |ctx| ok = red(app, ctx, idx));
+            ok
+        };
+        assert!(frame(&mut app, 0) && frame(&mut app, 1));
+
+        // Undo keeps the original page, and so does closing the app or the note.
+        app.push_history();
+        app.current_page_mut().items.clear();
+        app.undo();
+        app.save_pending();
+        let mut app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+        assert!(frame(&mut app, 0));
+        app.create_note("other".into(), PageTemplate::Ruled);
+        assert!(app.notes[1].pdf_files().is_empty());
+        assert_eq!(app.complete_note(1).pdf_files().len(), 1);
+        app.switch_note(1);
+        assert!(frame(&mut app, 1));
+    }
+}

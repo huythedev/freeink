@@ -15,7 +15,7 @@ pub const MOD: &str = if cfg!(target_os = "macos") {
 
 pub fn logo(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let logo = app.logo.get_or_insert_with(|| {
-        let img = image::load_from_memory(include_bytes!("../../../../assets/app.png"))
+        let img = image::load_from_memory(include_bytes!("../../../../../assets/app.png"))
             .expect("bundled FreeInk logo")
             .thumbnail(96, 96)
             .to_rgba8();

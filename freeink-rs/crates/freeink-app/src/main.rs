@@ -12,10 +12,6 @@ mod print;
 mod print_preview;
 mod state;
 mod ui;
-mod ui_modals;
-mod ui_ribbon;
-mod ui_sidebar;
-mod ui_topbar;
 mod updater;
 
 use state::{ActiveTool, FreeInkApp};
@@ -240,9 +236,9 @@ impl FreeInkApp {
         }
         self.apply_theme(ctx);
         // The sidebar comes first: its edge is one line from the top of the window to the bottom.
-        ui_sidebar::draw_sidebar(self, ctx);
-        ui_topbar::draw_topbar(self, ctx);
-        ui_ribbon::draw_ribbon(self, ctx);
+        ui::sidebar::draw_sidebar(self, ctx);
+        ui::topbar::draw_topbar(self, ctx);
+        ui::ribbon::draw_ribbon(self, ctx);
         let ink = self.ink;
         self.use_tool_ink();
         if ink != self.ink {
@@ -254,7 +250,7 @@ impl FreeInkApp {
             );
         }
         canvas::draw_canvas_and_status(self, ctx);
-        ui_modals::draw_modals(self, ctx);
+        ui::modals::draw_modals(self, ctx);
         // Show where the Tab key is.
         let focused = ctx.memory(|m| m.focused()).filter(|_| !typing(ctx));
         if let Some(widget) = focused.and_then(|id| ctx.read_response(id)) {
@@ -348,6 +344,7 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::tests::app;
     use egui::{Event, Key, Modifiers};
     use freeink_core::{tr, Language, Page, PageTemplate};
 
@@ -432,24 +429,57 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_v_is_recognized_without_text_on_the_clipboard() {
+        use egui::{Event, Key, Modifiers, RawInput};
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut v = |app: &mut FreeInkApp, pressed: Option<bool>, modifiers: Modifiers| {
+            time += 0.1;
+            let key = pressed.map(|pressed| Event::Key {
+                key: Key::V,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            });
+            let input = RawInput {
+                time: Some(time),
+                modifiers,
+                events: key.into_iter().collect(),
+                ..Default::default()
+            };
+            let mut paste = false;
+            let _ = ctx.run(input, |ctx| paste |= app.paste_requested(ctx));
+            paste
+        };
+        let none = Modifiers::NONE;
+        // Plain V picks the pan tool.
+        assert!(!v(&mut app, Some(true), none) && !v(&mut app, Some(false), none));
+        // Ctrl+V: the press is hidden, and Ctrl may be let go first.
+        assert!(!v(&mut app, None, Modifiers::COMMAND));
+        assert!(v(&mut app, Some(false), Modifiers::COMMAND));
+        assert!(!v(&mut app, None, Modifiers::COMMAND));
+        assert!(v(&mut app, Some(false), none));
+    }
+
+    #[test]
     fn every_text_has_a_vietnamese_translation() {
-        let sources = [
-            include_str!("canvas.rs"),
-            include_str!("main.rs"),
-            include_str!("updater.rs"),
-            include_str!("state.rs"),
-            include_str!("ui.rs"),
-            include_str!("ui_modals.rs"),
-            include_str!("ui_ribbon.rs"),
-            include_str!("ui_sidebar.rs"),
-            include_str!("ui_topbar.rs"),
-            include_str!("../../freeink-core/src/runtime.rs"),
-            include_str!("../../freeink-io/src/docx.rs"),
-            include_str!("../../freeink-io/src/files.rs"),
-            include_str!("../../freeink-io/src/pdf.rs"),
-            include_str!("../../freeink-io/src/pdf_import.rs"),
-            include_str!("../../freeink-io/src/storage.rs"),
-        ];
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut folders = ["freeink-app/src", "freeink-core/src", "freeink-io/src"]
+            .map(|folder| crates.join(folder))
+            .to_vec();
+        let mut sources = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if !path.ends_with("tests.rs") {
+                    sources.push(std::fs::read_to_string(path).unwrap());
+                }
+            }
+        }
         let starts = [
             ".t(\"",
             ".tf(\"",
