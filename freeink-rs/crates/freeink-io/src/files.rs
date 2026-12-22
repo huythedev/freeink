@@ -5,8 +5,10 @@ use freeink_core::{
     check_pdfs, fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note,
     SingleNoteEnvelope, ValidatedBackup,
 };
+use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{ColorType, ImageFormat, ImageReader};
+use image::metadata::Orientation;
+use image::{ColorType, ImageDecoder, ImageFormat, ImageReader};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -160,17 +162,23 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
         .with_guessed_format()
         .map_err(|e| IoError::Image(e.to_string()))?;
     let format = reader.format();
-    let (ow, oh) = reader
-        .into_dimensions()
+    let mut decoder = reader
+        .into_decoder()
         .map_err(|e| IoError::Image(e.to_string()))?;
+    let (ow, oh) = decoder.dimensions();
     if (ow as u64) * (oh as u64) > MAX_IMAGE_PIXELS {
         return Err(IoError::Invalid(
             "Image exceeds the 100-megapixel import limit".into(),
         ));
     }
     let jpeg = format == Some(ImageFormat::Jpeg);
-    let img = image::load_from_memory(&raw).map_err(|e| IoError::Image(e.to_string()))?;
-    if jpeg && fitted_image(ow.into(), oh.into())? == (ow, oh) {
+    // Phones store photos sideways, with a note on how to turn them.
+    let turn = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img =
+        image::DynamicImage::from_decoder(decoder).map_err(|e| IoError::Image(e.to_string()))?;
+    img.apply_orientation(turn);
+    if jpeg && turn == Orientation::NoTransforms && fitted_image(ow.into(), oh.into())? == (ow, oh)
+    {
         // Keep the photo as it is: compressing it again loses quality.
         return Ok(ImportedImage {
             data_url: format!("data:image/jpeg;base64,{}", BASE64.encode(&raw)),
@@ -203,9 +211,8 @@ fn embed_image(img: image::DynamicImage, jpeg: bool) -> Result<ImportedImage, Io
 
     let mut out = Cursor::new(Vec::new());
     let mime = if jpeg {
-        resized
-            .to_rgb8()
-            .write_to(&mut out, ImageFormat::Jpeg)
+        JpegEncoder::new_with_quality(&mut out, 92)
+            .encode_image(&resized.to_rgb8())
             .map_err(|e| IoError::Image(e.to_string()))?;
         "image/jpeg"
     } else {

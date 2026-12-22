@@ -21,17 +21,28 @@ pub struct PdfPageInfo {
     pub content: usize,
 }
 
+/// Run code that reads a PDF. A damaged file may trip an assertion or nest very deeply, and the
+/// main thread on Windows has a small stack; neither may end the app.
+pub fn guarded<T: Send>(read: impl FnOnce() -> T + Send) -> Result<T, String> {
+    std::thread::scope(|s| {
+        let thread = std::thread::Builder::new().stack_size(STACK);
+        let thread = thread.spawn_scoped(s, read).map_err(|e| e.to_string())?;
+        thread.join().map_err(|_| UNREADABLE.into())
+    })
+}
+
+const STACK: usize = 32 * 1024 * 1024;
+const UNREADABLE: &str = "This PDF is damaged or not supported";
+
 fn open(data: &Arc<Vec<u8>>) -> Result<Pdf, String> {
-    // A damaged file may trip an assertion in the parser. That must not end the app.
     match catch_unwind(AssertUnwindSafe(|| Pdf::new(data.clone()))) {
         Ok(Ok(pdf)) => Ok(pdf),
         Ok(Err(LoadPdfError::Decryption(_))) => Err("This PDF is protected with a password".into()),
-        _ => Err("This PDF is damaged or not supported".into()),
+        _ => Err(UNREADABLE.into()),
     }
 }
 
 pub fn pdf_page_infos(data: &Arc<Vec<u8>>) -> Result<Vec<PdfPageInfo>, String> {
-    let pdf = open(data)?;
     let info = |p: &hayro::hayro_syntax::page::Page| {
         let (width, height) = p.render_dimensions();
         let [a, b, c, d, e, f] = p.initial_transform(true).as_coeffs();
@@ -50,8 +61,7 @@ pub fn pdf_page_infos(data: &Arc<Vec<u8>>) -> Result<Vec<PdfPageInfo>, String> {
             ],
         }
     };
-    catch_unwind(AssertUnwindSafe(|| pdf.pages().iter().map(info).collect()))
-        .map_err(|_| "This PDF is damaged or not supported".into())
+    guarded(|| Ok(open(data)?.pages().iter().map(info).collect()))?
 }
 
 fn draw(pdf: &Pdf, page: u32, w: u32, h: u32) -> Option<Pixmap> {
@@ -88,6 +98,10 @@ struct Job {
 }
 
 impl Job {
+    fn same_as(&self, other: &Job) -> bool {
+        self.page == other.page && Arc::ptr_eq(&self.data, &other.data)
+    }
+
     fn same_page(&self, pdf: &PdfPage) -> bool {
         let data = pdf.data.as_ref();
         self.page == pdf.page && data.is_some_and(|d| Arc::ptr_eq(d, &self.data))
@@ -122,8 +136,9 @@ fn work(jobs: Receiver<Job>, done: Sender<Picture>, wake: Wake) {
     }
 }
 
-/// Pictures of the pages on screen and near it.
-const MAX_PICTURES: usize = 8;
+/// Enough for a full screen of small pages, or two pages at the highest zoom.
+const MAX_PICTURES: usize = 16;
+const MAX_BYTES: usize = 160 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct PdfPictures {
@@ -137,7 +152,18 @@ pub struct PdfPictures {
 
 impl PdfPictures {
     pub fn clear(&mut self) {
+        self.asked.clear();
         self.ready.clear();
+    }
+
+    fn add(&mut self, new: Picture) {
+        self.ready.retain(|(j, _)| !j.same_as(&new.0));
+        self.ready.push(new);
+        let bytes = |(j, _): &Picture| j.w as usize * j.h as usize * 4;
+        let mut total: usize = self.ready.iter().map(bytes).sum();
+        while self.ready.len() > MAX_PICTURES || (total > MAX_BYTES && self.ready.len() > 2) {
+            total -= bytes(&self.ready.remove(0));
+        }
     }
 
     /// Take finished pictures. Returns whether there were any.
@@ -146,16 +172,16 @@ impl PdfPictures {
             return false;
         };
         let new: Vec<_> = done.try_iter().collect();
-        for (job, _) in &new {
-            let same = |j: &Job| j.page == job.page && Arc::ptr_eq(&j.data, &job.data);
-            self.asked
-                .retain(|j| !(same(j) && (j.w, j.h) == (job.w, job.h)));
-            self.ready.retain(|(j, _)| !same(j));
+        let mut any = false;
+        for (job, picture) in new {
+            // Pictures no longer wanted, such as from before a zoom, must not replace newer ones.
+            let wanted = |j: &Job| j.same_as(&job) && (j.w, j.h) == (job.w, job.h);
+            if let Some(i) = self.asked.iter().position(wanted) {
+                self.asked.remove(i);
+                self.add((job, picture));
+                any = true;
+            }
         }
-        let any = !new.is_empty();
-        self.ready.extend(new);
-        let extra = self.ready.len().saturating_sub(MAX_PICTURES);
-        self.ready.drain(..extra);
         any
     }
 
@@ -182,19 +208,21 @@ impl PdfPictures {
         if !fits {
             match self.wake.clone().filter(|_| !wait) {
                 None => {
-                    let picture = open(data).ok().and_then(|p| draw(&p, pdf.page, w, h));
-                    self.ready.retain(|(j, _)| !j.same_page(pdf));
-                    self.ready.push((job, picture));
-                    let extra = self.ready.len().saturating_sub(MAX_PICTURES);
-                    self.ready.drain(..extra);
+                    let picture = guarded(|| draw(&open(data).ok()?, pdf.page, w, h));
+                    self.asked.retain(|j| !j.same_as(&job));
+                    self.add((job, picture.ok().flatten()));
                     return (self.ready.last().and_then(|(_, p)| p.as_ref()), true);
                 }
                 Some(wake) => {
                     if !self.asked.iter().any(|j| j.same_page(pdf) && exact(j)) {
+                        self.asked.retain(|j| !j.same_as(&job));
                         let (jobs, _) = self.worker.get_or_insert_with(|| {
                             let (jobs, todo) = channel();
                             let (send, done) = channel();
-                            std::thread::spawn(move || work(todo, send, wake));
+                            // If it cannot start, pages stay white; nothing else breaks.
+                            let _ = std::thread::Builder::new()
+                                .stack_size(STACK)
+                                .spawn(move || work(todo, send, wake));
                             (jobs, done)
                         });
                         let _ = jobs.send(job.clone());
@@ -206,5 +234,46 @@ impl PdfPictures {
         }
         let latest = self.ready.last().filter(|_| found.is_some());
         (latest.and_then(|(_, p)| p.as_ref()), done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn late_pictures_from_before_a_zoom_are_ignored() {
+        let data = Arc::new(b"not a pdf".to_vec());
+        let page = |page| PdfPage {
+            file: "f".into(),
+            page,
+            height: 1000.0,
+            data: Some(data.clone()),
+        };
+        let mut pdfs = PdfPictures {
+            wake: Some(Arc::new(|| {})),
+            ..Default::default()
+        };
+        assert!(!pdfs.get(&page(0), 100, 100, false).1);
+        assert!(!pdfs.get(&page(0), 200, 200, false).1);
+        // Both jobs come back; only the newer one counts.
+        for _ in 0..500 {
+            pdfs.receive();
+            if pdfs.asked.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        pdfs.receive();
+        assert_eq!((pdfs.ready.len(), pdfs.ready[0].0.w), (1, 200));
+        assert!(pdfs.get(&page(0), 200, 200, false).1);
+
+        // Memory stays bounded, whatever the zoom.
+        for i in 0..10 {
+            pdfs.get(&page(i), 3264, 4224, true);
+        }
+        assert!(pdfs.ready.len() <= 3);
+        assert!(guarded::<()>(|| panic!("bad file")).is_err());
     }
 }

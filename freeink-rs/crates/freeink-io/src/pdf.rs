@@ -653,9 +653,15 @@ fn wrap_masked(
     );
     let gs_id = w.alloc();
     let gs_name = format!("Erase{}", mask_states.len());
+    // Inside its own group a highlighter has nothing to blend with: blend the whole group.
+    let blend = if cmd.contains("/GS28M") {
+        " /BM /Multiply"
+    } else {
+        ""
+    };
     w.put(
         gs_id,
-        format!("<</Type /ExtGState /SMask <</S /Luminosity /G {mask_id} 0 R /BC [1]>>>>"),
+        format!("<</Type /ExtGState /SMask <</S /Luminosity /G {mask_id} 0 R /BC [1]>>{blend}>>"),
         None,
     );
     mask_states.push((gs_name.clone(), gs_id));

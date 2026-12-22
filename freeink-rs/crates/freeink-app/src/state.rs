@@ -811,20 +811,22 @@ impl FreeInkApp {
                 return false;
             }
         }
-        if view.surface.resize(scale, page.height()) {
-            view.texture = None;
-        }
+        view.surface.resize(scale, page.height());
+        // Finished pictures are not shown while the pen is down, so do not start one then.
+        let wait = self.drawing.is_some();
         let dragged = self.drag.as_ref().is_some_and(|d| d.moved) && idx == self.current_page_idx;
         if dragged {
             let mut rest = page.clone();
             rest.items.retain(|it| !is_selected(&self.selection, it));
-            view.waiting = !view
-                .surface
-                .rebuild_dry_with_resources(&rest, &mut self.resources);
+            view.waiting =
+                !view
+                    .surface
+                    .rebuild_dry_with_resources(&rest, &mut self.resources, wait);
         } else {
-            view.waiting = !view
-                .surface
-                .rebuild_dry_with_resources(page, &mut self.resources);
+            view.waiting =
+                !view
+                    .surface
+                    .rebuild_dry_with_resources(page, &mut self.resources, wait);
         }
         view.upload(ctx, view.surface.full_rect());
         view.stale = false;

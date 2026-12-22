@@ -477,3 +477,115 @@ fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
     assert!(pdf.windows(raw.len()).any(|w| w == raw), "same JPEG bytes");
     let _ = (std::fs::remove_file(&path), std::fs::remove_file(&file));
 }
+
+#[test]
+fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
+    let path = temp_file("source.pdf");
+    std::fs::write(&path, sample_pdf()).unwrap();
+    let mut note = import_pdf_file(&path).unwrap();
+    let mask = ErasureMask {
+        width: 30.0,
+        points: vec![
+            MaskPoint { x: 300.0, y: 100.0 },
+            MaskPoint { x: 320.0, y: 500.0 },
+        ],
+        aspect: None,
+    };
+    let mut dots = image::RgbaImage::from_pixel(200, 200, image::Rgba([0, 90, 200, 255]));
+    for i in 0..200 * 40 {
+        dots.put_pixel(80 + i % 40, i / 40, image::Rgba([0, 0, 0, 0]));
+    }
+    let png = freeink_io::import_image_rgba(200, 200, dots.into_raw()).unwrap();
+    let points = (0..100).map(|i| RawSample::new(100.0 + 5.0 * i as f64, 180.0, 0.5));
+    note.pages[1].items = vec![
+        Item::Image {
+            id: None,
+            src: png.data_url.into(),
+            x: 500.0,
+            y: 220.0,
+            w: 200.0,
+            h: 200.0,
+            locked: false,
+            erasures: Vec::new(),
+        }
+        .into(),
+        Item::Stroke {
+            id: None,
+            ink_version: 2,
+            tool: InkTool::Highlighter,
+            color: "#ffcc00".into(),
+            width: 40.0,
+            smoothing: None,
+            points: points.collect(),
+            erasures: vec![mask.clone()],
+        }
+        .into(),
+        Item::Shape {
+            id: None,
+            shape: ShapeKind::Ellipse,
+            x: 200.0,
+            y: 250.0,
+            x2: 450.0,
+            y2: 480.0,
+            width: 12.0,
+            color: "#208040".into(),
+            erasures: vec![mask],
+        }
+        .into(),
+        Item::Text {
+            id: None,
+            text: "Tiếng Việt".into(),
+            x: 60.0,
+            y: 300.0,
+            w: 400.0,
+            size: 40.0,
+            weight: 400,
+            color: "#802020".into(),
+            erasures: Vec::new(),
+        }
+        .into(),
+    ];
+    let pages = [note.pages[1].clone()];
+    let pdf = create_vector_pdf(&pages, &mut TextEngine::new(), PdfExportOptions::default());
+    std::fs::write(&path, pdf.unwrap()).unwrap();
+    let again = import_pdf_file(&path).unwrap();
+    let picture = |page: &Page| {
+        let png = freeink_render::render_page_export(
+            page,
+            1.0,
+            freeink_render::ExportBackground::Paper,
+            freeink_render::ExportImageFormat::Png,
+            &mut freeink_render::RenderResources::new(),
+        );
+        let img = image::load_from_memory(&png.unwrap()).unwrap();
+        // Blur away differences at the edges of lines.
+        img.resize_exact(136, 91, image::imageops::FilterType::Triangle)
+            .to_rgb8()
+    };
+    let (want, got) = (picture(&pages[0]), picture(&again.pages[0]));
+    if let Ok(dir) = std::env::var("PICTURES") {
+        want.save(format!("{dir}/want.png")).unwrap();
+        got.save(format!("{dir}/got.png")).unwrap();
+    }
+    let far =
+        |(a, b): &(&image::Rgb<u8>, &image::Rgb<u8>)| (0..3).any(|c| a[c].abs_diff(b[c]) > 40);
+    let bad = want.pixels().zip(got.pixels()).filter(far).count();
+    assert!(bad < 60, "{bad} of {} spots differ", want.pixels().len());
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn phone_photos_are_turned_upright() {
+    let path = temp_file("photo.jpg");
+    image::RgbImage::from_pixel(40, 20, image::Rgb([200, 40, 40]))
+        .save(&path)
+        .unwrap();
+    let plain = std::fs::read(&path).unwrap();
+    // The smallest EXIF block that says "turn right".
+    let mut exif = b"\xff\xe1\x00\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01".to_vec();
+    exif.extend(b"\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0");
+    std::fs::write(&path, [&plain[..2], &exif, &plain[2..]].concat()).unwrap();
+    let img = freeink_io::import_image_file(&path).unwrap();
+    assert_eq!((img.w, img.h), (20, 40));
+    let _ = std::fs::remove_file(&path);
+}

@@ -9,7 +9,7 @@ pub mod pdf_pages;
 pub mod resources;
 
 pub use cosmic_text::Command as OutlineCommand;
-pub use pdf_pages::{pdf_page_infos, PdfPageInfo, PdfPictures};
+pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
 
 use freeink_core::{
@@ -746,24 +746,23 @@ impl WetDrySurface {
         }
     }
 
-    /// Returns whether the page changed size.
-    pub fn resize(&mut self, scale: f32, height: f64) -> bool {
+    pub fn resize(&mut self, scale: f32, height: f64) {
         let s = scale.clamp(0.4, 4.0);
         let size = (self.dry.width(), self.dry.height());
-        let resized = s != self.scale || size != page_pixels(height, s);
-        if resized {
+        if s != self.scale || size != page_pixels(height, s) {
             *self = Self::with_height(s, height);
         }
-        resized
     }
 
     /// Returns false when the PDF behind the page is still being drawn: rebuild again then.
+    /// `wait` draws it at once instead.
     pub fn rebuild_dry_with_resources(
         &mut self,
         page: &Page,
         resources: &mut RenderResources,
+        wait: bool,
     ) -> bool {
-        let done = draw_page_background(&mut self.dry, page, self.scale, resources, false);
+        let done = draw_page_background(&mut self.dry, page, self.scale, resources, wait);
         for item in &page.items {
             draw_item_with_resources(
                 &mut self.dry,

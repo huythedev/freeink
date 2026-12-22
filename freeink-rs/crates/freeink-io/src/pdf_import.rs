@@ -3,7 +3,7 @@
 
 use crate::IoError;
 use freeink_core::{Note, Page, PageTemplate, PdfPage, MAX_PAGE_H, PAGE_W};
-use freeink_render::{pdf_page_infos, PdfPageInfo};
+use freeink_render::{guarded, pdf_page_infos, PdfPageInfo};
 use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, Stream};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -56,7 +56,9 @@ pub fn import_pdf_file(path: &Path) -> Result<Note, IoError> {
 }
 
 fn load(data: &[u8]) -> Result<Document, IoError> {
-    Document::load_mem(data).map_err(broken)
+    guarded(|| Document::load_mem(data))
+        .map_err(IoError::Pdf)?
+        .map_err(broken)
 }
 
 fn broken(e: lopdf::Error) -> IoError {
@@ -96,6 +98,10 @@ fn add_stream(doc: &mut Document, content: &str) -> Object {
 /// Put the pages of `ink` on top of the original pages they were written on.
 /// The originals are copied, never redrawn, so their text, links and images stay as they were.
 pub(crate) fn add_original_pages(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
+    guarded(|| merge(ink, pages)).map_err(IoError::Pdf)?
+}
+
+fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
     let mut out = load(ink)?;
     out.compress();
     let ink_pages: Vec<ObjectId> = out.page_iter().collect();
