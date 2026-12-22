@@ -1,6 +1,7 @@
 use crate::IoError;
 use freeink_core::{Item, Note, Page, PageTemplate, LIMITS};
 use freeink_render::TextEngine;
+use quick_xml::escape::unescape;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::fs::File;
@@ -129,6 +130,7 @@ fn read_blocks(xml: &str) -> Result<Vec<(String, bool)>, IoError> {
         text.clear();
     }
     let mut reader = Reader::from_str(xml);
+    reader.config_mut().allow_dangling_amp = true;
     let mut blocks = Vec::new();
     let mut text = String::new();
     let (mut in_text, mut heading) = (false, false);
@@ -138,41 +140,40 @@ fn read_blocks(xml: &str) -> Result<Vec<(String, bool)>, IoError> {
         let event = reader.read_event();
         match event.map_err(|e| IoError::Invalid(format!("Malformed DOCX XML: {e}")))? {
             // The same text box again, for old programs.
-            Event::Start(e) if e.name().as_ref() == b"mc:Fallback" => {
+            Event::Start(e) if e.name().as_ref() == "mc:Fallback" => {
                 let end = e.to_end().into_owned();
                 reader
                     .read_to_end(end.name())
                     .map_err(|e| IoError::Invalid(format!("Malformed DOCX XML: {e}")))?;
             }
-            Event::Start(e) if e.name().as_ref() == b"w:p" => {
+            Event::Start(e) if e.name().as_ref() == "w:p" => {
                 finish(&mut text, heading, &mut blocks);
                 heading = false;
                 depth += 1;
             }
-            Event::End(e) if e.name().as_ref() == b"w:p" => {
+            Event::End(e) if e.name().as_ref() == "w:p" => {
                 finish(&mut text, heading, &mut blocks);
                 heading = false;
                 depth -= 1;
             }
-            Event::End(e) if e.name().as_ref() == b"w:t" => in_text = false,
-            Event::Text(e) if in_text => {
-                if let Ok(part) = e.unescape() {
+            Event::End(e) if e.name().as_ref() == "w:t" => in_text = false,
+            Event::Text(e) if in_text => text.push_str(&e),
+            // Such as `&amp;` or `&#233;`.
+            Event::GeneralRef(e) if in_text => {
+                if let Ok(part) = unescape(&format!("&{};", &*e)) {
                     text.push_str(&part);
                 }
             }
             Event::Start(e) | Event::Empty(e) if depth > 0 => match e.name().as_ref() {
-                b"w:t" => in_text = true,
-                b"w:tab" => text.push(' '),
-                b"w:br" | b"w:cr" => text.push('\n'),
-                b"w:noBreakHyphen" => text.push('-'),
-                b"w:pStyle" => {
-                    // A check for names that are there twice hangs on a tag with many of them.
-                    let mut style = e.attributes();
+                "w:t" => in_text = true,
+                "w:tab" => text.push(' '),
+                "w:br" | "w:cr" => text.push('\n'),
+                "w:noBreakHyphen" => text.push('-'),
+                "w:pStyle" => {
+                    let style = e.attributes().flatten();
                     heading |= style
-                        .with_checks(false)
-                        .flatten()
-                        .filter(|a| a.key.as_ref() == b"w:val")
-                        .any(|a| a.value.starts_with(b"Heading") || a.value.as_ref() == b"Title");
+                        .filter(|a| a.key.as_ref() == "w:val")
+                        .any(|a| a.value.starts_with("Heading") || a.value.as_ref() == "Title");
                 }
                 _ => {}
             },

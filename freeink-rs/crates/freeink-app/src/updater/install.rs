@@ -24,7 +24,7 @@ pub fn extract_file_from_zip(
         if entry.is_dir() {
             continue;
         }
-        if predicate(entry.name()) {
+        if entry.name().is_ok_and(|name| predicate(&name)) {
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("Failed to create destination folder: {e}"))?;
@@ -392,7 +392,7 @@ pub(super) fn apply_platform_update(
 mod tests {
     use super::*;
     use std::io::Write;
-    use zip::write::FileOptions;
+    use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
 
     #[test]
@@ -403,8 +403,11 @@ mod tests {
         {
             let file = File::create(&zip_path).unwrap();
             let mut zip = ZipWriter::new(file);
-            zip.start_file("FreeInk.app/Contents/MacOS/FreeInk", FileOptions::default())
-                .unwrap();
+            zip.start_file(
+                "FreeInk.app/Contents/MacOS/FreeInk",
+                SimpleFileOptions::default(),
+            )
+            .unwrap();
             zip.write_all(b"binary-bytes").unwrap();
             zip.finish().unwrap();
         }

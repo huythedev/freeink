@@ -9,7 +9,7 @@ use freeink_io::{
 use freeink_render::TextEngine;
 use std::io::Write;
 use std::sync::Arc;
-use zip::write::FileOptions;
+use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 #[test]
@@ -248,7 +248,7 @@ fn docx_importer_extracts_paragraphs_and_headings() {
     {
         let file = std::fs::File::create(&docx_path).unwrap();
         let mut zip = ZipWriter::new(file);
-        zip.start_file("word/document.xml", FileOptions::default())
+        zip.start_file("word/document.xml", SimpleFileOptions::default())
             .unwrap();
         zip.write_all(
             br#"<w:document><w:body>
@@ -270,7 +270,7 @@ fn docx_importer_extracts_paragraphs_and_headings() {
 fn a_hostile_docx_does_not_hang_the_import() {
     let path = temp_file("hostile.docx");
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
-    let options = FileOptions::default();
+    let options = SimpleFileOptions::default();
     zip.start_file("word/document.xml", options).unwrap();
     let attributes: String = (0..100_000).map(|n| format!(" a{n}='1'")).collect();
     let text = "<w:t>Still here</w:t>";
@@ -290,13 +290,13 @@ fn a_hostile_docx_does_not_hang_the_import() {
 fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
     let path = temp_file("long.docx");
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
-    zip.start_file("word/document.xml", FileOptions::default())
+    zip.start_file("word/document.xml", SimpleFileOptions::default())
         .unwrap();
     let words = "lorem ipsum dolor ".repeat(8); // a little more than one line
     let long = "sit amet elit ".repeat(500); // more than a page
     let xml = format!(
         "<w:document><w:body><w:p><w:r><w:t>{words}</w:t></w:r></w:p>\
-         <w:p><w:r><w:t>one</w:t><w:tab/><w:t>two &amp;</w:t><w:br/><w:t>three</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>one</w:t><w:tab/><w:t>t&#7915; &amp; &lt;b&gt; & c&amp;</w:t><w:br/><w:t>three</w:t></w:r></w:p>\
          <w:p><w:r><w:t>before </w:t><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p>\
          </w:txbxContent><mc:Fallback><w:p><w:r><w:t>box</w:t></w:r></w:p></mc:Fallback>\
          <w:t>after</w:t></w:r></w:p>\
@@ -329,7 +329,10 @@ fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
             texts.push(text.clone());
         }
     }
-    assert_eq!(texts[1..5], ["one two &\nthree", "before", "box", "after"]);
+    assert_eq!(
+        texts[1..5],
+        ["one từ & <b> & c&\nthree", "before", "box", "after"]
+    );
     assert_eq!(texts[5..].join(" "), long.trim(), "no words are lost");
     assert!(note.pages.len() > 1);
 }
