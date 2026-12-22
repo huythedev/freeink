@@ -1,14 +1,14 @@
-name: Publish FreeInk Rust Release (v1.0.0+)
-run-name: Release FreeInk Rust v${{ inputs.version }}
+name: Publish FreeInk Release (Windows + macOS)
+run-name: Release FreeInk v${{ inputs.version }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.1)'
+        description: 'Release version (e.g. 1.0.2)'
         required: true
         type: string
-        default: '1.0.1'
+        default: '1.0.2'
 
 permissions:
   contents: write
@@ -153,7 +153,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
           else
-            # Publish standalone Rust-only builds as prerelease so GitHub's /releases/latest
-            # keeps pointing to the Electron release containing latest.yml for electron-updater.
-            gh release create "$TAG" artifacts/* --prerelease --title "FreeInk $TAG (Native Rust)" --generate-notes
+            gh release create "$TAG" artifacts/* --title "FreeInk $TAG" --generate-notes --latest
           fi

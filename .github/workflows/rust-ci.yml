@@ -1,4 +1,4 @@
-name: Rust CI (freeink-rs v1.0.0)
+name: Rust CI (freeink-rs)
 on:
   push:
     branches: [main]

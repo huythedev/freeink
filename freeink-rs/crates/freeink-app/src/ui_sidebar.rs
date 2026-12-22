@@ -119,6 +119,14 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.add_space(4.0);
                 ui.label(
+                    RichText::new(format!(
+                        "FreeInk v{} · Rust Native",
+                        crate::updater::CURRENT_VERSION
+                    ))
+                    .size(10.0)
+                    .color(Color32::GRAY),
+                );
+                ui.label(
                     RichText::new(app.t("Free forever · No account needed"))
                         .size(10.0)
                         .color(Color32::GRAY),

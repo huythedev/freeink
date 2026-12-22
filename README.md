@@ -4,6 +4,10 @@
 
 FreeInk is an independent Scrble Ink–inspired notebook editor. It is not affiliated with Scrble or Microsoft. It is MIT-licensed and does not require accounts or subscriptions.
 
+**Current version: `v1.0.2`**
+- **Rust Native (`freeink-rs`, `v1.0.2+` — active desktop release):** standalone Windows `.exe`, macOS `.pkg` installer + `.zip`, built-in auto-updater, zero Chromium (~18 MB).
+- **Electron / Web (`v0.2.x – v1.0.1` legacy & `FreeInk-Standalone.html`):** kept side-by-side in this repo for reference and zero-install browser usage.
+
 
 ## Vietnamese interface and in-app guide (next release)
 

@@ -227,6 +227,14 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "FreeInk v{} · Rust Native",
+                        crate::updater::CURRENT_VERSION
+                    ))
+                    .strong(),
+                );
+                ui.separator();
                 egui::Grid::new("shortcuts_grid")
                     .spacing([18.0, 6.0])
                     .show(ui, |ui| {

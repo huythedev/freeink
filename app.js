@@ -28,11 +28,12 @@ const current = () => state.notes.find(n=>n.id===state.currentId);
 const curPage = (idx) => current()?.pages[idx];
 const newPage = (template='ruled') => ({id:uid(),template,items:[]});
 const newNote = (title='Untitled note',template='ruled') => ({id:uid(),title,created:Date.now(),modified:Date.now(),pages:[newPage(template)]});
+let appRuntimeInfo = window.freeinkDesktop ? 'FreeInk (Electron)' : 'FreeInk (Web Standalone)';
 function initialNote(){
   const n=newNote('Welcome to FreeInk','ruled');
   n.pages[0].items = [
     {id:uid(),kind:'text',text:'Your ideas, in your own handwriting.',x:107,y:104,w:620,size:28,color:'#233751'},
-    {id:uid(),kind:'text',text:'A little space for big ideas ✦',x:108,y:165,w:520,size:18,color:'#6480a2'},
+    {id:uid(),kind:'text',text:`${appRuntimeInfo} — a little space for big ideas ✦`,x:108,y:165,w:520,size:18,color:'#6480a2'},
     {id:uid(),kind:'stroke',tool:'pen',color:'#377ad7',width:3,points:[{x:108,y:219,p:.5},{x:171,y:223,p:.5},{x:243,y:220,p:.7},{x:324,y:225,p:.5},{x:408,y:220,p:.5}]},
     {id:uid(),kind:'text',text:'Start writing anywhere with your mouse, touch, or stylus.\nUse the toolbar to switch pens, choose colors and insert shapes.',x:108,y:275,w:620,size:18,color:'#60738b'},
     {id:uid(),kind:'text',text:'Everything saves on your device — no account, no subscription.',x:108,y:416,w:620,size:17,color:'#5385ad'}
@@ -700,6 +701,7 @@ function showHelp(){modal({title:'Keyboard shortcuts',desc:'Use these while your
 function showManualGuide(){
  const vi=I?.getLanguage()==='vi';
  const content=vi?`<div class="guide-content">
+ <p class="guide-runtime"><b>${appRuntimeInfo}</b></p>
  <h3>1. Bắt đầu</h3><p>Nhấn <b>+</b> để tạo ghi chú, đặt tên và chọn giấy kẻ dòng, trắng, ô vuông, chấm hoặc khuông nhạc. Chọn ghi chú trong thư viện bên trái.</p>
  <h3>2. Viết và chỉnh sửa</h3><p>Dùng chuột, màn hình cảm ứng hoặc bút cảm ứng. Chọn Bút mực, Bút chì, Bút đánh dấu, Tẩy, Khoanh chọn, Hình dạng hay Văn bản trên thanh công cụ. Nhấn ô màu tùy chỉnh rồi kéo bảng màu và thanh sắc màu để đổi màu mực trực tiếp; cũng có thể nhập mã hex.</p>
  <p><b>Nét bút mượt không độ trễ:</b> Sử dụng lớp mực ướt riêng, lọc rung One-Euro theo tốc độ và đường cong spline mượt theo độ dài cung (giữ sắc nét góc nhọn), hỗ trợ áp lực, độ nghiêng và thuôn đầu/cuối tự nhiên. Đổi mức làm mượt (Tự nhiên / Mượt cao / Tắt) tại <b>Tùy chọn ghi chú</b>.</p>
@@ -710,6 +712,7 @@ function showManualGuide(){
  <h3>6. Phím tắt</h3><p><kbd>P</kbd> Bút · <kbd>K</kbd> Bút chì · <kbd>H</kbd> Đánh dấu · <kbd>E</kbd> Xóa · <kbd>L</kbd> Khoanh · <kbd>S</kbd> Hình · <kbd>T</kbd> Chữ · <kbd>Space</kbd> Di chuyển · <kbd>Ctrl/⌘ + S</kbd> Lưu · <kbd>Ctrl/⌘ + N</kbd> Tạo mới · <kbd>Ctrl/⌘ + Z</kbd> Hoàn tác · <kbd>Ctrl/⌘ + Y</kbd> Làm lại.</p>
  <p><b>Lưu ý:</b> Hãy sao lưu ghi chú trước khi gỡ cài đặt hoặc xóa dữ liệu ứng dụng. Đây là ứng dụng đang phát triển.</p>
  </div>`:`<div class="guide-content">
+ <p class="guide-runtime"><b>${appRuntimeInfo}</b></p>
  <h3>1. Get started</h3><p>Click <b>+</b> to create a notebook, name it, and choose lined, blank, grid, dotted, or music paper. Select saved notebooks from the gallery on the left.</p>
  <h3>2. Draw and edit</h3><p>Write with a mouse, touchscreen, or pen. Choose Pen, Pencil, Highlighter, Eraser, Lasso, Shape, or Text in the toolbar. Open the custom color swatch and drag the color field and hue slider to change ink color live, or enter a hex color.</p>
  <p><b>Zero-lag smooth ink:</b> Uses a dedicated wet-ink overlay, speed-adaptive One-Euro + arc-length spline smoothing (preserving sharp corners), pressure/tilt dynamics, and natural tip tapering. Cycle smoothing (Natural / Smooth / Off) in <b>Note options</b>.</p>
@@ -1242,6 +1245,15 @@ function connectUpdater(){
   label.textContent=t(value==='available'?'Download update':value==='downloaded'?'Restart to update':value==='downloading'?'Downloading…':value==='checking'?'Checking…':value==='msi'?'MSI updates':value==='mac-unsigned'?'Mac updates':'Updates');
   if(['available','downloaded','error'].includes(value)&&message)toast(message);
  };
+ const infoEl=$('app-runtime-info');
+ if(infoEl&&typeof appRuntimeInfo==='string')infoEl.textContent=appRuntimeInfo;
+ if(window.freeinkDesktop?.version){
+  window.freeinkDesktop.version().then(info=>{
+   if(!info?.version)return;
+   appRuntimeInfo=`FreeInk v${info.version} (Electron)`;
+   const el=$('app-runtime-info');if(el)el.textContent=appRuntimeInfo;
+  }).catch(()=>{});
+ }
  if(!window.freeinkDesktop){button.onclick=()=>toast('Automatic updates require the installed Windows NSIS version');return}
  window.freeinkDesktop.onUpdateStatus(detail=>setStatus(detail.status,detail.message));
  window.freeinkDesktop.updates('status').then(detail=>setStatus(detail.status,detail.message)).catch(console.warn);

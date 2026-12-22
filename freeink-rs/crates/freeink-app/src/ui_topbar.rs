@@ -20,6 +20,11 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         .size(18.0),
                 );
                 ui.strong("FreeInk");
+                ui.label(
+                    RichText::new(format!("v{} · Rust", crate::updater::CURRENT_VERSION))
+                        .size(10.5)
+                        .color(Color32::GRAY),
+                );
                 ui.separator();
 
                 if ui.button("+").on_hover_text(app.t("New note")).clicked() {

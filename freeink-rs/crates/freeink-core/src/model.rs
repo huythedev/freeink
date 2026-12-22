@@ -267,7 +267,10 @@ impl Note {
             },
             Item::Text {
                 id: Some("welcome-body".into()),
-                text: "Native Rust engine — zero-lag Wet/Dry ink, SQLite autosave, and full .freeink v2 compatibility.".into(),
+                text: format!(
+                    "FreeInk v{} (Rust Native) — zero-lag Wet/Dry ink, SQLite autosave, and full .freeink v2 compatibility.",
+                    env!("CARGO_PKG_VERSION")
+                ),
                 x: 108.0,
                 y: 230.0,
                 w: 600.0,
