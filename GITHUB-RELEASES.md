@@ -1,21 +1,39 @@
-# Publish a FreeInk release
+# Publishing FreeInk
 
-1. Change the version in `freeink-rs/Cargo.toml` and `package.json`, and write `RELEASE-NOTES.md`.
-2. Open [Actions → Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml), click **Run workflow**, choose the branch and enter the version.
-3. To only build and test, turn **Publish** off.
+Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installers that move older Windows users to it. The [workflow](.github/workflows/rust-release.yml) publishes all seven files together.
 
-Nothing is published unless every step passes:
+## Prepare the release
 
-1. Build and test the native app for Windows and Mac.
-2. Put the Windows app inside the last Electron version (`bridge.js`) and build its `.exe` and `.msi`.
-3. On a clean Windows, install the released v1.0.1, fill it with notes, press its own Update button, and check that every note arrives in the new app. The same for the MSI, and for the native app updating itself (`scripts/test-update.mjs`). Screenshots are in the run's artifacts.
-4. Check the files, then publish the release as Latest.
+1. Choose an unused stable version, such as `1.2.0`. Check both Git tags and GitHub Releases. Never reuse a version, even if its release has been removed.
+2. Update `[workspace.package]` in [Cargo.toml](freeink-rs/Cargo.toml), [package.json](package.json) and the corresponding lockfiles. Keep the workflow’s version default in sync. The workflow stamps its build checkout only.
+3. Update [RELEASE-NOTES.md](RELEASE-NOTES.md) in English and Vietnamese. Include changes since the previous release, upgrade instructions, file names and known limitations. This file becomes the GitHub release body.
+4. Run the [developer checks](docs/RUST-PORT-PLAN.md#build-and-test) and review [signing status](CODE-SIGNING.md). Commit the release changes to the branch you intend to publish.
 
-## Rules that keep updates working
+## Test and publish
 
-- **Every release marked Latest needs `latest.yml` and the `FreeInk-<version>-x64.exe` with its `.blockmap`.** Without them the Update button of every old Electron installation breaks. The workflow checks this. Do not make releases by hand.
-- The native app looks for `FreeInk-<version>-rust-windows-x64.exe` and `FreeInk-<version>-rust-macos-arm64.zip`. Do not rename them. It also offers prereleases.
-- Do not change `build.appId` (`org.freeink.prototype`), the MSI upgrade code or the address `127.0.0.1:17873` in the Electron app. Old notes would no longer be found.
-- Never reuse a version. If a release is bad, publish a higher one.
+Open **Run workflow**, select the branch and enter the version without a leading `v`. Clear **Publish** for a test run. The form enables publishing by default.
 
-The files are not signed. See [CODE-SIGNING.md](CODE-SIGNING.md).
+- Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
+- The bridge job bundles the Windows binary with the Electron migration code, runs the JavaScript tests and builds the legacy installers.
+- Three Windows jobs test the released 1.0.1 EXE updater, an MSI upgrade from 1.0.1 and native self-update. Inspect the `update-test-pictures-*` artifacts if a job fails.
+- With **Publish** enabled, the final job checks all seven files, verifies the version, path and SHA-512 in `latest.yml`, creates a draft at the workflow commit, then publishes it as **Latest**.
+
+## Required files
+
+Replace `V` with the version number, without `v`.
+
+| File | Used by |
+| --- | --- |
+| `FreeInk-V-rust-windows-x64.exe` | New Windows users and the native updater |
+| `FreeInk-V-rust-macos-arm64.pkg` | New Apple silicon installations |
+| `FreeInk-V-rust-macos-arm64.zip` | Native Mac updater |
+| `FreeInk-V-x64.exe` | Installed Electron EXE users migrating through Updates |
+| `FreeInk-V-x64.exe.blockmap` | Electron installer updates |
+| `latest.yml` | Electron updater metadata |
+| `FreeInk-V-x64.msi` | Existing MSI installations |
+
+Keep the Windows app ID `org.freeink.prototype`, the MSI upgrade code in `package.json` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break upgrades or hide old notebooks. The native updater also considers prereleases with matching assets.
+
+## After publishing
+
+Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both native downloads. Update the versioned links in [README.md](README.md), then follow the [website checklist](https://github.com/huythedev/freeink/blob/gh-pages/README.md) to refresh the bilingual changelog, download fallbacks and screenshots. If a published version needs a fix, release a higher version.
