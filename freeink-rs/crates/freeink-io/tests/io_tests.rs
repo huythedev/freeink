@@ -226,7 +226,6 @@ fn a_save_writes_only_the_pages_that_changed() {
     let left = raw.query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, i64>(0));
     assert_eq!(left.unwrap(), 0);
     drop((raw, store));
-    drop((raw, store));
     std::fs::remove_file(&path).unwrap();
 }
 
