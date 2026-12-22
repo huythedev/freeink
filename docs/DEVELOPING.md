@@ -49,6 +49,8 @@ Inside `freeink-app/src`:
 
 ## Keep it tidy
 
+The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mean:
+
 - A file does one job. Around 600 lines, look for a second job to move out. Do not split a file that has only one: many tiny files are as hard to follow as one huge file.
 - Tests sit at the end of the file they test. Tests that draw with made-up pen events are in `canvas/tests.rs`.
 - Delete code, files and options when nothing uses them. Git keeps the old version.
