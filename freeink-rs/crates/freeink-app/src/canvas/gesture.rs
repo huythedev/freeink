@@ -167,7 +167,11 @@ impl FreeInkApp {
 
     /// Drop the gesture in progress, such as what a palm drew before the pen arrived.
     pub fn discard_gesture(&mut self) {
+        let erasing = self.gesture_tool == ActiveTool::ObjectEraser && self.drawing.is_some();
         self.drawing = None;
+        if erasing && std::mem::take(&mut self.erased) {
+            self.undo();
+        }
         self.live_stroke = None;
         self.live_erase_pts.clear();
         self.live_shape = None;

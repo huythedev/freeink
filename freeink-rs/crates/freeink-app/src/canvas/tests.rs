@@ -391,6 +391,16 @@ fn two_fingers_move_and_zoom_the_page_and_a_palm_does_not() {
     assert_eq!((app.pan, app.zoom), view);
     assert_eq!(app.current_page().items.len(), 1);
 
+    // What the first finger erased comes back.
+    app.tool = ActiveTool::ObjectEraser;
+    frame(&mut app, 0.016, finger(0, Start, 820., 500.));
+    assert!(app.current_page().items.is_empty());
+    frame(&mut app, 0.016, finger(1, Start, 900., 500.));
+    lift(&mut app, &mut frame);
+    assert_eq!(app.current_page().items.len(), 1);
+    app.tool = ActiveTool::Pen;
+    assert_eq!((app.pan, app.zoom), view);
+
     // Nor does one that rests beside a pen, also after the pen has gone.
     let pen = |phase| PointerEvent {
         pointer_id: 7,
