@@ -14,13 +14,14 @@ Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workf
 Open **Run workflow**, select the branch and enter the version without a leading `v`. Clear **Publish** for a test run. The form enables publishing by default.
 
 - Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
-- The bridge job bundles the Windows binary with the Electron migration code, runs the JavaScript tests and builds the legacy installers.
-- Four Windows jobs test the released 1.0.1 EXE updater, an MSI upgrade from 1.0.1, native self-update and the native installer. Inspect the `update-test-pictures-*` artifacts if a job fails.
-- With **Publish** enabled, the final job checks all eight files, verifies the version, path and SHA-512 in `latest.yml`, creates a draft at the workflow commit, then publishes it as **Latest**.
+- Two Windows jobs test native self-update and the native installer.
+- The installers for old Electron users come from the last release, unchanged. The app inside them then updates itself. After changing the files at the repository root that they are made from, enable **bridge**: this rebuilds them and tests the released 1.0.1 EXE updater and an MSI upgrade from 1.0.1.
+- Inspect the `update-test-pictures-*` artifacts if a job fails.
+- The final job checks all eight files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
 
 ## Required files
 
-Replace `V` with the version number, without `v`.
+Replace `V` with the version number, without `v`. `B` is the version whose release last had **bridge** enabled. Name that MSI in the release notes.
 
 | File | Used by |
 | --- | --- |
@@ -28,10 +29,10 @@ Replace `V` with the version number, without `v`.
 | `FreeInk-V-rust-windows-x64.exe` | The native updater, and Windows users who do not want to install |
 | `FreeInk-V-rust-macos-arm64.pkg` | New Apple silicon installations |
 | `FreeInk-V-rust-macos-arm64.zip` | Native Mac updater |
-| `FreeInk-V-x64.exe` | Installed Electron EXE users migrating through Updates |
-| `FreeInk-V-x64.exe.blockmap` | Electron installer updates |
+| `FreeInk-B-x64.exe` | Installed Electron EXE users migrating through Updates |
+| `FreeInk-B-x64.exe.blockmap` | Electron installer updates |
 | `latest.yml` | Electron updater metadata |
-| `FreeInk-V-x64.msi` | Existing MSI installations |
+| `FreeInk-B-x64.msi` | Existing MSI installations |
 
 Only one EXE may have `rust-windows` in its name, because installed apps replace themselves with it. Keep the Windows app ID `org.freeink.prototype`, the MSI upgrade code in `package.json` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break upgrades or hide old notebooks. The native updater also considers prereleases with matching assets.
 
