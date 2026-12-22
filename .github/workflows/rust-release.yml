@@ -46,7 +46,7 @@ jobs:
             echo "::error::Version must be stable SemVer (e.g. 1.0.1)"
             exit 1
           fi
-          perl -0777 -pi -e 's/(\[workspace\.package\][^\[]*?version\s*=\s*")[^"]+(")/$1.$ENV{VERSION}.$2/s' Cargo.toml
+          perl -0777 -pi -e 's/(\[workspace\.package\][^\[]*?version\s*=\s*")[^"]+(")/${1}$ENV{VERSION}${2}/s' Cargo.toml
           grep -q "^version = \"${VERSION}\"" Cargo.toml
       - name: Test workspace
         run: cargo test --workspace
