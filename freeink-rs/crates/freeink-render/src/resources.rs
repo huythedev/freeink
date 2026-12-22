@@ -260,13 +260,14 @@ impl TextEngine {
         weight: u16,
         color_hex: &str,
         scale: f32,
+        (left, top): (u32, u32),
     ) {
         let [cr, cg, cb, _] = parse_rgba8(color_hex);
         let scaled_size = (size as f32 * scale).max(4.0);
         let buffer = self.layout(text, width as f32 * scale, scaled_size, weight);
 
-        let ox = (x as f32 * scale).round() as i32;
-        let oy = (y as f32 * scale).round() as i32;
+        let ox = (x as f32 * scale).round() as i32 - left as i32;
+        let oy = (y as f32 * scale).round() as i32 - top as i32;
         let pw = pixmap.width() as i32;
         let ph = pixmap.height() as i32;
         let base_color = CtColor::rgb(cr, cg, cb);

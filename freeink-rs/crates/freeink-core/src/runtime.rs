@@ -7,7 +7,7 @@ use crate::model::{
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -17,13 +17,6 @@ use thiserror::Error;
 pub enum RuntimeError {
     #[error("{0}")]
     Invalid(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PageWindow {
-    pub start: usize,
-    pub end: isize,
-    pub current: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,34 +109,6 @@ pub fn stroke_bounds(points: &[RawSample], width: f64, tool: InkTool) -> BoxRect
     }
 }
 
-pub fn page_window(
-    count: usize,
-    scroll_top: f64,
-    height: f64,
-    page_height: f64,
-    top: f64,
-    gap: f64,
-    overscan: isize,
-) -> PageWindow {
-    if count == 0 {
-        return PageWindow {
-            start: 0,
-            end: -1,
-            current: 0,
-        };
-    }
-    let step = page_height + gap;
-    let max_idx = (count - 1) as isize;
-    let clamp_i = |v: isize| v.max(0).min(max_idx) as usize;
-    PageWindow {
-        start: clamp_i(((scroll_top - top) / step).floor() as isize - overscan),
-        end: clamp_i(((scroll_top + height - top) / step).floor() as isize + overscan) as isize,
-        current: clamp_i(
-            ((scroll_top + height * 0.42 - top - page_height / 2.0) / step).round() as isize,
-        ),
-    }
-}
-
 pub fn fitted_image(w: f64, h: f64) -> Result<(u32, u32), RuntimeError> {
     if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
         return Err(RuntimeError::Invalid("Invalid image dimensions".into()));
@@ -164,16 +129,6 @@ pub fn translate_erasures(erasures: &mut [ErasureMask], dx: f64, dy: f64) {
         for p in &mut mask.points {
             p.x += dx;
             p.y += dy;
-        }
-    }
-}
-
-pub fn scale_erasures(erasures: &mut [ErasureMask], scale: f64, ox: f64, oy: f64) {
-    for mask in erasures {
-        mask.width *= scale;
-        for p in &mut mask.points {
-            p.x = ox + (p.x - ox) * scale;
-            p.y = oy + (p.y - oy) * scale;
         }
     }
 }

@@ -4,7 +4,6 @@ use crate::state::{new_id, ActiveTool, FreeInkApp};
 use freeink_core::{point_in_polygon, Item, PAGE_W};
 use freeink_ink::{InkTool, RawSample};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
-use freeink_render::PageRenderer;
 use std::sync::Arc;
 
 /// Pointer samples of this frame in window points, with times in ms spread over the frame.

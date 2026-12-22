@@ -58,48 +58,6 @@ pub fn append_sample(points: &mut Vec<RawSample>, point: RawSample) -> bool {
     true
 }
 
-/// Display an interpolated delayed tip when trailing stabilization delay is active.
-pub fn visible_samples(points: &[RawSample], now: f64, delay: f64) -> Vec<RawSample> {
-    if points.is_empty() {
-        return Vec::new();
-    }
-    if delay == 0.0 {
-        return points.to_vec();
-    }
-    let end = now - delay;
-    if end < points[0].t.unwrap_or(0.0) {
-        return vec![points[0]];
-    }
-    let mut i = 0;
-    while i < points.len() && points[i].t.unwrap_or(0.0) <= end {
-        i += 1;
-    }
-    if i >= points.len() {
-        return points.to_vec();
-    }
-    let mut result = points[..i].to_vec();
-    let a = points[i - 1];
-    let b = points[i];
-    let ta = a.t.unwrap_or(0.0);
-    let tb = b.t.unwrap_or(0.0);
-    let span = tb - ta;
-    if span > 0.0 {
-        let w = clamp((end - ta) / span, 0.0, 1.0);
-        if w > 0.0 && w < 1.0 {
-            result.push(RawSample {
-                x: a.x + (b.x - a.x) * w,
-                y: a.y + (b.y - a.y) * w,
-                p: a.p + (b.p - a.p) * w,
-                tx: a.tx + (b.tx - a.tx) * w,
-                ty: a.ty + (b.ty - a.ty) * w,
-                twist: a.twist + (b.twist - a.twist) * w,
-                t: Some(end),
-            });
-        }
-    }
-    result
-}
-
 /// Detect genuine sharp corners over a >= 5px chord so 1px staircases smooth out
 /// while deliberate corners (V, M, A, cusps) stay crisp.
 pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {

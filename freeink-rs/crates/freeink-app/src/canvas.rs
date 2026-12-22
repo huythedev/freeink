@@ -4,7 +4,7 @@ use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{parse_rgba8, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W};
 use freeink_ink::{RawSample, StrokeStyle};
 use freeink_input::{InputSource, PointerEvent, PointerPhase};
-use freeink_render::{render_items, PageRenderer};
+use freeink_render::render_items;
 use std::time::Instant;
 
 mod gesture;

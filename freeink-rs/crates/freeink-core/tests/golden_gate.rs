@@ -1,7 +1,7 @@
 use freeink_core::{
-    erase_items, fitted_image, hex_to_hsv, hsv_to_hex, move_box, normalize_hex, page_window,
-    parse_backup, parse_page_range, place_image, resize_box, restore_proportions, stroke_bounds,
-    transform_image, BoxRect, ErasureMask, Item, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
+    erase_items, fitted_image, hex_to_hsv, hsv_to_hex, normalize_hex, parse_backup,
+    parse_page_range, place_image, resize_box, stroke_bounds, transform_image, BoxRect,
+    ErasureMask, Item, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample};
 use serde_json::Value;
@@ -53,33 +53,6 @@ fn replay_runtime_golden_fixtures() {
                     got.1,
                     case["expected"]["h"].as_u64().unwrap() as u32,
                     "{label}.h"
-                );
-            }
-            "pageWindow" => {
-                let inp = &case["input"];
-                let got = page_window(
-                    inp["count"].as_u64().unwrap() as usize,
-                    inp["scrollTop"].as_f64().unwrap(),
-                    inp["height"].as_f64().unwrap(),
-                    inp["pageHeight"].as_f64().unwrap(),
-                    29.0,
-                    26.0,
-                    1,
-                );
-                assert_eq!(
-                    got.start,
-                    case["expected"]["start"].as_u64().unwrap() as usize,
-                    "{label}.start"
-                );
-                assert_eq!(
-                    got.end,
-                    case["expected"]["end"].as_i64().unwrap() as isize,
-                    "{label}.end"
-                );
-                assert_eq!(
-                    got.current,
-                    case["expected"]["current"].as_u64().unwrap() as usize,
-                    "{label}.current"
                 );
             }
             "strokeBounds" => {
@@ -179,18 +152,6 @@ fn replay_image_tools_golden_fixtures() {
         let case: Value = serde_json::from_str(line).unwrap();
         let label = format!("image-tools line {}", i + 1);
         match case["fn"].as_str().unwrap() {
-            "moveBox" => {
-                let b: BoxRect = serde_json::from_value(case["input"]["box"].clone()).unwrap();
-                let got = move_box(
-                    b,
-                    case["input"]["dx"].as_f64().unwrap(),
-                    case["input"]["dy"].as_f64().unwrap(),
-                    PAGE_W,
-                    PAGE_H,
-                );
-                approx(got.x, case["expected"]["x"].as_f64().unwrap(), 1e-4, &label);
-                approx(got.y, case["expected"]["y"].as_f64().unwrap(), 1e-4, &label);
-            }
             "resizeBox" => {
                 let b: BoxRect = serde_json::from_value(case["input"]["box"].clone()).unwrap();
                 let handle: ResizeHandle =
@@ -216,17 +177,9 @@ fn replay_image_tools_golden_fixtures() {
                     case["input"]["size"]["w"].as_f64().unwrap(),
                     case["input"]["size"]["h"].as_f64().unwrap(),
                     view,
-                    None,
+                    PAGE_H,
                     case["input"]["offset"].as_f64().unwrap(),
                 );
-                approx(got.x, case["expected"]["x"].as_f64().unwrap(), 1e-3, &label);
-                approx(got.y, case["expected"]["y"].as_f64().unwrap(), 1e-3, &label);
-                approx(got.w, case["expected"]["w"].as_f64().unwrap(), 1e-3, &label);
-                approx(got.h, case["expected"]["h"].as_f64().unwrap(), 1e-3, &label);
-            }
-            "restoreProportions" => {
-                let b: BoxRect = serde_json::from_value(case["input"]["box"].clone()).unwrap();
-                let got = restore_proportions(b, case["input"]["ratio"].as_f64().unwrap());
                 approx(got.x, case["expected"]["x"].as_f64().unwrap(), 1e-3, &label);
                 approx(got.y, case["expected"]["y"].as_f64().unwrap(), 1e-3, &label);
                 approx(got.w, case["expected"]["w"].as_f64().unwrap(), 1e-3, &label);

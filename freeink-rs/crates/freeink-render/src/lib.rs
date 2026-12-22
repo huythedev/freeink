@@ -17,7 +17,7 @@ pub use draw::{
 };
 pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures, PROTECTED};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
-pub use surface::{DirtyRect, PageRenderer, WetDrySurface};
+pub use surface::{DirtyRect, WetDrySurface};
 
 use freeink_core::{Item, Page, PageTemplate, PAGE_W};
 use image::{ColorType, ImageFormat};

@@ -1,8 +1,10 @@
 //! Draws paper, ink, shapes, text and pictures into a pixmap.
 
 use crate::resources::RenderResources;
-use crate::surface::stroke_rect;
-use freeink_core::{parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W};
+use crate::surface::{stroke_rect, DirtyRect};
+use freeink_core::{
+    item_bounds, parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W,
+};
 use freeink_ink::{outline, InkTool, RawSample, Ribbon, StrokeStyle};
 use std::f64::consts::PI;
 use tiny_skia::{
@@ -338,6 +340,7 @@ fn draw_shape_on_pixmap(
     width: f64,
     color_hex: &str,
     scale: f32,
+    (left, top): (u32, u32),
 ) {
     let mut pb = PathBuilder::new();
     let (xf, yf, x2f, y2f) = (x as f32, y as f32, x2 as f32, y2 as f32);
@@ -398,7 +401,7 @@ fn draw_shape_on_pixmap(
             &path,
             &paint,
             &stroke,
-            Transform::from_scale(scale, scale),
+            Transform::from_scale(scale, scale).post_translate(-(left as f32), -(top as f32)),
             None,
         );
     }
@@ -439,64 +442,84 @@ pub fn draw_item_with_resources(
         return;
     }
 
-    let draw_unmasked = |target: &mut Pixmap, res: Option<&mut RenderResources>| match item {
-        Item::Shape {
-            shape,
-            x,
-            y,
-            x2,
-            y2,
-            width,
-            color,
-            ..
-        } => {
-            draw_shape_on_pixmap(target, *shape, *x, *y, *x2, *y2, *width, color, scale);
-        }
-        Item::Text {
-            text,
-            x,
-            y,
-            w,
-            size,
-            weight,
-            color,
-            ..
-        } => {
-            if let Some(r) = res {
-                r.text
-                    .get_mut()
-                    .draw_text(target, text, *x, *y, *w, *size, *weight, color, scale);
+    // `corner` is where `target` starts on the page, in pixels.
+    let draw_unmasked =
+        |target: &mut Pixmap, res: Option<&mut RenderResources>, corner: (u32, u32)| match item {
+            Item::Shape {
+                shape,
+                x,
+                y,
+                x2,
+                y2,
+                width,
+                color,
+                ..
+            } => {
+                draw_shape_on_pixmap(
+                    target, *shape, *x, *y, *x2, *y2, *width, color, scale, corner,
+                );
             }
-        }
-        Item::Image {
-            src, x, y, w, h, ..
-        } => {
-            if let Some(r) = res {
-                if let Some(img) = r.images.get_or_decode(src, *w as f32 * scale) {
-                    let sx = (*w as f32 * scale) / img.width().max(1) as f32;
-                    let sy = (*h as f32 * scale) / img.height().max(1) as f32;
-                    let tf = Transform::from_scale(sx, sy)
-                        .post_translate(*x as f32 * scale, *y as f32 * scale);
-                    let paint = PixmapPaint {
-                        opacity: 1.0,
-                        blend_mode: BlendMode::SourceOver,
-                        quality: FilterQuality::Bilinear,
-                    };
-                    target.draw_pixmap(0, 0, img.as_ref(), &paint, tf, None);
+            Item::Text {
+                text,
+                x,
+                y,
+                w,
+                size,
+                weight,
+                color,
+                ..
+            } => {
+                if let Some(r) = res {
+                    r.text.get_mut().draw_text(
+                        target, text, *x, *y, *w, *size, *weight, color, scale, corner,
+                    );
                 }
             }
-        }
-        Item::Stroke { .. } => {}
-    };
+            Item::Image {
+                src, x, y, w, h, ..
+            } => {
+                if let Some(r) = res {
+                    if let Some(img) = r.images.get_or_decode(src, *w as f32 * scale) {
+                        let sx = (*w as f32 * scale) / img.width().max(1) as f32;
+                        let sy = (*h as f32 * scale) / img.height().max(1) as f32;
+                        let tf = Transform::from_scale(sx, sy).post_translate(
+                            *x as f32 * scale - corner.0 as f32,
+                            *y as f32 * scale - corner.1 as f32,
+                        );
+                        let paint = PixmapPaint {
+                            opacity: 1.0,
+                            blend_mode: BlendMode::SourceOver,
+                            quality: FilterQuality::Bilinear,
+                        };
+                        target.draw_pixmap(0, 0, img.as_ref(), &paint, tf, None);
+                    }
+                }
+            }
+            Item::Stroke { .. } => {}
+        };
 
     if erasures.is_empty() {
-        draw_unmasked(pixmap, resources);
-    } else if let Some(mut scratch) = Pixmap::new(pixmap.width(), pixmap.height()) {
-        draw_unmasked(&mut scratch, resources);
-        apply_erasures(&mut scratch, erasures, scale, 0.0, 0.0);
+        draw_unmasked(pixmap, resources, (0, 0));
+        return;
+    }
+    let b = item_bounds(item, &|text, width, size, weight| {
+        let text_height = |r: &&mut RenderResources| {
+            let mut fonts = r.text.borrow_mut();
+            fonts.height(text, width, size, weight)
+        };
+        resources.as_ref().map_or(0.0, text_height)
+    });
+    let pad = 24.0; // for letters and arrow heads that reach out
+    let (w, h) = (b.w + pad * 2.0, b.h + pad * 2.0);
+    let (max_w, max_h) = (pixmap.width(), pixmap.height());
+    let part = DirtyRect::from_page_box(b.x - pad, b.y - pad, w, h, scale, max_w, max_h);
+    let layer = part.and_then(|part| Some((part, Pixmap::new(part.w, part.h)?)));
+    if let Some((part, mut scratch)) = layer {
+        draw_unmasked(&mut scratch, resources, (part.x, part.y));
+        apply_erasures(&mut scratch, erasures, scale, part.x as f32, part.y as f32);
         pixmap.draw_pixmap(
-            0,
-            0,
+            part.x as i32,
+            part.y as i32,
             scratch.as_ref(),
             &PixmapPaint::default(),
             Transform::identity(),

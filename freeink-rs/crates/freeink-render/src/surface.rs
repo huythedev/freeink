@@ -1,8 +1,7 @@
 //! A page on screen: finished items below, the stroke being drawn above.
 
 use crate::draw::{
-    draw_item, draw_item_with_resources, draw_page_background, draw_paper_template,
-    draw_stroke_on_pixmap, stroke_blend,
+    draw_item, draw_item_with_resources, draw_page_background, draw_stroke_on_pixmap, stroke_blend,
 };
 use crate::page_pixels;
 use crate::resources::RenderResources;
@@ -80,21 +79,6 @@ pub(crate) fn stroke_rect(
     )
 }
 
-/// Backend-agnostic rendering seam so a future GPU-compute `Vello` backend
-/// can replace `tiny-skia` without changing app or input logic.
-pub trait PageRenderer {
-    fn rebuild_dry(&mut self, page: &Page);
-    fn paint_wet(
-        &mut self,
-        points: &[RawSample],
-        style: StrokeStyle,
-        color_hex: &str,
-        template: PageTemplate,
-    ) -> Option<DirtyRect>;
-    fn commit_stroke(&mut self, item: &Item, template: PageTemplate) -> Option<DirtyRect>;
-    fn clear_wet(&mut self) -> Option<DirtyRect>;
-}
-
 /// Dual-layer Wet/Dry surface mirroring DirectInk's compositor architecture.
 pub struct WetDrySurface {
     pub dry: Pixmap,
@@ -132,7 +116,7 @@ impl WetDrySurface {
 
     /// Returns false when the PDF behind the page is still being drawn: rebuild again then.
     /// `wait` draws it at once instead.
-    pub fn rebuild_dry_with_resources(
+    pub fn rebuild_dry(
         &mut self,
         page: &Page,
         resources: &mut RenderResources,
@@ -205,18 +189,9 @@ impl WetDrySurface {
             h: self.dry.height(),
         }
     }
-}
 
-impl PageRenderer for WetDrySurface {
-    fn rebuild_dry(&mut self, page: &Page) {
-        draw_paper_template(&mut self.dry, page.template, self.scale);
-        for item in &page.items {
-            draw_item(&mut self.dry, item, page.template, self.scale);
-        }
-        self.clear_wet();
-    }
-
-    fn paint_wet(
+    /// Show a stroke while it is drawn. Returns what to update on screen.
+    pub fn paint_wet(
         &mut self,
         points: &[RawSample],
         style: StrokeStyle,
@@ -253,7 +228,8 @@ impl PageRenderer for WetDrySurface {
         }
     }
 
-    fn commit_stroke(&mut self, item: &Item, template: PageTemplate) -> Option<DirtyRect> {
+    /// The stroke is done: draw it with the finished items.
+    pub fn commit_stroke(&mut self, item: &Item, template: PageTemplate) -> Option<DirtyRect> {
         draw_item(&mut self.dry, item, template, self.scale);
         let wet_dirty = self.clear_wet();
         let item_dirty = match item {
@@ -273,7 +249,7 @@ impl PageRenderer for WetDrySurface {
         }
     }
 
-    fn clear_wet(&mut self) -> Option<DirtyRect> {
+    pub fn clear_wet(&mut self) -> Option<DirtyRect> {
         let prev = self.last_wet_dirty.take();
         if let (Some(r), Some(wet)) = (prev, &mut self.wet) {
             Self::clear_rect_bytes(wet, r);

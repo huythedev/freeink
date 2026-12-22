@@ -13,12 +13,11 @@ mod ribbon;
 mod smooth;
 
 pub use ribbon::width_at;
-pub use smooth::{append_sample, detect_corners, geometry_points, smooth_points, visible_samples};
+pub use smooth::{append_sample, detect_corners, geometry_points, smooth_points};
 
 use ribbon::{apply_taper, build_ribbons, subdivide_spline};
 use smooth::simplify_knots;
 
-pub const STABILIZATION_MS: f64 = 24.0;
 pub const PATH_BATCH_SIZE: usize = 64;
 pub const MAX_RIBBON_SAMPLES: usize = 180;
 
@@ -122,11 +121,6 @@ impl RawSample {
         }
     }
 
-    pub fn with_time(mut self, t: f64) -> Self {
-        self.t = Some(t);
-        self
-    }
-
     /// A sample at `x`, `y` that is held as if it were `u` of the way from here to `next`.
     pub fn between(&self, next: &Self, u: f64, x: f64, y: f64) -> Self {
         let mix = |a: f64, b: f64| a + (b - a) * u;
@@ -139,12 +133,6 @@ impl RawSample {
             twist: self.twist,
             t: None,
         }
-    }
-
-    pub fn with_tilt(mut self, tx: f64, ty: f64) -> Self {
-        self.tx = tx;
-        self.ty = ty;
-        self
     }
 }
 

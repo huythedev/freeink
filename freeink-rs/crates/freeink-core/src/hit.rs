@@ -256,15 +256,6 @@ pub fn hit_item(item: &Item, px: f64, py: f64, text_height: TextHeight) -> bool 
     }
 }
 
-pub fn hit_image(item: &Item, px: f64, py: f64) -> bool {
-    match item {
-        Item::Image {
-            x, y, w, h, locked, ..
-        } if !*locked => px >= *x && py >= *y && px <= *x + *w && py <= *y + *h,
-        _ => false,
-    }
-}
-
 pub fn move_item(item: &mut Item, dx: f64, dy: f64) {
     translate_erasures(item.erasures_mut(), dx, dy);
     match item {

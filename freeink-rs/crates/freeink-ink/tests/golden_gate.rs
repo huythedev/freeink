@@ -1,6 +1,4 @@
-use freeink_ink::{
-    outline, smooth_points, visible_samples, width_at, RawSample, SmoothingLevel, StrokeStyle,
-};
+use freeink_ink::{outline, smooth_points, width_at, RawSample, SmoothingLevel, StrokeStyle};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -38,21 +36,6 @@ fn replay_ink_engine_golden_fixtures() {
                     serde_json::from_value(case["input"]["stroke"].clone()).unwrap();
                 let expected = case["expected"].as_f64().unwrap();
                 approx_eq(width_at(&points, index, &style), expected, 1e-4, &label);
-            }
-            "visibleSamples" => {
-                let points: Vec<RawSample> =
-                    serde_json::from_value(case["input"]["points"].clone()).unwrap();
-                let now = case["input"]["now"].as_f64().unwrap();
-                let delay = case["input"]["delay"].as_f64().unwrap();
-                let expected: Vec<RawSample> =
-                    serde_json::from_value(case["expected"].clone()).unwrap();
-                let got = visible_samples(&points, now, delay);
-                assert_eq!(got.len(), expected.len(), "{label}: length mismatch");
-                for (i, (g, e)) in got.iter().zip(expected.iter()).enumerate() {
-                    approx_eq(g.x, e.x, 1e-4, &format!("{label}[{i}].x"));
-                    approx_eq(g.y, e.y, 1e-4, &format!("{label}[{i}].y"));
-                    approx_eq(g.p, e.p, 1e-4, &format!("{label}[{i}].p"));
-                }
             }
             "smoothPoints" => {
                 let points: Vec<RawSample> =

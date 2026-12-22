@@ -2,7 +2,7 @@ use freeink_core::{split_ink, ErasureMask, Item, MaskPoint, Page, PageTemplate, 
 use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
 use freeink_render::{
     draw_item, draw_paper_template, draw_stroke_on_pixmap, render_page_export, ExportBackground,
-    ExportImageFormat, PageRenderer, RenderResources, WetDrySurface,
+    ExportImageFormat, RenderResources, WetDrySurface,
 };
 use tiny_skia::Pixmap;
 
@@ -104,7 +104,7 @@ fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
 fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
     let mut surface = WetDrySurface::new(1.0);
     let page = Page::new(PageTemplate::Ruled);
-    surface.rebuild_dry(&page);
+    surface.rebuild_dry(&page, &mut RenderResources::new(), true);
     let pts = vec![
         RawSample::new(100.0, 100.0, 0.5),
         RawSample::new(140.0, 120.0, 0.5),
@@ -159,7 +159,7 @@ fn ink_looks_the_same_before_and_after_the_pen_lifts() {
             let mut surface = WetDrySurface::new(1.5);
             let mut page = Page::new(template);
             page.items = vec![stroke(InkTool::Pen, "#1260a5", 130.0).into()];
-            surface.rebuild_dry(&page);
+            surface.rebuild_dry(&page, &mut RenderResources::new(), true);
             let item = stroke(tool, "#f0a829", 100.0);
             let Item::Stroke { points, .. } = &item else {
                 unreachable!()
@@ -268,7 +268,7 @@ fn a_big_picture_is_shrunk_smoothly() {
     );
     let mut surface = WetDrySurface::new(1.0);
     let mut resources = freeink_render::RenderResources::new();
-    surface.rebuild_dry_with_resources(&page, &mut resources, false);
+    surface.rebuild_dry(&page, &mut resources, false);
     let rgba = surface.composite_rgba_patch(surface.full_rect());
     for x in 102..268 {
         let gray = rgba[(180 * 816 + x) * 4];
@@ -289,7 +289,11 @@ fn parts_of_erased_ink_look_like_the_whole() {
         let points = (0..160).map(|i| {
             let t = f64::from(i) / 9.0;
             let p = 0.45 + 0.35 * (t * 0.8).sin();
-            RawSample::new(60.0 + f64::from(i) * 4.0, 300.0 + 40.0 * t.sin(), p).with_tilt(20., 10.)
+            RawSample {
+                tx: 20.0,
+                ty: 10.0,
+                ..RawSample::new(60.0 + f64::from(i) * 4.0, 300.0 + 40.0 * t.sin(), p)
+            }
         });
         Item::Stroke {
             id: Some("ink".into()),
@@ -382,5 +386,59 @@ fn parts_of_erased_ink_look_like_the_whole() {
             parts.iter().all(|p| split_ink(p, String::new).is_none()),
             "{name}: again"
         );
+    }
+}
+
+#[test]
+fn an_erased_item_looks_the_same_where_nothing_was_erased() {
+    let mut resources = RenderResources::new();
+    let (x, y, color) = (61.0, 90.0, String::from("#112233"));
+    let shape = |shape, x2, y2| Item::Shape {
+        id: None,
+        shape,
+        x,
+        y,
+        x2,
+        y2,
+        width: 9.0,
+        color: color.clone(),
+        erasures: Vec::new(),
+    };
+    let text = Item::Text {
+        id: None,
+        text: "Một dòng chữ dài, ẤỆ jgy".into(),
+        x,
+        y,
+        w: 130.0,
+        size: 41.0,
+        weight: 400,
+        color: color.clone(),
+        erasures: Vec::new(),
+    };
+    for item in [
+        shape(ShapeKind::Rect, 300.0, 200.0),
+        shape(ShapeKind::Arrow, 66.0, 88.0),
+        shape(ShapeKind::Ellipse, -40.0, -30.0),
+        text,
+    ] {
+        let mut erased = item.clone();
+        // Far away, so nothing of the item goes.
+        erased.erasures_mut().push(ErasureMask {
+            width: 4.0,
+            points: vec![MaskPoint { x: 700.0, y: 900.0 }],
+            aspect: None,
+            even: true,
+        });
+        let mut draw = |item: &Item| {
+            let mut page = Page::new(PageTemplate::Blank);
+            page.items.push(item.clone().into());
+            let mut surface = WetDrySurface::new(1.5);
+            surface.rebuild_dry(&page, &mut resources, true);
+            surface.dry
+        };
+        let (whole, erased) = (draw(&item), draw(&erased));
+        assert!(whole.data().iter().any(|v| *v < 100), "{item:?} is drawn");
+        let same = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= 2;
+        assert!(whole.data().iter().zip(erased.data()).all(same), "{item:?}");
     }
 }

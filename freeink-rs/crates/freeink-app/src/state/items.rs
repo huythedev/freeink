@@ -344,7 +344,7 @@ impl FreeInkApp {
                 page_height
             },
         };
-        let place = |n| freeink_core::place_image(img.w as f64, img.h as f64, view, None, n);
+        let place = |n| freeink_core::place_image(img.w as f64, img.h as f64, view, page_height, n);
         let mut rect = place(0.0);
         // Not exactly on top of an earlier one.
         let taken = |r: &BoxRect| {
@@ -617,5 +617,30 @@ mod tests {
         let items = &app.current_page().items;
         assert!(items[0].erasures().is_empty(), "the paper cannot be erased");
         assert!(items.iter().any(|it| !it.erasures().is_empty()));
+    }
+    #[test]
+    fn a_picture_lands_where_the_eyes_are_on_a_page_of_any_height() {
+        for height in [459.0, 3000.0] {
+            let mut app = app();
+            app.add_note(Note::new("n".into(), "tall", PageTemplate::Blank, 1));
+            app.current_page_mut().pdf = Some(freeink_core::PdfPage {
+                file: String::new(),
+                page: 0,
+                height,
+                data: None,
+            });
+            app.zoom = 1.0;
+            app.view_size = eframe::egui::vec2(1000.0, 400.0);
+            app.pan.y = 400.0 - PAGE_MARGIN - height as f32; // the end of the page
+            for _ in 0..5 {
+                app.insert_image(ImportedImage {
+                    data_url: "data:image/png;base64,".into(),
+                    w: 100,
+                    h: 100,
+                });
+                let b = app.selection_bounds().unwrap();
+                assert!(b.y >= height - 400.0 && b.y + b.h <= height, "{b:?}");
+            }
+        }
     }
 }

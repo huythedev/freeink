@@ -1,4 +1,4 @@
-use crate::model::{ErasureMask, PAGE_H, PAGE_W};
+use crate::model::{ErasureMask, PAGE_W};
 use serde::{Deserialize, Serialize};
 
 #[inline]
@@ -42,22 +42,6 @@ impl ResizeHandle {
     }
     fn is_corner(self) -> bool {
         matches!(self, Self::Nw | Self::Ne | Self::Se | Self::Sw)
-    }
-}
-
-pub fn same_box(a: BoxRect, b: BoxRect) -> bool {
-    (a.x - b.x).abs() < 1e-5
-        && (a.y - b.y).abs() < 1e-5
-        && (a.w - b.w).abs() < 1e-5
-        && (a.h - b.h).abs() < 1e-5
-}
-
-pub fn move_box(b: BoxRect, dx: f64, dy: f64, width: f64, height: f64) -> BoxRect {
-    BoxRect {
-        x: clamp(b.x + dx, 0.0, (width - b.w).max(0.0)),
-        y: clamp(b.y + dy, 0.0, (height - b.h).max(0.0)),
-        w: b.w,
-        h: b.h,
     }
 }
 
@@ -162,11 +146,12 @@ pub fn resize_box(
     }
 }
 
+/// Where a new picture goes: in the middle of `view`, `offset` away from an earlier one.
 pub fn place_image(
     size_w: f64,
     size_h: f64,
     view: BoxRect,
-    point: Option<(f64, f64)>,
+    page_height: f64,
     offset: f64,
 ) -> BoxRect {
     let scale = (1.0_f64)
@@ -176,21 +161,10 @@ pub fn place_image(
         .min((view.h * 0.75).max(40.0) / size_h);
     let w = (size_w * scale).max(1.0);
     let h = (size_h * scale).max(1.0);
-    let (cx, cy) = point.unwrap_or((view.x + view.w / 2.0, view.y + view.h / 2.0));
+    let (cx, cy) = (view.x + view.w / 2.0, view.y + view.h / 2.0);
     BoxRect {
         x: clamp(cx - w / 2.0 + offset, 0.0, PAGE_W - w),
-        y: clamp(cy - h / 2.0 + offset, 0.0, PAGE_H - h),
-        w,
-        h,
-    }
-}
-
-pub fn restore_proportions(b: BoxRect, ratio: f64) -> BoxRect {
-    let w = b.w.min(PAGE_W).min(PAGE_H / ratio).max(1.0);
-    let h = (w * ratio).clamp(1.0, PAGE_H);
-    BoxRect {
-        x: clamp(b.x + (b.w - w) / 2.0, 0.0, PAGE_W - w),
-        y: clamp(b.y + (b.h - h) / 2.0, 0.0, PAGE_H - h),
+        y: clamp(cy - h / 2.0 + offset, 0.0, page_height - h),
         w,
         h,
     }
