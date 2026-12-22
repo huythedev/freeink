@@ -265,6 +265,27 @@ fn docx_importer_extracts_paragraphs_and_headings() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Looking for names that are there twice took a minute for a tag like this one.
+#[test]
+fn a_hostile_docx_does_not_hang_the_import() {
+    let path = temp_file("hostile.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let options = FileOptions::default();
+    zip.start_file("word/document.xml", options).unwrap();
+    let attributes: String = (0..100_000).map(|n| format!(" a{n}='1'")).collect();
+    let text = "<w:t>Still here</w:t>";
+    write!(
+        zip,
+        "<w:document><w:p><w:pStyle{attributes}/>{text}</w:p></w:document>"
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    let start = std::time::Instant::now();
+    import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    assert!(start.elapsed().as_secs() < 5);
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
     let path = temp_file("long.docx");

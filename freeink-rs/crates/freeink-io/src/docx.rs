@@ -166,8 +166,11 @@ fn read_blocks(xml: &str) -> Result<Vec<(String, bool)>, IoError> {
                 b"w:br" | b"w:cr" => text.push('\n'),
                 b"w:noBreakHyphen" => text.push('-'),
                 b"w:pStyle" => {
-                    let style = e.attributes().flatten();
+                    // A check for names that are there twice hangs on a tag with many of them.
+                    let mut style = e.attributes();
                     heading |= style
+                        .with_checks(false)
+                        .flatten()
                         .filter(|a| a.key.as_ref() == b"w:val")
                         .any(|a| a.value.starts_with(b"Heading") || a.value.as_ref() == b"Title");
                 }
