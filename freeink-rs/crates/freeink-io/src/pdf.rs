@@ -720,6 +720,7 @@ pub fn create_vector_pdf(
                     width,
                     smoothing,
                     points,
+                    cut,
                     erasures,
                     ..
                 } => {
@@ -729,6 +730,7 @@ pub fn create_vector_pdf(
                             tool: *tool,
                             width: *width,
                             smoothing: smoothing.unwrap_or_default(),
+                            cut: *cut,
                         },
                         color,
                     );

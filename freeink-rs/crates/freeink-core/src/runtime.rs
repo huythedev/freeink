@@ -1,4 +1,5 @@
 use crate::color::normalize_hex;
+use crate::hit::{ink_line, ink_reach, line_gap};
 use crate::image_tools::BoxRect;
 use crate::model::{
     ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, PdfFiles, PdfPage, ShapeKind, LIMITS,
@@ -191,6 +192,7 @@ where
         .map(|p| RawSample::new(p.x, p.y, 0.5))
         .collect();
     let area = stroke_bounds(&raw_pts, mask.width, InkTool::Pen);
+    let path: Vec<_> = mask.points.iter().map(|p| (p.x, p.y)).collect();
     let mut changed = false;
     let mut result = Vec::with_capacity(items.len());
     for item in items {
@@ -200,6 +202,12 @@ where
             || b.y + b.h < area.y
             || area.y + area.h < b.y
         {
+            result.push(item.clone());
+            continue;
+        }
+        // Not a frame around the place: it would collect the marks of everything inside it.
+        let reach = mask.width * 0.5 + ink_reach(item) + 2.0;
+        if ink_line(item).is_some_and(|ink| line_gap(&ink, &path) > reach) {
             result.push(item.clone());
             continue;
         }
@@ -253,6 +261,14 @@ fn is_embedded_image_src(src: &str) -> bool {
         || lower.starts_with("data:image/jpg;base64,")
         || lower.starts_with("data:image/webp;base64,")
         || lower.starts_with("data:image/gif;base64,")
+}
+
+fn read_cut(raw_item: &Value) -> Result<[f64; 2], RuntimeError> {
+    let end = |i: usize| {
+        let cut = raw_item.get("cut").and_then(|cut| cut.get(i));
+        check_number(cut, Some(0.0), 0.0, 1e9)
+    };
+    Ok([end(0)?, end(1)?])
 }
 
 /// Read one page, whatever its origin. Counts are not limited: the file size is.
@@ -314,6 +330,7 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
                     smoothing,
                     points,
+                    cut: read_cut(raw_item)?,
                     erasures: Vec::new(),
                 }
             }

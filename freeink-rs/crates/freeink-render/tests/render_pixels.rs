@@ -1,4 +1,4 @@
-use freeink_core::{ErasureMask, Item, MaskPoint, Page, PageTemplate, ShapeKind};
+use freeink_core::{split_ink, ErasureMask, Item, MaskPoint, Page, PageTemplate, ShapeKind};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
 use freeink_render::{
     draw_item, draw_paper_template, draw_stroke_on_pixmap, render_page_export, ExportBackground,
@@ -26,6 +26,7 @@ fn straight_40px_pen_stroke_covers_expected_pixels() {
             tool: InkTool::Pen,
             width: 40.0,
             smoothing: SmoothingLevel::Natural,
+            ..StrokeStyle::default()
         },
         "#000000",
         PageTemplate::Blank,
@@ -52,6 +53,7 @@ fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
             RawSample::new(50.0, 100.0, 0.5),
             RawSample::new(300.0, 100.0, 0.5),
         ],
+        cut: [0.0; 2],
         erasures: vec![ErasureMask {
             width: 8.0,
             points: vec![
@@ -112,6 +114,7 @@ fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
         tool: InkTool::Pen,
         width: 4.0,
         smoothing: SmoothingLevel::Natural,
+        ..StrokeStyle::default()
     };
     let dirty = surface
         .paint_wet(&pts, style, "#262e3a", PageTemplate::Ruled)
@@ -127,6 +130,7 @@ fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
         width: 4.0,
         smoothing: Some(SmoothingLevel::Natural),
         points: pts,
+        cut: [0.0; 2],
         erasures: Vec::new(),
     };
     let committed = surface.commit_stroke(&item, PageTemplate::Ruled).unwrap();
@@ -147,6 +151,7 @@ fn ink_looks_the_same_before_and_after_the_pen_lifts() {
             RawSample::new(100.0, 100.0, 0.5),
             RawSample::new(200.0, y, 0.5),
         ],
+        cut: [0.0; 2],
         erasures: Vec::new(),
     };
     for template in [PageTemplate::Ruled, PageTemplate::Dark] {
@@ -163,6 +168,7 @@ fn ink_looks_the_same_before_and_after_the_pen_lifts() {
                 tool,
                 width: 6.0,
                 smoothing: SmoothingLevel::Natural,
+                ..StrokeStyle::default()
             };
             surface.paint_wet(points, style, "#f0a829", template);
             let wet = surface.composite_rgba_patch(surface.full_rect());
@@ -189,6 +195,7 @@ fn highlighter_multiply_preserves_black_ink_underneath() {
             tool: InkTool::Pen,
             width: 6.0,
             smoothing: SmoothingLevel::Natural,
+            ..StrokeStyle::default()
         },
         "#000000",
         PageTemplate::Blank,
@@ -202,6 +209,7 @@ fn highlighter_multiply_preserves_black_ink_underneath() {
             tool: InkTool::Highlighter,
             width: 6.0,
             smoothing: SmoothingLevel::Natural,
+            ..StrokeStyle::default()
         },
         "#f0a829",
         PageTemplate::Blank,
@@ -265,5 +273,114 @@ fn a_big_picture_is_shrunk_smoothly() {
     for x in 102..268 {
         let gray = rgba[(180 * 816 + x) * 4];
         assert!((120..=136).contains(&gray), "column {x}: {gray}");
+    }
+}
+
+/// Cutting erased ink into parts must not change how the page looks.
+#[test]
+fn parts_of_erased_ink_look_like_the_whole() {
+    let mark = |width: f64, points: &[(f64, f64)]| ErasureMask {
+        width,
+        points: points.iter().map(|&(x, y)| MaskPoint { x, y }).collect(),
+        aspect: None,
+        even: true,
+    };
+    let ink = |tool, width, smoothing, erasures: Vec<ErasureMask>| {
+        let points = (0..160).map(|i| {
+            let t = f64::from(i) / 9.0;
+            let p = 0.45 + 0.35 * (t * 0.8).sin();
+            RawSample::new(60.0 + f64::from(i) * 4.0, 300.0 + 40.0 * t.sin(), p).with_tilt(20., 10.)
+        });
+        Item::Stroke {
+            id: Some("ink".into()),
+            ink_version: 2,
+            tool,
+            color: "#102030".into(),
+            width,
+            smoothing: Some(smoothing),
+            points: points.collect(),
+            cut: [0.0; 2],
+            erasures,
+        }
+    };
+    let shape = |shape, width, erasures| Item::Shape {
+        id: Some("shape".into()),
+        shape,
+        x: 100.0,
+        y: 200.0,
+        x2: 500.0,
+        y2: 420.0,
+        width,
+        color: "#102030".into(),
+        erasures,
+    };
+    let across = |x: f64, width| mark(width, &[(x, 100.0), (x + 3.0, 500.0)]);
+    let two = || vec![across(200.0, 20.0), across(400.0, 12.0)];
+    let end = || {
+        vec![
+            across(150.0, 20.0),
+            mark(30.0, &[(560.0, 300.0), (700.0, 300.0)]),
+        ]
+    };
+    let nicked = vec![mark(6.0, &[(150.0, 200.0), (300.0, 200.0)])];
+    let (pen, light) = (InkTool::Pen, InkTool::Highlighter);
+    let (off, natural, smooth) = (
+        SmoothingLevel::Off,
+        SmoothingLevel::Natural,
+        SmoothingLevel::Smooth,
+    );
+    let cases = [
+        ("pen", ink(pen, 3.0, natural, two()), 3),
+        ("smooth pen", ink(pen, 6.0, smooth, two()), 3),
+        ("raw pen", ink(pen, 3.0, off, two()), 3),
+        ("pencil", ink(InkTool::Pencil, 4.0, natural, two()), 3),
+        (
+            "wide light",
+            ink(
+                light,
+                4.0,
+                natural,
+                vec![across(200.0, 20.0), across(400.0, 20.0)],
+            ),
+            3,
+        ),
+        ("short", ink(pen, 3.0, natural, end()), 3),
+        ("line", shape(ShapeKind::Line, 9.0, two()), 3),
+        ("arrow", shape(ShapeKind::Arrow, 5.0, two()), 3),
+        ("frame", shape(ShapeKind::Rect, 9.0, two()), 4),
+        ("ellipse", shape(ShapeKind::Ellipse, 4.0, two()), 4),
+        ("nicked", shape(ShapeKind::Rect, 9.0, nicked), 1),
+        (
+            "one gap",
+            shape(ShapeKind::Rect, 9.0, vec![mark(20.0, &[(100.0, 300.0)])]),
+            1,
+        ),
+    ];
+    let mut n = 0;
+    for (name, item, count) in cases {
+        let draw = |items: &[Item]| {
+            let mut pm = Pixmap::new(816, 700).unwrap();
+            draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
+            for item in items {
+                draw_item(&mut pm, item, PageTemplate::Blank, 1.0);
+            }
+            pm
+        };
+        let before = draw(std::slice::from_ref(&item));
+        let parts = split_ink(&item, || {
+            n += 1;
+            format!("part{n}")
+        });
+        let parts = parts.unwrap_or_else(|| vec![item]);
+        let after = draw(&parts);
+        let diff = before.data().iter().zip(after.data());
+        let diff: Vec<u8> = diff.map(|(a, b)| a.abs_diff(*b)).collect();
+        let worst = diff.iter().max().unwrap();
+        assert!(*worst < 120, "{name} looks different: {worst}");
+        assert_eq!(parts.len(), count, "{name}");
+        assert!(
+            parts.iter().all(|p| split_ink(p, String::new).is_none()),
+            "{name}: again"
+        );
     }
 }

@@ -8,6 +8,7 @@ use freeink_io::{
 };
 use freeink_render::TextEngine;
 use std::io::Write;
+use std::sync::Arc;
 use zip::write::FileOptions;
 use zip::ZipWriter;
 
@@ -81,7 +82,15 @@ fn damaged_rows_are_skipped_and_kept() {
 fn freeink_single_and_library_backup_round_trip() {
     let dir = std::env::temp_dir().join(format!("freeink-io-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let n1 = Note::welcome("n1".into(), 100);
+    let mut n1 = Note::welcome("n1".into(), 100);
+    let ink = n1.pages[0]
+        .items
+        .iter_mut()
+        .find_map(|it| match Arc::make_mut(it) {
+            Item::Stroke { cut, .. } => Some(cut),
+            _ => None,
+        });
+    ink.unwrap()[..].copy_from_slice(&[12.5, 3.0]);
     let n2 = Note::new("n2".into(), "Second", PageTemplate::Graph, 200);
 
     let single_path = dir.join("single.freeink");
@@ -90,6 +99,11 @@ fn freeink_single_and_library_backup_round_trip() {
         ValidatedBackup::Note(n) => {
             assert_eq!(n.title, "Welcome to FreeInk");
             assert!(n.pages[0].items.iter().all(|i| i.id().is_some()));
+            let cuts = n.pages[0].items.iter().filter_map(|it| match &**it {
+                Item::Stroke { cut, .. } => Some(*cut),
+                _ => None,
+            });
+            assert_eq!(cuts.collect::<Vec<_>>()[0], [12.5, 3.0]);
         }
         _ => panic!("expected single note"),
     }
@@ -121,6 +135,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
                 RawSample::new(50.0, 100.0, 0.5),
                 RawSample::new(200.0, 130.0, 0.7),
             ],
+            cut: [0.0; 2],
             erasures: vec![ErasureMask {
                 width: 8.0,
                 points: vec![MaskPoint { x: 100.0, y: 110.0 }],
@@ -140,6 +155,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
                 RawSample::new(50.0, 150.0, 0.5),
                 RawSample::new(200.0, 150.0, 0.5),
             ],
+            cut: [0.0; 2],
             erasures: Vec::new(),
         }
         .into(),
@@ -269,6 +285,7 @@ fn stroke(x: f64, points: usize) -> std::sync::Arc<Item> {
         width: 3.0,
         smoothing: None,
         points: points.collect(),
+        cut: [0.0; 2],
         erasures: Vec::new(),
     }
     .into()
@@ -414,6 +431,7 @@ fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
                 width: 20.0,
                 smoothing: None,
                 points,
+                cut: [0.0; 2],
                 erasures: Vec::new(),
             }
             .into(),
@@ -570,6 +588,7 @@ fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
             width: 40.0,
             smoothing: None,
             points: points.collect(),
+            cut: [0.0; 2],
             erasures: vec![mask.clone()],
         }
         .into(),

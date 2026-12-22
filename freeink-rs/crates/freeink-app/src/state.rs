@@ -1,8 +1,9 @@
 use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
-    hex_to_hsv, hit_item, hsv_to_hex, item_bounds, move_item, parse_page_range, resize_box, tr,
-    tr_fmt, tr_message, BoxRect, ErasureMask, HistorySnapshot, HistoryStack, Item, Language, Note,
-    Page, PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_W,
+    hex_to_hsv, hit_item, hsv_to_hex, ink_distance, item_bounds, move_item, parse_page_range,
+    resize_box, split_ink, tr, tr_fmt, tr_message, BoxRect, ErasureMask, HistorySnapshot,
+    HistoryStack, Item, Language, Note, Page, PageSnapshot, PageTemplate, ResizeHandle, ShapeKind,
+    ValidatedBackup, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
@@ -1149,6 +1150,42 @@ impl FreeInkApp {
     }
 
     /// Bounds around the selected items.
+    /// The item under a tap: the top one or, among ink, the closest.
+    pub fn item_at(&self, x: f64, y: f64) -> Option<usize> {
+        let items = &self.current_page().items;
+        let top = items.iter().rposition(|it| self.hits(it, x, y))?;
+        let ink = |i: &usize| matches!(*items[*i], Item::Stroke { .. });
+        if !ink(&top) {
+            return Some(top);
+        }
+        let near = |i: &usize| ink_distance(&items[*i], x, y).unwrap_or(f64::INFINITY);
+        let hit = (0..=top)
+            .rev()
+            .filter(ink)
+            .filter(|i| self.hits(&items[*i], x, y));
+        hit.min_by(|a, b| near(a).total_cmp(&near(b)))
+    }
+
+    /// Cut the `touched` lines where the pixel eraser went through them. The page looks the
+    /// same, but its parts can now be taken one by one.
+    pub fn part_ink(&mut self, touched: impl Fn(&Self, &Item) -> bool) {
+        let mut items = Vec::new();
+        let mut parted = false;
+        for it in &self.current_page().items {
+            let erased = !it.erasures().is_empty() && touched(self, it);
+            match erased.then(|| split_ink(it, new_id)).flatten() {
+                Some(parts) => {
+                    parted = true;
+                    items.extend(parts.into_iter().map(Arc::new));
+                }
+                None => items.push(it.clone()),
+            }
+        }
+        if parted {
+            self.current_page_mut().items = items;
+        }
+    }
+
     pub fn selection_bounds(&self) -> Option<BoxRect> {
         let items = self.current_page().items.iter();
         items
@@ -1933,10 +1970,11 @@ impl FreeInkApp {
             even: true,
         };
         let items = &self.current_page().items;
-        let (items, changed) = freeink_core::erase_items(items, mask, |it| self.bounds(it));
+        let (items, changed) = freeink_core::erase_items(items, mask.clone(), |it| self.bounds(it));
         if changed {
             self.push_history();
             self.current_page_mut().items = items;
+            self.part_ink(|_, it| it.erasures().last() == Some(&mask));
             self.mark_changed();
             self.rebuild_page();
         }
@@ -2503,6 +2541,92 @@ mod tests {
         assert_eq!(app.current_page().items.len(), 0);
         app.undo();
         assert_eq!(app.current_page().items.len(), 2);
+    }
+
+    #[test]
+    fn a_line_parted_by_the_pixel_eraser_is_taken_part_by_part() {
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "parts", PageTemplate::Blank, 1));
+        let stroke = |id: &str, y: f64| {
+            let points = (0..=80).map(|i| RawSample::new(100.0 + f64::from(i) * 5.0, y, 0.5));
+            Item::Stroke {
+                id: Some(id.into()),
+                ink_version: 2,
+                tool: InkTool::Pen,
+                color: "#000000".into(),
+                width: 3.0,
+                smoothing: None,
+                points: points.collect(),
+                cut: [0.0; 2],
+                erasures: Vec::new(),
+            }
+        };
+        let frame = Item::Shape {
+            id: Some("frame".into()),
+            shape: ShapeKind::Rect,
+            x: 50.0,
+            y: 50.0,
+            x2: 700.0,
+            y2: 900.0,
+            width: 3.0,
+            color: "#000000".into(),
+            erasures: Vec::new(),
+        };
+        let page = app.current_page_mut();
+        page.items = vec![stroke("a", 200.0).into(), frame.into()];
+        let erase = |app: &mut FreeInkApp, line: [(f64, f64); 2]| {
+            app.apply_pixel_eraser(line.map(|(x, y)| RawSample::new(x, y, 0.5)).to_vec());
+        };
+        // Nothing is there, although the frame goes around it.
+        erase(&mut app, [(300.0, 400.0), (300.0, 500.0)]);
+        assert!(!app.history.can_undo());
+
+        erase(&mut app, [(300.0, 150.0), (300.0, 250.0)]);
+        let items = &app.current_page().items;
+        assert_eq!(items.len(), 3, "two halves and the frame");
+        assert!(items[2].erasures().is_empty());
+        // The right half goes, the left one stays. Undo brings the right one back.
+        let mouse = |phase, x, y| PointerEvent {
+            pointer_id: 0,
+            source: InputSource::Mouse,
+            phase,
+            x,
+            y,
+            pressure: 0.5,
+            tilt_x: 0.0,
+            tilt_y: 0.0,
+            twist: 0.0,
+            eraser_tip: false,
+            time_ms: 0.0,
+        };
+        app.gesture_tool = ActiveTool::ObjectEraser;
+        app.tool_sample(mouse(freeink_input::PointerPhase::Down, 312.0, 200.0));
+        let left = app.bounds(&app.current_page().items[0]);
+        assert_eq!(app.current_page().items.len(), 2);
+        assert!(left.x < 110.0 && left.x + left.w < 310.0, "{left:?}");
+        app.undo();
+        assert_eq!(app.current_page().items.len(), 3);
+
+        // The same for ink that an older version erased, here with the lasso.
+        let mut old = stroke("old", 600.0);
+        old.erasures_mut().push(ErasureMask {
+            width: 20.0,
+            points: vec![freeink_core::MaskPoint { x: 300.0, y: 600.0 }],
+            aspect: None,
+            even: false,
+        });
+        app.current_page_mut().items = vec![old.into()];
+        app.live_lasso = vec![(80.0, 580.0), (200.0, 580.0), (200.0, 620.0), (80.0, 620.0)];
+        app.finish_gesture(&egui::Context::default());
+        assert_eq!(app.current_page().items.len(), 2);
+        assert_eq!(app.selection, ["old"]);
+        app.delete_selection();
+        let right = app.bounds(&app.current_page().items[0]);
+        assert!(right.x > 290.0, "{right:?}");
+
+        // Ink that is all gone leaves nothing behind.
+        erase(&mut app, [(280.0, 600.0), (520.0, 600.0)]);
+        assert!(app.current_page().items.is_empty());
     }
 
     #[test]

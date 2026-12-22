@@ -104,6 +104,20 @@ impl RawSample {
         self
     }
 
+    /// A sample at `x`, `y` that is held as if it were `u` of the way from here to `next`.
+    pub fn between(&self, next: &Self, u: f64, x: f64, y: f64) -> Self {
+        let mix = |a: f64, b: f64| a + (b - a) * u;
+        Self {
+            x,
+            y,
+            p: mix(self.p, next.p),
+            tx: mix(self.tx, next.tx),
+            ty: mix(self.ty, next.ty),
+            twist: self.twist,
+            t: None,
+        }
+    }
+
     pub fn with_tilt(mut self, tx: f64, ty: f64) -> Self {
         self.tx = tx;
         self.ty = ty;
@@ -119,6 +133,10 @@ pub struct StrokeStyle {
     pub width: f64,
     #[serde(default)]
     pub smoothing: SmoothingLevel,
+    /// Length of the ink that was cut away before the start and after the end. A cut end is
+    /// straight, and it gets thin only as far as the whole stroke did there.
+    #[serde(default)]
+    pub cut: [f64; 2],
 }
 
 const fn default_width() -> f64 {
@@ -131,6 +149,7 @@ impl Default for StrokeStyle {
             tool: InkTool::Pen,
             width: 3.0,
             smoothing: SmoothingLevel::Natural,
+            cut: [0.0; 2],
         }
     }
 }
@@ -147,6 +166,8 @@ pub struct SplinePoint {
     pub y: f64,
     pub r: f64,
     pub corner: bool,
+    /// Place among the points it was made from: 2.5 is halfway between 2 and 3.
+    pub at: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -616,6 +637,7 @@ fn subdivide_spline(points: &[RawSample], radii: &[f64], corners: &[bool]) -> Ve
         y: points[0].y,
         r: radii[0],
         corner: false,
+        at: 0.0,
     }];
     if points.len() == 1 {
         return out;
@@ -681,6 +703,7 @@ fn subdivide_spline(points: &[RawSample], radii: &[f64], corners: &[bool]) -> Ve
                 y: pt.y,
                 r: r1 + (r2 - r1) * u,
                 corner: s == steps && corners[i + 1],
+                at: i as f64 + u,
             });
         }
     }
@@ -688,15 +711,16 @@ fn subdivide_spline(points: &[RawSample], radii: &[f64], corners: &[bool]) -> Ve
 }
 
 fn apply_taper(spline: &mut [SplinePoint], style: &StrokeStyle, raw_count: usize) {
-    if style.tool == InkTool::Highlighter || raw_count < 3 || spline.len() < 4 {
+    let whole = style.cut == [0.0; 2];
+    if style.tool == InkTool::Highlighter || (whole && (raw_count < 3 || spline.len() < 4)) {
         return;
     }
     let n = spline.len();
-    let mut s = vec![0.0; n];
+    let mut s = vec![style.cut[0]; n];
     for i in 1..n {
         s[i] = s[i - 1] + (spline[i].x - spline[i - 1].x).hypot(spline[i].y - spline[i - 1].y);
     }
-    let total = s[n - 1];
+    let total = s[n - 1] + style.cut[1];
     if total < 16.0 {
         return;
     }
@@ -842,23 +866,60 @@ fn build_ribbons(samples: &[SplinePoint]) -> Vec<Ribbon> {
     ribbons
 }
 
+/// The points a stroke is drawn through and which of them are corners.
+fn knots(raw: &[RawSample], style: &StrokeStyle) -> (Vec<RawSample>, Vec<bool>) {
+    let smoothed = smooth_points(raw, style.smoothing);
+    let corners = detect_corners(&smoothed);
+    simplify_knots(smoothed, corners, style.smoothing.preset().rdp)
+}
+
+fn knot_spline(knots: &[RawSample], corners: &[bool], style: &StrokeStyle) -> Vec<SplinePoint> {
+    let radii: Vec<f64> = (0..knots.len())
+        .map(|i| width_at(knots, i, style) * 0.5)
+        .collect();
+    subdivide_spline(knots, &radii, corners)
+}
+
+/// The middle of the ink as it is drawn, with the distance from there to its edge. As samples
+/// without smoothing, it draws the same ink again.
+pub fn middle_line(raw: &[RawSample], style: &StrokeStyle) -> Vec<(RawSample, f64)> {
+    let (knots, corners) = knots(&geometry_points(raw, style), style);
+    let line = knot_spline(&knots, &corners, style).into_iter().map(|p| {
+        let a = knots[p.at as usize];
+        let b = knots.get(p.at as usize + 1).copied().unwrap_or(a);
+        (a.between(&b, p.at.fract(), p.x, p.y), p.r)
+    });
+    line.collect()
+}
+
 /// Build smooth spline ribbons from raw editable stroke samples.
 pub fn outline(raw: &[RawSample], style: &StrokeStyle) -> StrokeOutline {
-    let preset = style.smoothing.preset();
     let geom = geometry_points(raw, style);
     let raw_count = geom.len();
-    let smoothed = smooth_points(&geom, style.smoothing);
-    if smoothed.is_empty() {
+    let (knots, corners) = knots(&geom, style);
+    if knots.is_empty() {
         return StrokeOutline::default();
     }
-    let raw_corners = detect_corners(&smoothed);
-    let (knots, corners) = simplify_knots(smoothed, raw_corners, preset.rdp);
-    let knot_radii: Vec<f64> = (0..knots.len())
-        .map(|i| width_at(&knots, i, style) * 0.5)
-        .collect();
-    let mut spline = subdivide_spline(&knots, &knot_radii, &corners);
+    let mut spline = knot_spline(&knots, &corners, style);
     apply_taper(&mut spline, style, raw_count);
-    let ribbons = build_ribbons(&spline);
+    let mut ribbons = build_ribbons(&spline);
+    // Without an angle between its sides, an end is straight.
+    if let Some(Ribbon::Strip {
+        start_right_angle,
+        start_left_angle,
+        ..
+    }) = ribbons.first_mut().filter(|_| style.cut[0] > 0.0)
+    {
+        *start_right_angle = *start_left_angle;
+    }
+    if let Some(Ribbon::Strip {
+        end_right_angle,
+        end_left_angle,
+        ..
+    }) = ribbons.last_mut().filter(|_| style.cut[1] > 0.0)
+    {
+        *end_right_angle = *end_left_angle;
+    }
 
     let mut left = Vec::with_capacity(spline.len());
     let mut right = Vec::with_capacity(spline.len());

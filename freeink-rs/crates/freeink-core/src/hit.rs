@@ -89,24 +89,107 @@ pub fn item_bounds(item: &Item, text_height: TextHeight) -> BoxRect {
 }
 
 /// The line a shape is drawn with, as points to connect.
-fn shape_line(shape: ShapeKind, x: f64, y: f64, x2: f64, y2: f64) -> Vec<(f64, f64)> {
-    match shape {
-        ShapeKind::Line | ShapeKind::Arrow => vec![(x, y), (x2, y2)],
+pub(crate) fn shape_line(item: &Item) -> Option<Vec<(f64, f64)>> {
+    let Item::Shape {
+        shape,
+        x,
+        y,
+        x2,
+        y2,
+        width,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    let (x, y, x2, y2) = (*x, *y, *x2, *y2);
+    Some(match shape {
+        ShapeKind::Line => vec![(x, y), (x2, y2)],
+        ShapeKind::Arrow => {
+            let angle = (y2 - y).atan2(x2 - x);
+            let r = (width * 5.0).max(12.0);
+            let side = |turn: f64| {
+                let (sin, cos) = (angle + turn).sin_cos();
+                (x2 - r * cos, y2 - r * sin)
+            };
+            vec![(x, y), (x2, y2), side(-0.45), (x2, y2), side(0.45)]
+        }
         ShapeKind::Rect => vec![(x, y), (x2, y), (x2, y2), (x, y2), (x, y)],
         ShapeKind::Triangle => {
             let top = ((x + x2) / 2.0, y);
             vec![top, (x2, y2), (x, y2), top]
         }
-        ShapeKind::Ellipse => (0..=32)
+        ShapeKind::Ellipse => (0..=96)
             .map(|i| {
-                let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 16.0).sin_cos();
+                let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 48.0).sin_cos();
                 (
                     (x + x2) / 2.0 + (x2 - x) / 2.0 * cos,
                     (y + y2) / 2.0 + (y2 - y) / 2.0 * sin,
                 )
             })
             .collect(),
+    })
+}
+
+/// The middle of the ink of a stroke or shape, as points to connect.
+pub(crate) fn ink_line(item: &Item) -> Option<Vec<(f64, f64)>> {
+    match item {
+        Item::Stroke { points, .. } => Some(points.iter().map(|p| (p.x, p.y)).collect()),
+        _ => shape_line(item),
     }
+}
+
+/// How far the ink of a stroke or shape reaches from its middle, at most.
+pub(crate) fn ink_reach(item: &Item) -> f64 {
+    match item {
+        Item::Stroke { tool, width, .. } if *tool == InkTool::Highlighter => width * 2.5,
+        Item::Stroke { width, .. } => width * 1.1,
+        Item::Shape { width, .. } => width * 0.5,
+        _ => 0.0,
+    }
+}
+
+/// Distance from the edge of the ink of a stroke or shape, 0 on the ink.
+pub fn ink_distance(item: &Item, x: f64, y: f64) -> Option<f64> {
+    let gap = line_gap(&ink_line(item)?, &[(x, y)]);
+    Some((gap - ink_reach(item)).max(0.0))
+}
+
+/// Shortest distance between two lines of connected points, 0 where they cross.
+pub(crate) fn line_gap(one: &[(f64, f64)], two: &[(f64, f64)]) -> f64 {
+    type P = (f64, f64);
+    // A single point is a line, too.
+    let parts = |line: &[P]| -> Vec<(P, P)> {
+        match line {
+            [dot] => vec![(*dot, *dot)],
+            _ => line.windows(2).map(|l| (l[0], l[1])).collect(),
+        }
+    };
+    let side = |a: P, b: P, p: P| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+    let to = |p: P, a: P, b: P| point_segment_distance(p.0, p.1, a.0, a.1, b.0, b.1);
+    let two = parts(two);
+    let mut gap = f64::INFINITY;
+    for (a, b) in parts(one) {
+        for &(c, d) in &two {
+            let apart = |a: f64, b: f64, c: f64, d: f64| {
+                a.min(b) - c.max(d) > gap || c.min(d) - a.max(b) > gap
+            };
+            if apart(a.0, b.0, c.0, d.0) || apart(a.1, b.1, c.1, d.1) {
+                continue;
+            }
+            let cross = side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0;
+            if cross {
+                return 0.0;
+            }
+            gap = gap.min(
+                to(a, c, d)
+                    .min(to(b, c, d))
+                    .min(to(c, a, b))
+                    .min(to(d, a, b)),
+            );
+        }
+    }
+    gap
 }
 
 pub fn hit_item(item: &Item, px: f64, py: f64, text_height: TextHeight) -> bool {
@@ -162,14 +245,8 @@ pub fn hit_item(item: &Item, px: f64, py: f64, text_height: TextHeight) -> bool 
             false
         }
         // Not inside: a frame around words must not be in the way of the words.
-        Item::Shape {
-            shape,
-            x,
-            y,
-            x2,
-            y2,
-            ..
-        } => shape_line(*shape, *x, *y, *x2, *y2)
+        Item::Shape { .. } => shape_line(item)
+            .unwrap_or_default()
             .windows(2)
             .any(|l| point_segment_distance(px, py, l[0].0, l[0].1, l[1].0, l[1].1) < 13.0),
         _ => {
@@ -289,6 +366,7 @@ mod tests {
                 RawSample::new(0.0, 50.0, 0.5),
                 RawSample::new(100.0, 50.0, 0.5),
             ],
+            cut: [0.0; 2],
             erasures: vec![ErasureMask {
                 width: 20.0,
                 points: vec![MaskPoint { x: 50.0, y: 50.0 }],

@@ -5,12 +5,13 @@ pub mod i18n;
 pub mod image_tools;
 pub mod model;
 pub mod runtime;
+pub mod split;
 
 pub use color::{hex_to_hsv, hsv_to_hex, normalize_hex, parse_rgba8, Hsv};
 pub use history::{HistorySnapshot, HistoryStack, PageSnapshot};
 pub use hit::{
-    duplicate_item, duplicate_page, hit_image, hit_item, item_bounds, move_item, point_in_polygon,
-    point_segment_distance, TextHeight,
+    duplicate_item, duplicate_page, hit_image, hit_item, ink_distance, item_bounds, move_item,
+    point_in_polygon, point_segment_distance, TextHeight,
 };
 pub use i18n::{tr, tr_fmt, tr_message, Language};
 pub use image_tools::{
@@ -26,3 +27,4 @@ pub use runtime::{
     scale_erasures, stroke_bounds, translate_erasures, validate_page, PageWindow, RuntimeError,
     ValidatedBackup,
 };
+pub use split::split_ink;

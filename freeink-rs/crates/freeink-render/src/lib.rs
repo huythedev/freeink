@@ -536,6 +536,7 @@ pub fn draw_item_with_resources(
         width,
         smoothing,
         points,
+        cut,
         ..
     } = item
     {
@@ -546,6 +547,7 @@ pub fn draw_item_with_resources(
                 tool: *tool,
                 width: *width,
                 smoothing: smoothing.unwrap_or_default(),
+                cut: *cut,
             },
             color,
             template,

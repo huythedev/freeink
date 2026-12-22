@@ -85,6 +85,7 @@ impl ErasureMask {
                 tool,
                 width,
                 smoothing: SmoothingLevel::Off,
+                ..StrokeStyle::default()
             },
         )
     }
@@ -107,6 +108,9 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         smoothing: Option<SmoothingLevel>,
         points: Vec<RawSample>,
+        /// See `StrokeStyle::cut`.
+        #[serde(default, skip_serializing_if = "is_whole")]
+        cut: [f64; 2],
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         erasures: Vec<ErasureMask>,
     },
@@ -158,6 +162,9 @@ pub enum Item {
     },
 }
 
+fn is_whole(cut: &[f64; 2]) -> bool {
+    *cut == [0.0; 2]
+}
 const fn default_ink_version() -> u8 {
     2
 }
@@ -341,6 +348,7 @@ impl Note {
                     RawSample::new(340.0, 190.0, 0.54),
                     RawSample::new(430.0, 185.0, 0.36),
                 ],
+                cut: [0.0; 2],
                 erasures: Vec::new(),
             }
             .into(),

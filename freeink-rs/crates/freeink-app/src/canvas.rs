@@ -79,7 +79,7 @@ fn pointer_events(ctx: &egui::Context, pen: &PenQueue) -> Vec<PointerEvent> {
 
 impl FreeInkApp {
     /// Feed one pointer sample, in page coordinates, to the active tool.
-    fn tool_sample(&mut self, sample: PointerEvent) {
+    pub(crate) fn tool_sample(&mut self, sample: PointerEvent) {
         let PointerEvent {
             phase,
             x: px,
@@ -119,8 +119,8 @@ impl FreeInkApp {
                 if down {
                     self.erased = false;
                 }
-                let items = &self.current_page().items;
-                if let Some(idx) = items.iter().rposition(|it| self.hits(it, px, py)) {
+                self.part_ink(|app, it| app.hits(it, px, py));
+                if let Some(idx) = self.item_at(px, py) {
                     // One undo brings back everything a swipe took.
                     if !std::mem::replace(&mut self.erased, true) {
                         self.push_history();
@@ -259,7 +259,7 @@ impl FreeInkApp {
     }
 
     /// The pointer was lifted: turn the live gesture into page content.
-    fn finish_gesture(&mut self, ctx: &egui::Context) {
+    pub(crate) fn finish_gesture(&mut self, ctx: &egui::Context) {
         self.drawing = None;
         if let Some(mut buf) = self.live_stroke.take() {
             let pts = buf.finalize();
@@ -273,6 +273,7 @@ impl FreeInkApp {
                     width: self.width,
                     smoothing: Some(self.smoothing),
                     points: pts,
+                    cut: [0.0; 2],
                     erasures: Vec::new(),
                 };
                 let tpl = self.current_page().template;
@@ -313,39 +314,30 @@ impl FreeInkApp {
         self.finish_drag();
         if !self.live_lasso.is_empty() {
             let poly = std::mem::take(&mut self.live_lasso);
-            let mut picked = Vec::new();
             let (x, y) = poly[0];
             let reach = 4.0 / f64::from(self.zoom);
             // A tap selects the item under it.
             let tap = poly.iter().all(|p| (p.0 - x).hypot(p.1 - y) <= reach);
-            let top = self
-                .current_page()
-                .items
-                .iter()
-                .rfind(|it| self.hits(it, x, y));
-            if let Some(id) = top.filter(|_| tap).and_then(|it| it.id()) {
-                picked.push(id.to_string());
-            }
-            for it in &self.current_page().items {
-                if tap || it.is_locked() {
-                    continue;
+            let caught = |app: &Self, it: &Item| match it {
+                _ if tap => app.hits(it, x, y),
+                _ if it.is_locked() => false,
+                Item::Stroke { points, .. } => {
+                    points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
                 }
-                let hit = match &**it {
-                    Item::Stroke { points, .. } => {
-                        points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
-                    }
-                    _ => {
-                        let b = self.bounds(it);
-                        point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
-                    }
-                };
-                if hit {
-                    if let Some(id) = it.id() {
-                        picked.push(id.to_string());
-                    }
+                _ => {
+                    let b = app.bounds(it);
+                    point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
                 }
-            }
-            self.selection = picked;
+            };
+            self.part_ink(caught);
+            let items = &self.current_page().items;
+            let picked: Vec<_> = if tap {
+                self.item_at(x, y).map(|i| &items[i]).into_iter().collect()
+            } else {
+                items.iter().filter(|it| caught(self, it)).collect()
+            };
+            let picked = picked.iter().filter_map(|it| it.id());
+            self.selection = picked.map(String::from).collect();
         }
     }
 }
@@ -607,6 +599,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     tool: app.live_tool,
                     width: app.width,
                     smoothing: app.smoothing,
+                    ..StrokeStyle::default()
                 };
                 let tpl = app.current_page().template;
                 if let Some(view) = app.views.get_mut(&app.current_page_idx) {
