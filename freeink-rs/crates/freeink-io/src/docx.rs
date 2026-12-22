@@ -17,6 +17,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 use zip::ZipArchive;
 
+mod lists;
+
+use lists::{Lists, Place};
+
 const MAX_DOCX_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_ZIP_ENTRIES: usize = 5_000;
 /// Word measures pictures in 914,400 parts of an inch, and a page has 96 dots per inch.
@@ -26,6 +30,10 @@ const LEFT: f64 = 55.0;
 const TOP: f64 = 64.0;
 const WIDTH: f64 = 706.0;
 const BOTTOM: f64 = 990.0;
+/// How far each level of a list goes in.
+const INDENT: f64 = 26.0;
+/// Letters in a table row that is shown as one line.
+const LONGEST_ROW: usize = 300;
 
 /// The text and pictures of a Word file as items on pages, and how many pictures are missing
 /// because they have a format that the app cannot read.
@@ -61,12 +69,17 @@ pub fn import_docx_file(path: &Path, engine: &mut TextEngine) -> Result<(Note, u
         .unwrap_or("word/document.xml".into());
     let xml = read_text(&mut archive, &main)?
         .ok_or_else(|| IoError::Invalid("This is not a Word document".into()))?;
-    let mut headings = HashSet::new();
-    for styles in relations(&mut archive, &main, "/styles")?.values() {
-        let styles = read_text(&mut archive, styles)?.unwrap_or_default();
-        headings.extend(heading_styles(&styles)?);
+    let mut styles = Styles::default();
+    for part in relations(&mut archive, &main, "/styles")?.values() {
+        let part = read_text(&mut archive, part)?.unwrap_or_default();
+        styles.headings.extend(heading_styles(&part)?);
+        styles.lists.extend(lists::of_styles(&part)?);
     }
-    let blocks = read_blocks(&xml, &headings)?;
+    let mut lists = Lists::default();
+    for part in relations(&mut archive, &main, "/numbering")?.values() {
+        lists = Lists::read(&read_text(&mut archive, part)?.unwrap_or_default())?;
+    }
+    let blocks = read_blocks(&xml, &styles, &mut lists)?;
     let used: HashSet<&str> = blocks
         .iter()
         .filter_map(|b| match b {
@@ -95,12 +108,16 @@ pub fn import_docx_file(path: &Path, engine: &mut TextEngine) -> Result<(Note, u
     let mut missing = 0;
     for block in blocks {
         match block {
-            Block::Text { text, heading } => {
+            Block::Text {
+                text,
+                heading,
+                level,
+            } => {
                 total_chars += text.chars().count();
                 if total_chars > LIMITS.text {
                     return Err(IoError::Invalid("DOCX text exceeds import limit".into()));
                 }
-                pages.add_text(&text, heading, engine)?;
+                pages.add_text(&text, heading, level, engine)?;
             }
             Block::Picture { id, width } => {
                 let picture = pictures.get(&id);
@@ -162,20 +179,23 @@ impl Pages {
         &mut self,
         text: &str,
         heading: bool,
+        level: usize,
         engine: &mut TextEngine,
     ) -> Result<(), IoError> {
+        let indent = INDENT * level as f64;
+        let (left, width) = (LEFT + indent, WIDTH - indent);
         let (size, weight) = if heading { (25.0, 600) } else { (19.0, 400) };
         let mut rest = text;
         while !rest.is_empty() {
             // A paragraph longer than a page continues on the next one.
-            let (len, height) = engine.fit(rest, WIDTH, size, weight, BOTTOM - TOP);
+            let (len, height) = engine.fit(rest, width, size, weight, BOTTOM - TOP);
             let (part, after) = rest.split_at(len);
             self.add(height, |y| Item::Text {
                 id: Some(Uuid::new_v4().to_string()),
                 text: part.trim().into(),
-                x: LEFT,
+                x: left,
                 y,
-                w: WIDTH,
+                w: width,
                 size,
                 weight,
                 color: "#273449".into(),
@@ -282,67 +302,173 @@ fn heading_styles(xml: &str) -> Result<HashSet<String>, IoError> {
     Ok(headings)
 }
 
-enum Block {
-    Text { text: String, heading: bool },
-    Picture { id: String, width: Option<f64> },
+/// What the ids of styles mean.
+#[derive(Default)]
+struct Styles {
+    headings: HashSet<String>,
+    lists: HashMap<String, Place>,
 }
 
-/// The paragraphs and pictures of the main part.
-fn read_blocks(xml: &str, headings: &HashSet<String>) -> Result<Vec<Block>, IoError> {
-    fn finish(text: &mut String, heading: bool, blocks: &mut Vec<Block>) {
-        let lines = text
-            .lines()
-            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
-        let block = lines.collect::<Vec<_>>().join("\n");
-        if !block.trim().is_empty() {
-            let text = block.trim().into();
-            blocks.push(Block::Text { text, heading });
+enum Block {
+    Text {
+        text: String,
+        heading: bool,
+        /// How deep it is in a list.
+        level: usize,
+    },
+    Picture {
+        id: String,
+        width: Option<f64>,
+    },
+}
+
+/// The paragraph that is being read, and what came before it.
+struct Paragraph<'a> {
+    before: Vec<Block>,
+    text: String,
+    heading: bool,
+    /// Its list, until its number was used.
+    list: Option<Place>,
+    lists: &'a mut Lists,
+    /// The cells so far of the table row around it.
+    row: Option<Vec<Vec<Block>>>,
+}
+
+impl Paragraph<'_> {
+    /// Add the text so far.
+    fn finish(&mut self) {
+        let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+        let lines: Vec<_> = self.text.lines().map(words).collect();
+        self.text.clear();
+        let text = lines.join("\n");
+        if text.trim().is_empty() {
+            return;
         }
-        text.clear();
+        let level = self.list.as_ref().map_or(0, |(_, level)| *level);
+        let label = self.list.take().map(|place| self.lists.next(place));
+        let text = format!("{} {}", label.unwrap_or_default(), text.trim());
+        let text = text.trim_start();
+        let text = text.into();
+        let heading = self.heading;
+        self.add(Block::Text {
+            text,
+            heading,
+            level,
+        });
     }
+
+    fn add(&mut self, block: Block) {
+        match self.row.as_mut().and_then(|cells| cells.last_mut()) {
+            Some(cell) => cell.push(block),
+            None => self.before.push(block),
+        }
+    }
+
+    fn end(&mut self) {
+        self.finish();
+        // An empty one has a number, too.
+        self.list.take().map(|place| self.lists.next(place));
+        self.heading = false;
+    }
+
+    /// A row of a table becomes one line. One with pictures or much text is there for the
+    /// layout only, and its cells follow each other.
+    fn end_row(&mut self) {
+        let cells = self.row.take().unwrap_or_default();
+        let words = |block: &Block| match block {
+            Block::Text { text, .. } => Some(text.clone()),
+            Block::Picture { .. } => None,
+        };
+        let line = |cell: &Vec<Block>| {
+            let words: Option<Vec<_>> = cell.iter().map(words).collect();
+            words.map(|words| words.join(" "))
+        };
+        let lines: Option<Vec<_>> = cells.iter().map(line).collect();
+        let text = lines.map(|cells| cells.join(" | "));
+        match text.filter(|text| text.chars().count() <= LONGEST_ROW) {
+            Some(text) if cells.iter().any(|cell| !cell.is_empty()) => {
+                self.before.push(Block::Text {
+                    text,
+                    heading: false,
+                    level: 0,
+                });
+            }
+            _ => self.before.extend(cells.into_iter().flatten()),
+        }
+    }
+}
+
+/// The paragraphs, table rows and pictures of the main part.
+fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Block>, IoError> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().allow_dangling_amp = true;
-    let mut blocks = Vec::new();
-    let mut text = String::new();
-    let (mut in_text, mut heading) = (false, false);
-    // Text boxes are inside a paragraph and have their own.
-    let mut depth = 0;
+    let mut now = Paragraph {
+        before: Vec::new(),
+        text: String::new(),
+        heading: false,
+        list: None,
+        lists,
+        row: None,
+    };
+    let mut in_text = false;
+    // Text boxes are inside a paragraph and have their own. So have tables in the cell of another.
+    let (mut depth, mut rows) = (0, 0);
     let mut width = None;
+    let mut level = 0;
     loop {
         match reader.read_event().map_err(malformed)? {
-            // The same text box again, for old programs.
-            Event::Start(e) if e.name().as_ref() == "mc:Fallback" => {
+            // The same text box again for old programs, and what a paragraph was before a change.
+            Event::Start(e) if matches!(e.name().as_ref(), "mc:Fallback" | "w:pPrChange") => {
                 let end = e.to_end().into_owned();
                 reader.read_to_end(end.name()).map_err(malformed)?;
             }
             Event::Start(e) if e.name().as_ref() == "w:p" => {
-                finish(&mut text, heading, &mut blocks);
-                heading = false;
+                now.end();
                 depth += 1;
             }
             Event::End(e) if e.name().as_ref() == "w:p" => {
-                finish(&mut text, heading, &mut blocks);
-                heading = false;
+                now.end();
                 depth -= 1;
             }
+            Event::Start(e) if e.name().as_ref() == "w:tr" => {
+                rows += 1;
+                now.row.get_or_insert_default();
+            }
+            Event::Start(e) if e.name().as_ref() == "w:tc" && rows == 1 => {
+                now.row.get_or_insert_default().push(Vec::new());
+            }
+            Event::End(e) if e.name().as_ref() == "w:tr" => {
+                rows -= 1;
+                if rows == 0 {
+                    now.end_row();
+                }
+            }
             Event::End(e) if e.name().as_ref() == "w:t" => in_text = false,
-            Event::Text(e) if in_text => text.push_str(&e),
+            Event::Text(e) if in_text => now.text.push_str(&e),
             // Such as `&amp;` or `&#233;`.
             Event::GeneralRef(e) if in_text => {
                 if let Ok(part) = unescape(&format!("&{};", &*e)) {
-                    text.push_str(&part);
+                    now.text.push_str(&part);
                 }
             }
             Event::Start(e) | Event::Empty(e) if depth > 0 => match e.name().as_ref() {
                 "w:t" => in_text = true,
-                "w:tab" => text.push(' '),
-                "w:br" | "w:cr" => text.push('\n'),
-                "w:noBreakHyphen" => text.push('-'),
+                "w:tab" => now.text.push(' '),
+                "w:br" | "w:cr" => now.text.push('\n'),
+                "w:noBreakHyphen" => now.text.push('-'),
                 "w:pStyle" => {
                     let style = attribute(&e, "w:val").unwrap_or_default();
-                    heading |= headings.contains(&style)
+                    now.heading |= styles.headings.contains(&style)
                         || style.starts_with("Heading")
                         || style == "Title";
+                    now.list = styles.lists.get(&style).cloned();
+                }
+                "w:numPr" => level = 0,
+                "w:ilvl" => level = lists::depth(&attribute(&e, "w:val").unwrap_or_default()),
+                "w:numId" => {
+                    // List 0 takes a paragraph out of the list of its style.
+                    let id = attribute(&e, "w:val").filter(|id| id != "0");
+                    now.list = id.map(|id| (id, level));
                 }
                 "wp:extent" => {
                     let size = attribute(&e, "cx").and_then(|cx| cx.parse::<f64>().ok());
@@ -350,16 +476,19 @@ fn read_blocks(xml: &str, headings: &HashSet<String>) -> Result<Vec<Block>, IoEr
                 }
                 // The second is how Word 2003 and older kept pictures.
                 name @ ("a:blip" | "v:imagedata") => {
-                    finish(&mut text, heading, &mut blocks);
+                    now.finish();
                     let id = if name == "a:blip" { "r:embed" } else { "r:id" };
-                    blocks.push(Block::Picture {
+                    now.add(Block::Picture {
                         id: attribute(&e, id).unwrap_or_default(),
                         width: width.take(),
                     });
                 }
                 _ => {}
             },
-            Event::Eof => return Ok(blocks),
+            Event::Eof => {
+                now.end();
+                return Ok(now.before);
+            }
             _ => {}
         }
     }

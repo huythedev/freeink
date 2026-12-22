@@ -490,6 +490,114 @@ fn docx_pictures_stay_between_their_paragraphs() {
     assert_eq!(seen, expected);
 }
 
+#[test]
+fn docx_lists_keep_their_numbers_and_tables_their_rows() {
+    let path = temp_file("lists.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let level = |i: u32, start: u32, format: &str, text: &str| {
+        format!(
+            r#"<w:lvl w:ilvl="{i}"><w:start w:val="{start}"/><w:numFmt w:val="{format}"/><w:lvlText w:val="{text}"/></w:lvl>"#
+        )
+    };
+    let numbering = format!(
+        r#"<w:numbering><w:abstractNum w:abstractNumId="7">{}{}{}</w:abstractNum>
+        <w:abstractNum w:abstractNumId="8">{}{}{}</w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num>
+        <w:num w:numId="2"><w:abstractNumId w:val="7"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>
+        <w:num w:numId="3"><w:abstractNumId w:val="8"/></w:num></w:numbering>"#,
+        level(0, 4, "decimal", "%1."),
+        level(1, 1, "lowerLetter", "%1.%2)"),
+        level(2, 9, "upperRoman", "%3 -"),
+        level(0, 1, "bullet", "\u{f0b7}"),
+        level(1, 1, "bullet", "–"),
+        level(2, 1, "none", ""),
+    );
+    let in_list = |list: u32, level: u32, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{list}"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
+    let styled = |more: &str, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="gach"/>{more}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
+    let long = "layout ".repeat(50);
+    let old_list =
+        r#"<w:pPrChange><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:pPrChange>"#;
+    let body = [
+        in_list(1, 0, "four"),
+        in_list(1, 1, "a"),
+        in_list(1, 1, "b"),
+        in_list(1, 2, "nine"),
+        in_list(1, 0, ""), // takes the five
+        in_list(1, 0, "six"),
+        in_list(1, 1, "again"),
+        in_list(2, 0, "one"),
+        in_list(1, 0, "two"),
+        in_list(3, 0, "dot"),
+        styled("", "dash"),
+        styled(r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#, "no list"),
+        styled(old_list, "still a dash"),
+        in_list(3, 2, "nothing"),
+        in_list(99, 0, "unknown"),
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>\
+         <w:tc><w:p/></w:tc><w:tc><w:tbl><w:tr><w:tc><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:tc></w:tr>\
+         <w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:r><w:t>after</w:t></w:r></w:p>".into(),
+        format!(
+            "<w:tbl><w:tr><w:tc>{}{}</w:tc></w:tr></w:tbl>",
+            in_list(1, 0, "x"),
+            in_list(1, 0, &long)
+        ),
+    ];
+    let document = format!(
+        "<w:document><w:body>{}</w:body></w:document>",
+        body.concat()
+    );
+    let styles = r#"<w:styles><w:style w:styleId="gach"><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="3"/></w:numPr></w:pPr></w:style></w:styles>"#;
+    let relations = r#"<Relationship Id="n" Type="http://x/numbering" Target="numbering.xml"/><Relationship Id="s" Type="http://x/styles" Target="styles.xml"/>"#;
+    for (name, content) in [
+        ("word/document.xml", document.as_str()),
+        ("word/_rels/document.xml.rels", relations),
+        ("word/numbering.xml", numbering.as_str()),
+        ("word/styles.xml", styles),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let (note, _) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let items = note.pages.iter().flat_map(|p| &p.items);
+    let seen: Vec<_> = items
+        .map(|item| match &**item {
+            Item::Text { text, x, .. } => format!("{}{text}", " ".repeat((x - 55.0) as usize / 26)),
+            _ => unreachable!(),
+        })
+        .collect();
+    let expected = [
+        "4. four",
+        " 4.a) a",
+        " 4.b) b",
+        "  IX - nine",
+        "6. six",
+        " 6.a) again",
+        "1. one",
+        "2. two",
+        "• dot",
+        " – dash",
+        "no list",
+        " – still a dash",
+        "  nothing",
+        "unknown",
+        "A B |  | C",
+        "after",
+        "3. x",
+        &format!("4. {}", long.trim()),
+    ];
+    assert_eq!(seen, expected);
+}
+
 /// Looking for names that are there twice took a minute for a tag like this one.
 #[test]
 fn a_hostile_docx_does_not_hang_the_import() {
