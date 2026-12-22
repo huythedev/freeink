@@ -37,7 +37,9 @@ impl NotebookStore {
     pub fn open_path(path: impl AsRef<Path>) -> Result<Self, IoError> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // A power cut must not take back what the app called saved. macOS needs the second one.
+        conn.pragma_update(None, "synchronous", "FULL")?;
+        conn.pragma_update(None, "fullfsync", true)?;
         Self::init(conn)
     }
 

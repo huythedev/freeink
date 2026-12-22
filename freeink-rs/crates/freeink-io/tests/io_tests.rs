@@ -43,6 +43,48 @@ fn sqlite_store_round_trip() {
     assert!(store.load_all().unwrap().notes.is_empty());
 }
 
+/// The test starts itself a second time, as the program that gets killed while it saves.
+#[test]
+fn a_killed_program_keeps_every_saved_note() {
+    use std::io::{BufRead, BufReader};
+    let me = "a_killed_program_keeps_every_saved_note";
+    if let Ok(path) = std::env::var("FREEINK_TEST_KILLED") {
+        let store = NotebookStore::open_path(path).unwrap();
+        let mut note = Note::new("n".into(), "", PageTemplate::Ruled, 0);
+        note.pages[0].items = vec![stroke(1.0, 20_000)];
+        loop {
+            note.modified += 1;
+            store.save_note(&note, None).unwrap();
+            println!("\nsaved {}", note.modified);
+        }
+    }
+    let path = temp_file("killed.db");
+    for round in 1..=5 {
+        let mut program = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", me, "--nocapture"])
+            .env("FREEINK_TEST_KILLED", &path)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let lines = BufReader::new(program.stdout.take().unwrap()).lines();
+        let mut saved =
+            lines.filter_map(|l| l.unwrap().strip_prefix("saved ")?.parse::<i64>().ok());
+        let last = saved.nth(round * 3).unwrap();
+        program.kill().unwrap();
+        program.wait().unwrap();
+        // It may have saved more before it ended.
+        let last = saved.last().unwrap_or(last);
+
+        let library = NotebookStore::open_path(&path).unwrap().load_all().unwrap();
+        assert_eq!((library.notes.len(), library.skipped), (1, 0));
+        assert!(library.notes[0].0.modified >= last);
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let check = db.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0));
+        assert_eq!(check.unwrap(), "ok");
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn damaged_rows_are_skipped_and_kept() {
     let path = std::env::temp_dir().join(format!("freeink-db-{}.db", uuid::Uuid::new_v4()));
