@@ -3,7 +3,7 @@
 use freeink_core::{Item, Note, Page, ValidatedBackup};
 use freeink_io::{
     import_docx_file, import_image_file, import_pdf_file, load_backup, load_freeink_file,
-    save_library_backup, save_note_file,
+    save_library_backup, save_note_file, IoError,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -64,15 +64,7 @@ impl FreeInkApp {
         match save_note_file(&path, &note) {
             Ok(()) => {
                 if link {
-                    if let Some(id) = note.id.clone() {
-                        self.linked_files.insert(
-                            id,
-                            LinkedFile {
-                                path: path.clone(),
-                                dirty: false,
-                            },
-                        );
-                    }
+                    self.link_file(&path);
                 }
                 self.persist_current_note();
                 let name = path
@@ -83,6 +75,21 @@ impl FreeInkApp {
             }
             Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
         }
+    }
+
+    /// The open note was saved to this file. Another note that was in it has lost its file.
+    fn link_file(&mut self, path: &Path) {
+        let Some(id) = self.current_note().id.clone() else {
+            return;
+        };
+        for (other, _) in self.linked_files.extract_if(|_, l| l.path == path) {
+            self.unsaved.insert(other);
+        }
+        let link = LinkedFile {
+            path: path.to_path_buf(),
+            dirty: false,
+        };
+        self.linked_files.insert(id, link);
     }
 
     pub fn backup_all_notes(&mut self) {
@@ -203,19 +210,7 @@ impl FreeInkApp {
                     Err(e) => self.show_toast(e.to_string(), None, None),
                 }
             }
-            "pdf" => match import_pdf_file(path) {
-                Ok(mut note) => {
-                    note.created = now_ms();
-                    note.modified = now_ms();
-                    self.add_note(note);
-                    self.show_toast(
-                        self.t("PDF opened, the original file stays as it is"),
-                        None,
-                        None,
-                    );
-                }
-                Err(e) => self.show_toast(e.to_string(), None, None),
-            },
+            "pdf" => self.import_pdf(path, ""),
             "docx" => match import_docx_file(path, self.resources.text.get_mut()) {
                 Ok(note) => {
                     self.add_note(note);
@@ -232,6 +227,34 @@ impl FreeInkApp {
                 None,
                 None,
             ),
+        }
+    }
+
+    /// Try the password from the dialog.
+    pub fn unlock_pdf(&mut self) {
+        if let Some(path) = self.password_modal.files.pop() {
+            let password = std::mem::take(&mut self.password_modal.password);
+            self.import_pdf(&path, &password);
+        }
+    }
+
+    /// Open a PDF, or ask for its password.
+    pub fn import_pdf(&mut self, path: &Path, password: &str) {
+        self.password_modal.password.clear();
+        self.password_modal.wrong = !password.is_empty();
+        match import_pdf_file(path, password) {
+            Ok(mut note) => {
+                note.created = now_ms();
+                note.modified = now_ms();
+                self.add_note(note);
+                self.show_toast(
+                    self.t("PDF opened, the original file stays as it is"),
+                    None,
+                    None,
+                );
+            }
+            Err(IoError::Password) => self.password_modal.files.push(path.to_path_buf()),
+            Err(e) => self.show_toast(e.to_string(), None, None),
         }
     }
 
@@ -278,7 +301,6 @@ impl FreeInkApp {
 mod tests {
     use super::*;
     use crate::state::tests::{app, has_text, typing};
-    use freeink_io::IoError;
 
     #[test]
     fn linked_file_changes_are_remembered_after_restart() {
@@ -325,6 +347,21 @@ mod tests {
     }
 
     #[test]
+    fn a_file_belongs_to_the_note_saved_to_it_last() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
+        app.link_file(&path);
+        app.create_note("second".into(), freeink_core::PageTemplate::Ruled);
+        app.link_file(&path);
+        app.persist_current_note();
+        let saved = app.store.as_ref().unwrap().list().unwrap().notes;
+        let links = saved.iter().filter(|(_, link)| link.is_some());
+        let titles: Vec<_> = links.map(|(note, _)| note.title.as_str()).collect();
+        assert_eq!(titles, ["second"]);
+        assert_eq!(app.linked_files.len(), 1);
+    }
+
+    #[test]
     fn imported_text_is_edited_in_place() {
         let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
         save_note_file(&path, &Note::welcome("w".into(), 1)).unwrap();
@@ -339,5 +376,40 @@ mod tests {
         app.commit_text_edit();
         assert_eq!(app.current_page().items.len(), count);
         assert!(has_text(app.current_note(), "edited"));
+    }
+
+    #[test]
+    fn a_protected_pdf_asks_until_the_password_is_right() {
+        use lopdf::{EncryptionState, EncryptionVersion, Permissions};
+        let mut app = app();
+        let pages = &app.current_note().pages;
+        let options = freeink_io::PdfExportOptions::default();
+        let text = &mut freeink_render::TextEngine::new();
+        let pdf = freeink_io::create_vector_pdf(pages, text, options).unwrap();
+        let mut pdf = lopdf::Document::load_mem(&pdf).unwrap();
+        let id = lopdf::Object::string_literal("0123456789abcdef");
+        pdf.trailer.set("ID", vec![id.clone(), id]);
+        let version = EncryptionVersion::V1 {
+            document: &pdf,
+            owner_password: "owner",
+            user_password: "right",
+            permissions: Permissions::all(),
+        };
+        pdf.encrypt(&EncryptionState::try_from(version).unwrap())
+            .unwrap();
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.pdf", new_id()));
+        pdf.save(&path).unwrap();
+
+        app.import_path(&path);
+        assert!(!app.password_modal.wrong);
+        app.password_modal.password = "wrong".into();
+        app.unlock_pdf();
+        assert!(app.password_modal.wrong && app.notes.len() == 1);
+        assert_eq!(app.password_modal.files, std::slice::from_ref(&path));
+        app.password_modal.password = "right".into();
+        app.unlock_pdf();
+        assert!(app.password_modal.files.is_empty() && app.notes.len() == 2);
+        assert!(app.current_page().pdf.is_some());
+        std::fs::remove_file(path).unwrap();
     }
 }

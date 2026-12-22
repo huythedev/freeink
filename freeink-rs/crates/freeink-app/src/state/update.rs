@@ -4,13 +4,23 @@ use eframe::egui::{self};
 use std::time::{Duration, Instant};
 
 use super::FreeInkApp;
+use crate::updater;
 
 impl FreeInkApp {
+    /// The newer version did not work, and this one is back.
+    pub fn tell_came_back(&mut self, version: &str) {
+        let text = "FreeInk {version} did not start here. Your previous version is back.";
+        self.show_toast(self.tf(text, "version", version), None, None);
+        if let Some(toast) = &mut self.toast {
+            toast.expires_at = Instant::now() + Duration::from_secs(20);
+        }
+    }
+
     pub fn poll_updater(&mut self, ctx: &egui::Context) {
         let notices = self.updater.poll();
         for notice in notices {
             match notice {
-                crate::updater::UpdaterNotification::Available { offer, quiet } => {
+                updater::UpdaterNotification::Available { offer, quiet } => {
                     if !quiet {
                         self.show_toast(
                             self.tf("FreeInk {version} is available", "version", offer.version),
@@ -19,12 +29,12 @@ impl FreeInkApp {
                         );
                     }
                 }
-                crate::updater::UpdaterNotification::UpToDate { quiet } => {
+                updater::UpdaterNotification::UpToDate { quiet } => {
                     if !quiet {
                         self.show_toast(self.t("You have the latest FreeInk version."), None, None);
                     }
                 }
-                crate::updater::UpdaterNotification::Ready(offer) => {
+                updater::UpdaterNotification::Ready(offer) => {
                     let text = "FreeInk {version} is ready. It installs when you close the app.";
                     self.show_toast(self.tf(text, "version", offer.version), None, None);
                     if let Some(toast) = &mut self.toast {
@@ -32,7 +42,7 @@ impl FreeInkApp {
                         toast.expires_at = Instant::now() + Duration::from_secs(15);
                     }
                 }
-                crate::updater::UpdaterNotification::Error { message, quiet } => {
+                updater::UpdaterNotification::Error { message, quiet } => {
                     if !quiet {
                         self.show_toast(
                             format!("{}: {message}", self.t("Update failed")),
@@ -52,15 +62,12 @@ impl FreeInkApp {
 
     pub fn handle_update_click(&mut self) {
         match &self.updater.stage {
-            crate::updater::UpdateStage::Idle
-            | crate::updater::UpdateStage::UpToDate
-            | crate::updater::UpdateStage::Error(_) => {
+            updater::UpdateStage::Idle
+            | updater::UpdateStage::UpToDate
+            | updater::UpdateStage::Error(_) => {
                 self.updater.start_check(false);
             }
-            crate::updater::UpdateStage::Available(_) => {
-                self.updater.start_download();
-            }
-            crate::updater::UpdateStage::ReadyToInstall { .. } => {
+            updater::UpdateStage::ReadyToInstall { .. } => {
                 self.commit_text_edit();
                 self.persist_current_note();
                 if self.save_error.is_some() {
@@ -68,10 +75,10 @@ impl FreeInkApp {
                     return;
                 }
                 match self.updater.apply_and_restart() {
-                    Ok(crate::updater::ApplyOutcome::Restarting) => {
+                    Ok(updater::ApplyOutcome::Restarting) => {
                         self.should_close_for_update = true;
                     }
-                    Ok(crate::updater::ApplyOutcome::OpenedExternally(path)) => {
+                    Ok(updater::ApplyOutcome::OpenedExternally(path)) => {
                         let reveal = if path.exists() { Some(path) } else { None };
                         self.show_toast(self.t("Update ready to install"), reveal, None);
                     }
@@ -80,9 +87,9 @@ impl FreeInkApp {
                     }
                 }
             }
-            crate::updater::UpdateStage::Checking
-            | crate::updater::UpdateStage::Downloading { .. }
-            | crate::updater::UpdateStage::Installing => {}
+            updater::UpdateStage::Checking
+            | updater::UpdateStage::Downloading { .. }
+            | updater::UpdateStage::Installing => {}
         }
     }
 }

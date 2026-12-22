@@ -84,6 +84,14 @@ pub struct RenameModalState {
     pub title: String,
 }
 
+/// PDFs that need a password. The last one is asked for first.
+#[derive(Default)]
+pub struct PasswordModal {
+    pub files: Vec<PathBuf>,
+    pub password: String,
+    pub wrong: bool,
+}
+
 pub struct FreeInkApp {
     /// `Err` holds why the database cannot be used; nothing is saved then.
     pub store: Result<NotebookStore, String>,
@@ -150,6 +158,7 @@ pub struct FreeInkApp {
     pub color_picker: ColorPickerState,
     pub new_note_modal: NewNoteModalState,
     pub rename_modal: RenameModalState,
+    pub password_modal: PasswordModal,
     pub show_shortcuts: bool,
     pub printing: Option<crate::print::Printing>,
     /// Ids of notes with changes not yet in the database.
@@ -169,6 +178,8 @@ pub struct FreeInkApp {
     pub old_notes_report: Option<(PathBuf, String)>,
 
     pub updater: crate::updater::UpdaterController,
+    /// The folder of the notes, until the window was shown for the first time.
+    pub starting: Option<PathBuf>,
     pub should_close_for_update: bool,
 
     /// For `paste_requested`.
@@ -240,7 +251,7 @@ impl FreeInkApp {
     ) -> Self {
         let opened = store.and_then(|store| {
             Ok(OpenedLibrary {
-                library: store.load_all()?,
+                library: store.list()?,
                 store,
                 replaced: None,
             })
@@ -364,6 +375,7 @@ impl FreeInkApp {
                 title: "Untitled note".into(),
                 template: PageTemplate::Ruled,
             },
+            password_modal: PasswordModal::default(),
             rename_modal: RenameModalState {
                 open: false,
                 note_id: String::new(),
@@ -381,6 +393,7 @@ impl FreeInkApp {
             instance: None,
             old_notes_report: None,
             updater: crate::updater::UpdaterController::new(),
+            starting: None,
             should_close_for_update: false,
             command_at: None,
             v_pressed: false,

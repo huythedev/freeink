@@ -32,6 +32,7 @@ impl eframe::App for FreeInkApp {
 
         let dialog_open = self.new_note_modal.open
             || self.rename_modal.open
+            || !self.password_modal.files.is_empty()
             || self.export_modal.open
             || self.show_shortcuts
             || self.backup.dialog_open;
@@ -62,9 +63,15 @@ impl eframe::App for FreeInkApp {
                 self.import_path(&file);
             }
         }
-        // By now the first frame was shown, so the old app knows that this one works.
-        if let Some((path, report)) = self.old_notes_report.take_if(|_| !self.views.is_empty()) {
-            let _ = freeink_io::write_atomic(&path, report.as_bytes());
+        // By now the first frame was shown, so this version works.
+        if !self.views.is_empty() {
+            if let Some(data_dir) = self.starting.take() {
+                updater::works(&data_dir);
+            }
+            // The old app waits for this.
+            if let Some((path, report)) = self.old_notes_report.take() {
+                let _ = freeink_io::write_atomic(&path, report.as_bytes());
+            }
         }
 
         self.poll_printing(ctx);
@@ -280,9 +287,13 @@ impl FreeInkApp {
 }
 
 fn main() -> eframe::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some(updater::CHECK) {
+        return Ok(());
+    }
     let startup_files: Vec<PathBuf> = std::env::args_os()
         .skip(1)
-        .map(PathBuf::from)
+        // A note keeps the path of its file, wherever the app starts the next time.
+        .filter_map(|arg| std::path::absolute(arg).ok())
         .filter(|p| {
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
             ext.eq_ignore_ascii_case("freeink")
@@ -292,10 +303,17 @@ fn main() -> eframe::Result<()> {
         .collect();
 
     let data_dir = freeink_io::NotebookStore::default_dir().ok();
-    let instance = match data_dir.map(|dir| instance::claim(&dir, &startup_files)) {
+    let claimed = data_dir.as_deref();
+    let instance = match claimed.map(|dir| instance::claim(dir, &startup_files)) {
         Some(None) => return Ok(()),
         claimed => claimed.flatten(),
     };
+    let start = data_dir.as_deref().map(updater::begin);
+    let go_back = || data_dir.as_deref().is_some_and(updater::go_back);
+    if start == Some(updater::Start::Broken) && go_back() {
+        return Ok(());
+    }
+    let starting = data_dir.clone();
     #[cfg(all(windows, not(debug_assertions)))]
     std::thread::spawn(|| {
         if let Ok(program) = std::env::current_exe() {
@@ -329,9 +347,16 @@ fn main() -> eframe::Result<()> {
                 .as_ref()
                 .map(|i| i.listen(move || ctx.request_repaint()));
             app.instance = instance;
+            app.starting = starting;
+            if let Some(updater::Start::CameBack(version)) = start {
+                app.tell_came_back(&version);
+            }
             Ok(Box::new(app))
         }),
     );
+    if result.is_err() && go_back() {
+        return Ok(());
+    }
     // Without a console nobody would see why. The old app shows its own message.
     if let (Err(e), None) = (&result, std::env::var_os("FREEINK_FROM_OLD_APP")) {
         rfd::MessageDialog::new()

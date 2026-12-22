@@ -1,28 +1,36 @@
-//! In-app GitHub Releases auto-updater for the native Rust FreeInk desktop app.
-//! Supports background check/download via pure-Rust `ureq` (`rustls`), version
-//! comparison against GitHub Releases (including standalone Rust prereleases),
-//! and safe self-replacement + restart on Windows and macOS.
+//! Finds new versions among the GitHub releases, downloads them and puts them in place.
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
 mod install;
+mod rollback;
 
-use install::{apply_platform_update, can_swap};
+pub use rollback::{begin, go_back, works, Start};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// With this argument the app only shows that this computer can run it.
+pub const CHECK: &str = "--check";
 pub const GITHUB_REPO: &str = "huythedev/freeink";
 /// Set only by the update test, which serves its own release.
 const GITHUB_API: &str = match option_env!("FREEINK_TEST_UPDATE_API") {
     Some(url) => url,
     None => "https://api.github.com",
 };
+/// How the name of the file for this system ends in every release.
+const FILE: &str = if cfg!(windows) {
+    WINDOWS_FILE
+} else {
+    MAC_FILE
+};
+const WINDOWS_FILE: &str = "-rust-windows-x64.exe";
+const MAC_FILE: &str = "-rust-macos-arm64.zip";
 const AUTO_CHECK_DELAY: Duration = Duration::from_secs(15);
 const AUTO_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 
@@ -53,23 +61,6 @@ pub fn parse_semver(raw: &str) -> Option<SemVer> {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TargetPlatform {
-    Windows,
-    MacOs,
-    Linux,
-}
-
-pub fn current_platform() -> TargetPlatform {
-    if cfg!(target_os = "windows") {
-        TargetPlatform::Windows
-    } else if cfg!(target_os = "macos") {
-        TargetPlatform::MacOs
-    } else {
-        TargetPlatform::Linux
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub struct GhAsset {
     pub name: String,
@@ -85,40 +76,9 @@ pub struct GhAsset {
 pub struct GhRelease {
     pub tag_name: String,
     #[serde(default)]
-    pub html_url: String,
-    #[serde(default)]
     pub draft: bool,
     #[serde(default)]
-    #[allow(dead_code)]
-    pub prerelease: bool,
-    #[serde(default)]
     pub assets: Vec<GhAsset>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AssetKind {
-    Exe,
-    Zip,
-    Pkg,
-    Dmg,
-    Other,
-}
-
-impl AssetKind {
-    pub fn from_filename(name: &str) -> Self {
-        let lower = name.to_ascii_lowercase();
-        if lower.ends_with(".exe") {
-            AssetKind::Exe
-        } else if lower.ends_with(".zip") {
-            AssetKind::Zip
-        } else if lower.ends_with(".pkg") {
-            AssetKind::Pkg
-        } else if lower.ends_with(".dmg") {
-            AssetKind::Dmg
-        } else {
-            AssetKind::Other
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,86 +86,36 @@ pub struct UpdateOffer {
     pub version: String,
     pub asset_name: String,
     pub download_url: String,
-    pub release_url: String,
-    pub kind: AssetKind,
     pub size: u64,
     pub digest: Option<String>,
 }
 
-fn match_asset_for_platform(assets: &[GhAsset], platform: TargetPlatform) -> Option<&GhAsset> {
-    match platform {
-        TargetPlatform::Windows => assets
-            .iter()
-            .find(|a| {
-                let n = a.name.to_ascii_lowercase();
-                n.contains("rust-windows") && n.ends_with(".exe")
-            })
-            .or_else(|| {
-                assets.iter().find(|a| {
-                    let n = a.name.to_ascii_lowercase();
-                    n.contains("rust-windows") && n.ends_with(".zip")
-                })
-            }),
-        TargetPlatform::MacOs => assets
-            .iter()
-            .find(|a| {
-                let n = a.name.to_ascii_lowercase();
-                n.contains("rust-macos") && n.ends_with(".zip")
-            })
-            .or_else(|| {
-                assets.iter().find(|a| {
-                    let n = a.name.to_ascii_lowercase();
-                    n.contains("rust-macos") && n.ends_with(".pkg")
-                })
-            })
-            .or_else(|| {
-                assets.iter().find(|a| {
-                    let n = a.name.to_ascii_lowercase();
-                    n.contains("rust-macos") && n.ends_with(".dmg")
-                })
-            }),
-        TargetPlatform::Linux => assets.iter().find(|a| {
-            let n = a.name.to_ascii_lowercase();
-            n.contains("rust-linux")
-                && (n.ends_with(".appimage") || n.ends_with(".tar.gz") || n.ends_with(".zip"))
-        }),
-    }
-}
-
+/// The newest release with a file for this system, except `failed`, which did not work here.
 pub fn pick_best_release(
     releases: &[GhRelease],
     current_version: &str,
-    platform: TargetPlatform,
+    file: &str,
+    failed: &str,
 ) -> Option<UpdateOffer> {
     let current = parse_semver(current_version)?;
-    let mut best: Option<(SemVer, UpdateOffer)> = None;
-    for rel in releases {
-        if rel.draft {
-            continue;
-        }
-        let Some(ver) = parse_semver(&rel.tag_name) else {
-            continue;
-        };
-        if ver <= current {
-            continue;
-        }
-        let Some(asset) = match_asset_for_platform(&rel.assets, platform) else {
-            continue;
-        };
-        let offer = UpdateOffer {
-            version: format!("{}.{}.{}", ver.major, ver.minor, ver.patch),
-            asset_name: asset.name.clone(),
-            download_url: asset.browser_download_url.clone(),
-            release_url: rel.html_url.clone(),
-            kind: AssetKind::from_filename(&asset.name),
-            size: asset.size,
-            digest: asset.digest.clone(),
-        };
-        if best.as_ref().is_none_or(|(bver, _)| ver > *bver) {
-            best = Some((ver, offer));
-        }
-    }
-    best.map(|(_, offer)| offer)
+    let failed = parse_semver(failed);
+    let offers = releases.iter().filter(|r| !r.draft).filter_map(|release| {
+        let version = parse_semver(&release.tag_name)?;
+        let asset = release.assets.iter().find(|a| a.name.ends_with(file))?;
+        (version > current && Some(version) != failed).then_some((version, asset))
+    });
+    let (version, asset) = offers.max_by_key(|(version, _)| *version)?;
+    Some(UpdateOffer {
+        version: format!("{}.{}.{}", version.major, version.minor, version.patch),
+        asset_name: asset.name.clone(),
+        download_url: asset.browser_download_url.clone(),
+        size: asset.size,
+        digest: asset.digest.clone(),
+    })
+}
+
+fn download_folder(version: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("freeink-update-{version}"))
 }
 
 #[derive(Debug, Clone)]
@@ -213,14 +123,14 @@ pub enum UpdateStage {
     Idle,
     Checking,
     UpToDate,
-    Available(UpdateOffer),
     Downloading {
         offer: UpdateOffer,
         percent: u8,
     },
     ReadyToInstall {
         offer: UpdateOffer,
-        archive_path: PathBuf,
+        /// The unpacked new version.
+        new: PathBuf,
     },
     Installing,
     Error(String),
@@ -250,6 +160,8 @@ enum WorkerEvent {
 }
 
 pub struct UpdaterController {
+    /// The folder of the notes, which also remembers versions that did not work.
+    data: PathBuf,
     pub stage: UpdateStage,
     /// `None` in development builds, which must not replace themselves.
     next_check: Option<Instant>,
@@ -258,15 +170,10 @@ pub struct UpdaterController {
     rx: Option<Receiver<WorkerEvent>>,
 }
 
-impl Default for UpdaterController {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl UpdaterController {
     pub fn new() -> Self {
         Self {
+            data: freeink_io::NotebookStore::default_dir().unwrap_or_default(),
             stage: UpdateStage::Idle,
             next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
             quiet: false,
@@ -294,6 +201,7 @@ impl UpdaterController {
         self.stage = UpdateStage::Checking;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        let failed = quiet.then(|| rollback::failed_version(&self.data));
         thread::spawn(move || {
             let url = format!("{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page=15");
             let user_agent = format!("FreeInk/{CURRENT_VERSION}");
@@ -310,17 +218,15 @@ impl UpdaterController {
                 Ok(pick_best_release(
                     &releases,
                     CURRENT_VERSION,
-                    current_platform(),
+                    FILE,
+                    &failed.unwrap_or_default(),
                 ))
             })();
             let _ = tx.send(WorkerEvent::CheckResult { quiet, result });
         });
     }
 
-    pub fn start_download(&mut self) {
-        let UpdateStage::Available(offer) = self.stage.clone() else {
-            return;
-        };
+    fn start_download(&mut self, offer: UpdateOffer) {
         self.stage = UpdateStage::Downloading {
             offer: offer.clone(),
             percent: 0,
@@ -329,7 +235,7 @@ impl UpdaterController {
         self.rx = Some(rx);
         thread::spawn(move || {
             let result = (|| -> Result<PathBuf, String> {
-                let dir = std::env::temp_dir().join(format!("freeink-update-{}", offer.version));
+                let dir = download_folder(&offer.version);
                 fs::create_dir_all(&dir)
                     .map_err(|e| format!("Failed to create temp folder: {e}"))?;
                 let dest = dir.join(&offer.asset_name);
@@ -391,27 +297,8 @@ impl UpdaterController {
                 {
                     return Err("The download does not match the release".into());
                 }
-                match offer.kind {
-                    AssetKind::Zip => {
-                        let check = File::open(&dest)
-                            .map_err(|e| format!("Failed to reopen archive: {e}"))?;
-                        zip::ZipArchive::new(check)
-                            .map_err(|e| format!("Downloaded archive is corrupted: {e}"))?;
-                    }
-                    AssetKind::Exe => {
-                        let mut check = File::open(&dest)
-                            .map_err(|e| format!("Failed to reopen executable: {e}"))?;
-                        let mut magic = [0u8; 2];
-                        check
-                            .read_exact(&mut magic)
-                            .map_err(|e| format!("Downloaded executable is too small: {e}"))?;
-                        if &magic != b"MZ" {
-                            return Err("Downloaded file is not a valid Windows executable".into());
-                        }
-                    }
-                    AssetKind::Pkg | AssetKind::Dmg | AssetKind::Other => {}
-                }
-                Ok(dest)
+                drop(out); // Windows does not run a file that is open for writing
+                install::prepare(&dest)
             })();
             let _ = tx.send(WorkerEvent::DownloadDone(result));
         });
@@ -445,10 +332,7 @@ impl UpdaterController {
                                 offer: offer.clone(),
                                 quiet,
                             });
-                            self.stage = UpdateStage::Available(offer);
-                            if current_platform() != TargetPlatform::Linux {
-                                self.start_download();
-                            }
+                            self.start_download(offer);
                         }
                         Ok(None) => {
                             self.stage = UpdateStage::UpToDate;
@@ -475,12 +359,9 @@ impl UpdaterController {
                         _ => None,
                     };
                     match (result, offer_opt) {
-                        (Ok(archive_path), Some(offer)) => {
+                        (Ok(new), Some(offer)) => {
                             notices.push(UpdaterNotification::Ready(offer.clone()));
-                            self.stage = UpdateStage::ReadyToInstall {
-                                offer,
-                                archive_path,
-                            };
+                            self.stage = UpdateStage::ReadyToInstall { offer, new };
                         }
                         (Err(message), _) => {
                             self.stage = UpdateStage::Error(message.clone());
@@ -499,30 +380,45 @@ impl UpdaterController {
 
     /// Put a downloaded update in place while the app closes, if that needs no question.
     pub fn apply_on_exit(&mut self) {
-        if let UpdateStage::ReadyToInstall {
-            offer,
-            archive_path,
-        } = &self.stage
-        {
-            if can_swap() {
-                let _ = apply_platform_update(offer, archive_path, false);
+        if let UpdateStage::ReadyToInstall { offer, new } = &self.stage {
+            if let Some(installed) = install::installed().filter(|i| install::can_swap(i)) {
+                let _ = self.swap(&installed, offer, new, false);
             }
         }
     }
 
     pub fn apply_and_restart(&mut self) -> Result<ApplyOutcome, String> {
-        let UpdateStage::ReadyToInstall {
-            offer,
-            archive_path,
-        } = self.stage.clone()
-        else {
+        let UpdateStage::ReadyToInstall { offer, new } = &self.stage else {
             return Err("No downloaded update ready to install".into());
         };
-        let outcome = apply_platform_update(&offer, &archive_path, true)?;
-        if matches!(outcome, ApplyOutcome::Restarting) {
-            self.stage = UpdateStage::Installing;
-        }
-        Ok(outcome)
+        // A Mac asks for the password of an administrator when that is needed.
+        let can_swap = |i: &PathBuf| cfg!(target_os = "macos") || install::can_swap(i);
+        let Some(installed) = install::installed().filter(can_swap) else {
+            let _ = opener::reveal(new);
+            return Ok(ApplyOutcome::OpenedExternally(new.clone()));
+        };
+        self.swap(&installed, offer, new, true)
+            .map_err(|e| format!("Failed to launch update helper: {e}"))?;
+        self.stage = UpdateStage::Installing;
+        Ok(ApplyOutcome::Restarting)
+    }
+
+    fn swap(
+        &self,
+        installed: &Path,
+        offer: &UpdateOffer,
+        new: &Path,
+        relaunch: bool,
+    ) -> std::io::Result<std::process::Child> {
+        rollback::forget_failed(&self.data);
+        install::swap(&install::Swap {
+            installed,
+            new,
+            away: &rollback::previous(installed),
+            temp: &download_folder(&offer.version),
+            pid: std::process::id(),
+            relaunch,
+        })
     }
 }
 
@@ -554,115 +450,46 @@ mod tests {
     }
 
     #[test]
-    fn picks_highest_rust_release_and_prefers_macos_zip() {
-        let releases = vec![
-            GhRelease {
-                tag_name: "v1.3.0".into(),
-                html_url: "https://example/draft".into(),
-                draft: true,
-                prerelease: false,
-                assets: vec![GhAsset {
-                    name: "FreeInk-1.3.0-rust-macos-arm64.zip".into(),
-                    browser_download_url: "https://example/draft.zip".into(),
+    fn picks_the_newest_release_with_a_file_for_this_system() {
+        let release = |tag: &str, draft, files: &[&str]| GhRelease {
+            tag_name: tag.into(),
+            draft,
+            assets: files
+                .iter()
+                .map(|file| GhAsset {
+                    name: format!("FreeInk-{}{file}", &tag[1..]),
+                    browser_download_url: format!("https://example/{file}"),
                     size: 100,
                     digest: None,
-                }],
-            },
-            GhRelease {
-                tag_name: "v1.2.0".into(),
-                html_url: "https://example/electron".into(),
-                draft: false,
-                prerelease: false,
-                assets: vec![GhAsset {
-                    name: "FreeInk-1.2.0-x64.exe".into(),
-                    browser_download_url: "https://example/e.exe".into(),
-                    size: 100,
-                    digest: None,
-                }],
-            },
-            GhRelease {
-                tag_name: "v1.0.2".into(),
-                html_url: "https://example/rust".into(),
-                draft: false,
-                prerelease: true,
-                assets: vec![
-                    GhAsset {
-                        name: "FreeInk-1.0.2-rust-macos-arm64.pkg".into(),
-                        browser_download_url: "https://example/mac.pkg".into(),
-                        size: 200,
-                        digest: None,
-                    },
-                    GhAsset {
-                        name: "FreeInk-1.0.2-rust-macos-arm64.zip".into(),
-                        browser_download_url: "https://example/mac.zip".into(),
-                        size: 180,
-                        digest: None,
-                    },
-                    // The installer must never replace the app.
-                    GhAsset {
-                        name: "FreeInk-1.0.2-setup.exe".into(),
-                        browser_download_url: "https://example/setup.exe".into(),
-                        size: 90,
-                        digest: None,
-                    },
-                    GhAsset {
-                        name: "FreeInk-1.0.2-rust-windows-x64.zip".into(),
-                        browser_download_url: "https://example/win.zip".into(),
-                        size: 190,
-                        digest: None,
-                    },
-                    GhAsset {
-                        name: "FreeInk-1.0.2-rust-windows-x64.exe".into(),
-                        browser_download_url: "https://example/win.exe".into(),
-                        size: 210,
-                        digest: None,
-                    },
+                })
+                .collect(),
+        };
+        let releases = [
+            release("v1.3.0", true, &[MAC_FILE]),
+            // The old app, and the installer: neither may replace this app.
+            release("v1.2.0", false, &["-x64.exe", "-setup.exe"]),
+            release(
+                "v1.0.2",
+                false,
+                &[
+                    "-setup.exe",
+                    "-rust-macos-arm64.pkg",
+                    MAC_FILE,
+                    WINDOWS_FILE,
                 ],
-            },
+            ),
+            release("v1.0.3", false, &[WINDOWS_FILE]),
         ];
-
-        let mac = pick_best_release(&releases, "1.0.0", TargetPlatform::MacOs).unwrap();
-        assert_eq!(mac.version, "1.0.2");
-        assert_eq!(mac.kind, AssetKind::Zip);
-        assert_eq!(mac.asset_name, "FreeInk-1.0.2-rust-macos-arm64.zip");
-
-        let win = pick_best_release(&releases, "1.0.0", TargetPlatform::Windows).unwrap();
-        assert_eq!(win.kind, AssetKind::Exe);
-        assert_eq!(win.asset_name, "FreeInk-1.0.2-rust-windows-x64.exe");
-
-        let pkg_only = vec![GhRelease {
-            tag_name: "v1.1.0".into(),
-            html_url: "https://example/pkg".into(),
-            draft: false,
-            prerelease: false,
-            assets: vec![
-                GhAsset {
-                    name: "FreeInk-1.1.0-rust-macos-arm64.pkg".into(),
-                    browser_download_url: "https://example/mac.pkg".into(),
-                    size: 200,
-                    digest: None,
-                },
-                GhAsset {
-                    name: "FreeInk-1.1.0-rust-windows-x64.zip".into(),
-                    browser_download_url: "https://example/win.zip".into(),
-                    size: 190,
-                    digest: None,
-                },
-            ],
-        }];
-        assert_eq!(
-            pick_best_release(&pkg_only, "1.0.0", TargetPlatform::MacOs)
-                .unwrap()
-                .kind,
-            AssetKind::Pkg
-        );
-        assert_eq!(
-            pick_best_release(&pkg_only, "1.0.0", TargetPlatform::Windows)
-                .unwrap()
-                .kind,
-            AssetKind::Zip
-        );
-
-        assert!(pick_best_release(&releases, "1.0.2", TargetPlatform::Windows).is_none());
+        let pick = |current: &str, file, failed: &str| {
+            pick_best_release(&releases, current, file, failed).map(|offer| offer.asset_name)
+        };
+        let mac = pick("1.0.0", MAC_FILE, "");
+        assert_eq!(mac.unwrap(), "FreeInk-1.0.2-rust-macos-arm64.zip");
+        let windows = pick("1.0.0", WINDOWS_FILE, "");
+        assert_eq!(windows.unwrap(), "FreeInk-1.0.3-rust-windows-x64.exe");
+        assert!(pick("1.0.3", WINDOWS_FILE, "").is_none());
+        // A version that did not start here is not tried again.
+        assert!(pick("1.0.2", WINDOWS_FILE, "1.0.3").is_none());
+        assert!(pick("1.0.0", WINDOWS_FILE, "1.0.3").is_some());
     }
 }

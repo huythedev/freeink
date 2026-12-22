@@ -33,11 +33,13 @@ pub fn guarded<T: Send>(read: impl FnOnce() -> T + Send) -> Result<T, String> {
 
 const STACK: usize = 32 * 1024 * 1024;
 const UNREADABLE: &str = "This PDF is damaged or not supported";
+/// The error for a PDF that does not open without a password.
+pub const PROTECTED: &str = "This PDF is protected with a password";
 
 fn open(data: &Arc<Vec<u8>>) -> Result<Pdf, String> {
     match catch_unwind(AssertUnwindSafe(|| Pdf::new(data.clone()))) {
         Ok(Ok(pdf)) => Ok(pdf),
-        Ok(Err(LoadPdfError::Decryption(_))) => Err("This PDF is protected with a password".into()),
+        Ok(Err(LoadPdfError::Decryption(_))) => Err(PROTECTED.into()),
         _ => Err(UNREADABLE.into()),
     }
 }

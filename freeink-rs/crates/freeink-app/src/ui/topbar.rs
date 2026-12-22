@@ -276,13 +276,6 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 format!("FreeInk v{}", crate::updater::CURRENT_VERSION),
                 false,
             ),
-            crate::updater::UpdateStage::Available(offer) => (
-                format!("↓ v{}", offer.version),
-                Some(Color32::from_rgb(0x28, 0x6a, 0xc4)),
-                Some(Color32::WHITE),
-                format!("{} · v{}", tr(lang, "Download update"), offer.version),
-                true,
-            ),
             crate::updater::UpdateStage::Downloading { percent, .. } => (
                 format!("{} {percent}%", tr(lang, "Downloading…")),
                 None,
@@ -333,8 +326,7 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     });
     if matches!(
         app.updater.stage,
-        crate::updater::UpdateStage::Available(_)
-            | crate::updater::UpdateStage::ReadyToInstall { .. }
+        crate::updater::UpdateStage::ReadyToInstall { .. }
     ) {
         ui.painter().circle_filled(
             options.rect.right_top() + vec2(-5., 5.),

@@ -214,7 +214,13 @@ async function native([older,newer]){
   await until('the app closes',()=>ended,30);
   await until('the newer app is in place',()=>sha(program)===sha(newer),60);
   const again=spawn(program,[],{stdio:'inherit',env});let stopped=false;again.once('exit',()=>stopped=true);
-  await wait(6000);assert(!stopped,'the updated app runs');picture('8-native-updated');again.kill();
+  await wait(6000);assert(!stopped,'the updated app runs');picture('8-native-updated');
+  const kept=program+'.bak';assert(!fs.existsSync(kept),'the older app is not needed any more');
+  again.kill();await until('the updated app ends',()=>stopped,30);
+  // As on a PC that the newer app does not support.
+  fs.copyFileSync(older,kept);
+  spawnSync(program,[],{env:{...env,WGPU_BACKEND:'none'},timeout:60000});
+  await until('the older app comes back',()=>sha(program)===sha(older)&&!fs.existsSync(kept),90);
   console.log('The native app updated itself.');server.close();
 }
 

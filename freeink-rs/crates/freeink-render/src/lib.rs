@@ -15,7 +15,7 @@ pub use draw::{
     build_ribbon_path, color_from_hex, draw_item, draw_item_with_resources, draw_paper_template,
     draw_stroke_on_pixmap,
 };
-pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures};
+pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures, PROTECTED};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
 pub use surface::{DirtyRect, PageRenderer, WetDrySurface};
 

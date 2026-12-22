@@ -154,6 +154,13 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Save as .freeink" => "Lưu thành tệp .freeink",
         "Open .freeink / PDF / DOCX / Image" => "Mở tệp .freeink / PDF / DOCX / Ảnh",
         "PDF opened, the original file stays as it is" => "Đã mở PDF, tệp gốc được giữ nguyên",
+        "Protected PDF" => "PDF có mật khẩu",
+        "\"{file}\" opens only with its password." => "Cần mật khẩu để mở \"{file}\".",
+        "Password" => "Mật khẩu",
+        "This password is wrong." => "Mật khẩu không đúng.",
+        "The note keeps a copy of the PDF without the password." => {
+            "Ghi chú giữ một bản sao của PDF không còn mật khẩu."
+        }
         "This PDF is protected with a password" => "PDF này được bảo vệ bằng mật khẩu",
         "This PDF is damaged or not supported" => "PDF này bị hỏng hoặc không được hỗ trợ",
         "This PDF is damaged. Print it to a new PDF and open that one." => "PDF này bị hỏng. Hãy in nó ra một PDF mới rồi mở tệp mới đó.",
@@ -209,7 +216,6 @@ pub fn tr(lang: Language, key: &str) -> String {
         }
         "Updates" => "Cập nhật",
         "Checking…" => "Đang kiểm tra…",
-        "Download update" => "Tải cập nhật",
         "Downloading…" => "Đang tải…",
         "Restart to update" => "Khởi động lại để cập nhật",
         "You have the latest FreeInk version." => "Bạn đang dùng phiên bản FreeInk mới nhất.",
@@ -240,6 +246,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Exported \"{file}\"" => "Đã xuất \"{file}\"",
         "Exported {count} images" => "Đã xuất {count} ảnh",
         "Clipboard copy failed" => "Không thể sao chép vào bộ nhớ tạm",
+        "FreeInk {version} did not start here. Your previous version is back." => {
+            "FreeInk {version} không khởi động được trên máy này. Đã quay về bản trước đó."
+        }
         "FreeInk {version} is available" => "Đã có FreeInk {version}",
         "copy" => "bản sao",
         "FreeInk Notebook" => "Ghi chú FreeInk",

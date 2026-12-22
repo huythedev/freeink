@@ -3,8 +3,9 @@
 
 use crate::IoError;
 use freeink_core::{Note, Page, PageTemplate, PdfPage, MAX_PAGE_H, PAGE_W};
-use freeink_render::{guarded, pdf_page_infos, PdfPageInfo};
-use lopdf::{Dictionary, Document, Object, ObjectId, SaveOptions, Stream};
+use freeink_render::{guarded, pdf_page_infos, PdfPageInfo, PROTECTED};
+use lopdf::encryption::DecryptionError;
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, SaveOptions, Stream};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -12,12 +13,18 @@ use uuid::Uuid;
 
 const MAX_PDF_BYTES: u64 = 300 * 1024 * 1024;
 
-pub fn import_pdf_file(path: &Path) -> Result<Note, IoError> {
+/// `IoError::Password` means that the PDF needs another `password`; most need none.
+pub fn import_pdf_file(path: &Path, password: &str) -> Result<Note, IoError> {
     if std::fs::metadata(path)?.len() > MAX_PDF_BYTES {
         return Err(IoError::Invalid("PDF exceeds the 300 MB limit".into()));
     }
-    let data = Arc::new(std::fs::read(path)?);
-    let infos = pdf_page_infos(&data).map_err(IoError::Pdf)?;
+    let mut data = Arc::new(std::fs::read(path)?);
+    let mut infos = pdf_page_infos(&data);
+    if infos.as_ref().is_err_and(|e| e == PROTECTED) {
+        data = Arc::new(unlock(&data, password)?);
+        infos = pdf_page_infos(&data);
+    }
+    let infos = infos.map_err(IoError::Pdf)?;
     if infos.is_empty() {
         return Err(IoError::Pdf("This PDF has no pages".into()));
     }
@@ -53,6 +60,24 @@ pub fn import_pdf_file(path: &Path) -> Result<Note, IoError> {
     let mut note = Note::new(Uuid::new_v4().to_string(), title, PageTemplate::Blank, 0);
     note.pages = pages;
     Ok(note)
+}
+
+/// The same PDF without its password: the note must open and export without asking for it.
+fn unlock(data: &[u8], password: &str) -> Result<Vec<u8>, IoError> {
+    if password.is_empty() {
+        return Err(IoError::Password);
+    }
+    let pdf =
+        guarded(|| Document::load_mem_with_options(data, LoadOptions::with_password(password)))
+            .map_err(IoError::Pdf)?;
+    let mut pdf = pdf.map_err(|e| match e {
+        lopdf::Error::InvalidPassword
+        | lopdf::Error::Decryption(DecryptionError::IncorrectPassword) => IoError::Password,
+        e => broken(e),
+    })?;
+    let mut bytes = Vec::new();
+    pdf.save_to(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn load(data: &[u8]) -> Result<Document, IoError> {

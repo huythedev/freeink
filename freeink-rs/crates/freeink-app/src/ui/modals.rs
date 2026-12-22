@@ -22,16 +22,22 @@ pub fn dialog(
     response.should_close()
 }
 
-fn title_input(ui: &mut egui::Ui, title: &mut String, hint: String) -> bool {
+/// The only text field of a dialog. Returns whether Enter was pressed in it.
+fn title_input(ui: &mut egui::Ui, title: &mut String, hint: String, secret: bool) -> bool {
     let id = ui.id().with("title");
     let first = ui.ctx().read_response(id).is_none();
     let hint = crate::ui::hint(ui, hint);
     let edit = egui::TextEdit::singleline(title).id(id).hint_text(hint);
+    let edit = edit.password(secret);
     let input = field(ui, edit.desired_width(f32::INFINITY));
     if first {
         input.request_focus();
     }
-    input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+    let enter = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if enter {
+        input.request_focus(); // for another try, if the dialog stays
+    }
+    enter
 }
 
 /// The rows of the export dialog: a name, then its choices.
@@ -201,7 +207,12 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     // New Note Modal
     if app.new_note_modal.open {
         let close = dialog(ctx, app.t("New note"), 406., |ui| {
-            let enter = title_input(ui, &mut app.new_note_modal.title, tr(lang, "Untitled note"));
+            let enter = title_input(
+                ui,
+                &mut app.new_note_modal.title,
+                tr(lang, "Untitled note"),
+                false,
+            );
             ui.add_space(10.);
             ui.label(RichText::new(app.t("Paper")).font(crate::ui::bold(14.)));
             egui::Grid::new("paper_choices")
@@ -278,7 +289,12 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     // Rename Modal
     if app.rename_modal.open {
         let close = dialog(ctx, app.t("Rename"), 340., |ui| {
-            let enter = title_input(ui, &mut app.rename_modal.title, tr(lang, "Untitled note"));
+            let enter = title_input(
+                ui,
+                &mut app.rename_modal.title,
+                tr(lang, "Untitled note"),
+                false,
+            );
             ui.add_space(18.);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
@@ -311,6 +327,39 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
         });
         if close {
             app.rename_modal.open = false;
+        }
+    }
+
+    if let Some(path) = app.password_modal.files.last() {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let text = app.tf("\"{file}\" opens only with its password.", "file", file);
+        let close = dialog(ctx, app.t("Protected PDF"), 380., |ui| {
+            ui.label(text);
+            ui.add_space(10.);
+            let modal = &mut app.password_modal;
+            let enter = title_input(ui, &mut modal.password, tr(lang, "Password"), true);
+            if modal.wrong {
+                let wrong = RichText::new(tr(lang, "This password is wrong."));
+                ui.label(wrong.color(ui.visuals().error_fg_color));
+            }
+            ui.add_space(6.);
+            let about = "The note keeps a copy of the PDF without the password.";
+            ui.label(RichText::new(tr(lang, about)).color(muted(ui)));
+            ui.add_space(18.);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let typed = !app.password_modal.password.is_empty();
+                let open = ui.add_enabled(typed, primary(app.t("Open")));
+                if open.clicked() || enter && typed {
+                    app.unlock_pdf();
+                } else if ui.add(secondary(app.t("Cancel"))).clicked() {
+                    app.password_modal.files.pop();
+                    app.password_modal.password.clear();
+                }
+            });
+        });
+        if close {
+            app.password_modal.files.pop();
+            app.password_modal.password.clear();
         }
     }
 

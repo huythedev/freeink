@@ -59,7 +59,7 @@ fn a_damaged_library_is_replaced_by_its_newest_copy() {
     };
     let pdf = temp_file("in-library.pdf");
     std::fs::write(&pdf, sample_pdf()).unwrap();
-    let mut note = import_pdf_file(&pdf).unwrap();
+    let mut note = import_pdf_file(&pdf, "").unwrap();
     std::fs::remove_file(pdf).unwrap();
     note.pages[0].items.push(stroke(3.0, 9));
     note.ensure_item_ids(|| "id".into());
@@ -637,7 +637,7 @@ fn red_spot(page: &Page) -> (f64, f64) {
 fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
     let path = temp_file("source.pdf");
     std::fs::write(&path, sample_pdf()).unwrap();
-    let mut note = import_pdf_file(&path).unwrap();
+    let mut note = import_pdf_file(&path, "").unwrap();
     let heights: Vec<_> = note.pages.iter().map(|p| p.height().round()).collect();
     assert_eq!(heights, [1056.0, 544.0, 523.0]); // turned: 600 x 400 points
     for page in &mut note.pages {
@@ -672,7 +672,7 @@ fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
     for (pages, inked) in [(&note.pages, vec![0, 1, 2]), (&mixed, vec![0, 2])] {
         let pdf = create_vector_pdf(pages, &mut engine, PdfExportOptions::default()).unwrap();
         std::fs::write(&path, &pdf).unwrap();
-        let again = import_pdf_file(&path).unwrap();
+        let again = import_pdf_file(&path, "").unwrap();
         assert_eq!(again.pages.len(), pages.len());
         for i in inked {
             let (want, got) = (red_spot(&pages[i]), red_spot(&again.pages[i]));
@@ -692,11 +692,82 @@ fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// `sample_pdf` as other programs protect it: with old and new encryption.
+fn protected_pdfs(user_password: &str) -> Vec<Vec<u8>> {
+    use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+    use lopdf::{EncryptionState, EncryptionVersion, Permissions};
+    let aes: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);
+    let protect = |new: bool| {
+        let mut doc = lopdf::Document::load_mem(&sample_pdf()).unwrap();
+        let id = lopdf::Object::string_literal("0123456789abcdef");
+        doc.trailer.set("ID", vec![id.clone(), id]);
+        let (owner_password, permissions) = ("owner", Permissions::all());
+        let version = if new {
+            EncryptionVersion::V5 {
+                encrypt_metadata: true,
+                crypt_filters: [(b"StdCF".to_vec(), aes.clone())].into(),
+                file_encryption_key: &[7; 32],
+                stream_filter: b"StdCF".to_vec(),
+                string_filter: b"StdCF".to_vec(),
+                owner_password,
+                user_password,
+                permissions,
+            }
+        } else {
+            EncryptionVersion::V2 {
+                document: &doc,
+                owner_password,
+                user_password,
+                key_length: 128,
+                permissions,
+            }
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        doc.encrypt(&state).unwrap();
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    };
+    vec![protect(false), protect(true)]
+}
+
+#[test]
+fn a_pdf_opens_with_its_password_and_the_note_needs_none() {
+    let path = temp_file("protected.pdf");
+    // The second kind opens for everybody. Its password only forbids changes.
+    for user_password in ["m4t khau", ""] {
+        for pdf in protected_pdfs(user_password) {
+            std::fs::write(&path, pdf).unwrap();
+            if !user_password.is_empty() {
+                for wrong in ["", "m4t"] {
+                    let error = import_pdf_file(&path, wrong).unwrap_err();
+                    assert!(matches!(error, freeink_io::IoError::Password), "{error}");
+                }
+            }
+            for password in [user_password, "owner"] {
+                let mut note = import_pdf_file(&path, password).unwrap();
+                note.pages[0].items.push(stroke(100.0, 9));
+                let options = PdfExportOptions::default();
+                let out = create_vector_pdf(&note.pages, &mut TextEngine::new(), options).unwrap();
+                let doc = lopdf::Document::load_mem(&out).unwrap();
+                assert!(!doc.is_encrypted() && !doc.was_encrypted());
+                let source = lopdf::Document::load_mem(&sample_pdf()).unwrap();
+                for (page, original) in doc.page_iter().zip(source.page_iter()) {
+                    let original = source.get_page_content(original);
+                    let content = doc.get_page_content(page);
+                    assert!(content.windows(original.len()).any(|w| w == original));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn pdfs_are_stored_once_and_travel_in_freeink_files() {
     let path = temp_file("source.pdf");
     std::fs::write(&path, sample_pdf()).unwrap();
-    let mut note = import_pdf_file(&path).unwrap();
+    let mut note = import_pdf_file(&path, "").unwrap();
     let id = note.id.clone().unwrap();
     let store = NotebookStore::open_in_memory().unwrap();
     store.save_note(&note, None).unwrap();
@@ -738,7 +809,7 @@ fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
     let path = temp_file("bad.pdf");
     for bytes in [&b"hello"[..], b"%PDF-1.4\n1 0 obj <</Type /Catalog", b""] {
         std::fs::write(&path, bytes).unwrap();
-        assert!(import_pdf_file(&path).is_err());
+        assert!(import_pdf_file(&path, "").is_err());
     }
     // Without stream lengths it can be shown, but the export would lose the pages.
     let mut broken = sample_pdf();
@@ -746,7 +817,7 @@ fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
         broken[at + 1] = b'X';
     }
     std::fs::write(&path, broken).unwrap();
-    assert!(import_pdf_file(&path).is_err());
+    assert!(import_pdf_file(&path, "").is_err());
 
     let photo = image::RgbImage::from_fn(40, 30, |x, y| image::Rgb([x as u8 * 6, y as u8 * 8, 90]));
     let file = temp_file("photo.jpg");
@@ -777,7 +848,7 @@ fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
 fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
     let path = temp_file("source.pdf");
     std::fs::write(&path, sample_pdf()).unwrap();
-    let mut note = import_pdf_file(&path).unwrap();
+    let mut note = import_pdf_file(&path, "").unwrap();
     let mask = ErasureMask {
         width: 30.0,
         points: vec![
@@ -845,7 +916,7 @@ fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
     let pages = [note.pages[1].clone()];
     let pdf = create_vector_pdf(&pages, &mut TextEngine::new(), PdfExportOptions::default());
     std::fs::write(&path, pdf.unwrap()).unwrap();
-    let again = import_pdf_file(&path).unwrap();
+    let again = import_pdf_file(&path, "").unwrap();
     let picture = |page: &Page| {
         let png = freeink_render::render_page_export(
             page,
