@@ -212,6 +212,7 @@ fn a_save_writes_only_the_pages_that_changed() {
     assert_eq!(reopened(), note);
 
     // After a start, too, only the changed page is written.
+    drop(store);
     let store = NotebookStore::open_path(&path).unwrap();
     let mut note = load(&store);
     marks();
@@ -224,6 +225,7 @@ fn a_save_writes_only_the_pages_that_changed() {
     store.delete_note("n").unwrap();
     let left = raw.query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, i64>(0));
     assert_eq!(left.unwrap(), 0);
+    drop((raw, store));
     drop((raw, store));
     std::fs::remove_file(&path).unwrap();
 }
