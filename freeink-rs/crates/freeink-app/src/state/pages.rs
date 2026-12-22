@@ -5,14 +5,14 @@ use freeink_core::{Page, PAGE_W};
 use freeink_render::{DirtyRect, WetDrySurface};
 use std::time::{Duration, Instant};
 
-use super::{is_selected, FreeInkApp};
+use super::{is_selected, new_id, FreeInkApp};
 
 pub struct PageView {
     pub surface: WetDrySurface,
     pub texture: Option<TextureHandle>,
     stale: bool,
     /// The PDF behind the page is still being drawn.
-    waiting: bool,
+    pub waiting: bool,
 }
 
 impl PageView {
@@ -92,15 +92,9 @@ impl FreeInkApp {
                 !(dragged && is_selected(&self.selection, it))
                     && (typed.is_none() || it.id() != typed)
             });
-            view.waiting =
-                !view
-                    .surface
-                    .rebuild_dry_with_resources(&rest, &mut self.resources, wait);
+            view.waiting = !view.surface.rebuild_dry(&rest, &mut self.resources, wait);
         } else {
-            view.waiting =
-                !view
-                    .surface
-                    .rebuild_dry_with_resources(page, &mut self.resources, wait);
+            view.waiting = !view.surface.rebuild_dry(page, &mut self.resources, wait);
         }
         view.upload(ctx, view.surface.full_rect());
         view.stale = false;
@@ -149,6 +143,43 @@ impl FreeInkApp {
         self.pan.y = -self.page_top(idx);
     }
 
+    pub fn duplicate_page(&mut self) {
+        self.commit_text_edit();
+        self.push_history();
+        let copy = freeink_core::duplicate_page(self.current_page(), new_id);
+        let place = self.current_page_idx + 1;
+        self.current_note_mut().pages.insert(place, copy);
+        self.go_to_page(place);
+        self.mark_changed();
+        self.rebuild_all_pages();
+    }
+
+    pub fn clear_page(&mut self) {
+        self.commit_text_edit();
+        self.push_history();
+        // A locked picture is the paper: an old PDF page.
+        self.current_page_mut().items.retain(|it| it.is_locked());
+        self.selection.clear();
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
+    /// Delete the current page. A note always keeps one.
+    pub fn delete_page(&mut self) {
+        let idx = self.current_page_idx;
+        let last = self.current_note().pages.len() - 1;
+        if last == 0 {
+            return;
+        }
+        self.commit_text_edit();
+        self.push_history();
+        self.current_note_mut().pages.remove(idx);
+        self.selection.clear();
+        self.go_to_page(idx.min(last - 1));
+        self.mark_changed();
+        self.rebuild_all_pages();
+    }
+
     /// Keep the pages in reach of the viewport.
     pub fn clamp_pan(&mut self) {
         let pages = self.current_note().pages.len();
@@ -179,7 +210,6 @@ impl FreeInkApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::new_id;
     use crate::state::tests::app;
     use freeink_core::PageTemplate;
     use freeink_io::IoError;

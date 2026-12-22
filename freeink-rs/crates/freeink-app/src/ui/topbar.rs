@@ -1,10 +1,10 @@
-use crate::state::{doc_stem, new_id, FreeInkApp};
+use crate::state::{doc_stem, FreeInkApp};
 use crate::ui::{
     bar, checkbox, choices, divider, draw_lines, icon_button, menu_arrow, menu_title, muted,
     primary, right_menu, HEAD_HEIGHT,
 };
 use egui::{vec2, Button, Color32, RichText, Stroke};
-use freeink_core::{duplicate_page, tr, tr_message, Language};
+use freeink_core::{tr, tr_message, Language};
 use freeink_ink::SmoothingLevel;
 
 pub const MOD: &str = if cfg!(target_os = "macos") {
@@ -214,42 +214,20 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             .on_hover_text(tr(lang, "Off draws every stroke at one width"));
         toggle(ui, &mut app.show_hud, tr(lang, "Performance HUD"));
         ui.separator();
+        let mut action = None;
         if ui.button(app.t("Duplicate page")).clicked() {
-            app.commit_text_edit();
-            app.push_history();
-            let copy = duplicate_page(app.current_page(), new_id);
-            let ins = app.current_page_idx + 1;
-            app.current_note_mut().pages.insert(ins, copy);
-            app.go_to_page(ins);
-            app.mark_changed();
-            app.rebuild_all_pages();
-            ui.memory_mut(|m| m.close_popup());
+            action = Some(FreeInkApp::duplicate_page as fn(&mut _));
         }
         if ui.button(app.t("Clear page")).clicked() {
-            app.commit_text_edit();
-            app.push_history();
-            // A locked picture is the paper: an old PDF page.
-            app.current_page_mut().items.retain(|it| it.is_locked());
-            app.selection.clear();
-            app.mark_changed();
-            app.rebuild_page();
-            ui.memory_mut(|m| m.close_popup());
+            action = Some(FreeInkApp::clear_page);
         }
-        if ui
-            .add_enabled(
-                app.current_note().pages.len() > 1,
-                Button::new(app.t("Delete page")).stroke(Stroke::NONE),
-            )
-            .clicked()
-        {
-            app.commit_text_edit();
-            app.push_history();
-            let idx = app.current_page_idx;
-            app.current_note_mut().pages.remove(idx);
-            app.selection.clear();
-            app.go_to_page(idx.min(app.current_note().pages.len() - 1));
-            app.mark_changed();
-            app.rebuild_all_pages();
+        let delete = Button::new(app.t("Delete page")).stroke(Stroke::NONE);
+        let several = app.current_note().pages.len() > 1;
+        if ui.add_enabled(several, delete).clicked() {
+            action = Some(FreeInkApp::delete_page);
+        }
+        if let Some(action) = action {
+            action(app);
             ui.memory_mut(|m| m.close_popup());
         }
         ui.separator();

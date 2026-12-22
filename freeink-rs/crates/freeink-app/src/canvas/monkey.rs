@@ -1,5 +1,5 @@
 //! Uses the app at random and checks that it neither fails nor loses anything.
-//! `FREEINK_MONKEY=<first seed>-<last seed>` tries more than the few seeds of a normal test run.
+//! `FREEINK_MONKEY=<first seed>-<last seed>` tries more than the one of a normal test run.
 
 use super::*;
 use crate::state::new_id;
@@ -129,7 +129,7 @@ impl Monkey {
 
     fn step(&mut self) {
         use Modifiers as M;
-        match self.random.next(30) {
+        match self.random.next(32) {
             0..=9 => self.draw(),
             10..=12 => {
                 let pos = self.place();
@@ -242,6 +242,16 @@ impl Monkey {
                     }
                 }
             }
+            29 | 30 => {
+                let action = self.random.next(4);
+                self.log.push(format!("page action {action}"));
+                match action {
+                    0 => self.app.duplicate_page(),
+                    1 => self.app.clear_page(),
+                    2 => self.app.delete_page(),
+                    _ => self.app.push_history(), // nothing changes after it
+                }
+            }
             28 => {
                 self.log.push("ruler, color, width".into());
                 self.app.ruler = !self.app.ruler;
@@ -278,13 +288,16 @@ impl Monkey {
         let idx = app.current_page_idx;
         app.commit_text_edit();
         self.show(vec![], Modifiers::NONE);
+        while self.app.views[&idx].waiting {
+            std::thread::sleep(std::time::Duration::from_millis(5)); // a PDF page is being drawn
+            self.show(vec![], Modifiers::NONE);
+        }
         let app = &mut self.app;
         let page = app.current_page().clone();
         let view = app.views.get_mut(&idx).unwrap();
         let shown = view.surface.dry.clone();
         let resources = &mut app.resources;
-        view.surface
-            .rebuild_dry_with_resources(&page, resources, true);
+        view.surface.rebuild_dry(&page, resources, true);
         let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 2;
         let wrong = shown.data().iter().zip(view.surface.dry.data());
         let wrong = wrong.filter(differs).count();
@@ -330,7 +343,16 @@ fn page_of(note: &Note, idx: usize) -> Vec<Page> {
 
 #[test]
 fn random_use_neither_fails_nor_loses_anything() {
-    let seeds = std::env::var("FREEINK_MONKEY").unwrap_or("1-2".into());
+    use_at_random(false);
+}
+
+#[test]
+fn random_use_of_a_pdf_neither_fails_nor_loses_anything() {
+    use_at_random(true);
+}
+
+fn use_at_random(on_pdf: bool) {
+    let seeds = std::env::var("FREEINK_MONKEY").unwrap_or("1-1".into());
     let (first, last) = seeds.split_once('-').expect("such as 1-100");
     for seed in first.parse::<u64>().unwrap()..=last.parse().unwrap() {
         let ctx = egui::Context::default();
@@ -346,6 +368,17 @@ fn random_use_neither_fails_nor_loses_anything() {
             down: false,
             log: Vec::new(),
         };
+        if on_pdf {
+            let mut pages = vec![Page::new(PageTemplate::Dots); 3];
+            pages[1].items = monkey.app.current_page().items.clone();
+            let text = monkey.app.resources.text.get_mut();
+            let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default()).unwrap();
+            let path = std::env::temp_dir().join(format!("freeink-monkey-{}.pdf", new_id()));
+            std::fs::write(&path, pdf).unwrap();
+            monkey.app.import_path(&path);
+            std::fs::remove_file(&path).unwrap();
+            assert!(monkey.app.current_page().pdf.is_some());
+        }
         monkey.show(vec![], Modifiers::NONE);
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             for step in 1..=300 {
