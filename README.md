@@ -8,7 +8,7 @@ GitHub Pages publishes the root of `gh-pages`. The app and its [release instruct
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [localhost](http://127.0.0.1:8080/). No build step is needed. Check desktop and phone widths with `?lang=en` and `?lang=vi`.
 
-Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all four pages. The two screenshots in `assets/` show the native 1.1.1 editor.
+Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all four pages. The two screenshots in `assets/` show the native editor. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
 ## After a release
 
