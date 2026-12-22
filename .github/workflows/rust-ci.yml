@@ -50,7 +50,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: printed-pages
-          path: ${{ runner.temp }}/print.pdf
+          path: ${{ runner.temp }}/print*.pdf
           retention-days: 7
       - name: Build release binary (Windows & macOS)
         if: runner.os == 'Windows' || runner.os == 'macOS'
@@ -68,4 +68,27 @@ jobs:
         with:
           name: FreeInk-Rust-macOS
           path: freeink-rs/target/release/freeink-app
+          retention-days: 7
+
+  print-window:
+    name: Print window on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: freeink-rs
+      - run: cargo build -p freeink-app
+        working-directory: freeink-rs
+      - run: powershell -File scripts/test-print.ps1 freeink-rs/target/debug/freeink-app.exe print-window
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: print-window-${{ matrix.os }}
+          path: print-window
           retention-days: 7

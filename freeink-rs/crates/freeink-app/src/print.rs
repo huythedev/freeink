@@ -2,9 +2,26 @@
 
 use crate::state::FreeInkApp;
 use freeink_core::{tr_message, Page};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 
-/// The answer of a print job: `Ok` once every page is with the printer.
-pub type Printing = std::sync::mpsc::Receiver<Result<(), String>>;
+/// How a print job ended. Only Windows prints in the background.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Printed {
+    Sent,
+    Canceled,
+    /// The window with the preview did not open, but the older one may.
+    NoWindow,
+}
+
+/// A print job in the background.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Printing {
+    pub answers: Receiver<Result<Printed, String>>,
+    /// Pages are on their way to the printer, so the program must not end.
+    pub busy: Arc<AtomicBool>,
+}
 
 impl FreeInkApp {
     /// Print the note as it looks on the screen.
@@ -19,25 +36,35 @@ impl FreeInkApp {
             Ok(printing) => self.printing = printing,
             Err(e) => self.show_toast(self.print_error(&e), None, None),
         }
-        if self.printing.is_some() {
+        if self.printing.as_ref().is_some_and(|p| p.busy.load(Relaxed)) {
             self.show_toast(self.t("Printing…"), None, None);
         }
     }
 
     /// Tell how the print job in the background ended.
-    pub fn poll_printing(&mut self) {
+    pub fn poll_printing(&mut self, ctx: &egui::Context) {
         use std::sync::mpsc::TryRecvError;
-        let result = match self.printing.as_ref().map(|p| p.try_recv()) {
+        let result = match self.printing.as_ref().map(|p| p.answers.try_recv()) {
             None | Some(Err(TryRecvError::Empty)) => return,
             Some(Ok(result)) => result,
             Some(Err(TryRecvError::Disconnected)) => Err("The print job stopped".into()),
         };
         self.printing = None;
         let text = match result {
-            Ok(()) => self.t("Sent to the printer"),
+            Ok(Printed::Sent) => self.t("Sent to the printer"),
+            Ok(Printed::Canceled) => return,
+            Ok(Printed::NoWindow) => return self.print(ctx),
             Err(e) => self.print_error(&e),
         };
         self.show_toast(text, None, None);
+    }
+
+    /// Pages that are still on their way to the printer would be lost.
+    pub fn finish_printing(&mut self) {
+        if let Some(printing) = self.printing.take_if(|p| p.busy.load(Relaxed)) {
+            let limit = std::time::Duration::from_secs(120);
+            let _ = printing.answers.recv_timeout(limit);
+        }
     }
 
     fn print_error(&self, error: &str) -> String {
@@ -52,8 +79,12 @@ impl FreeInkApp {
         title: &str,
         pages: Vec<Page>,
     ) -> Result<Option<Printing>, String> {
-        let Some((printer, range)) = windows_print::choose(pages.len(), self.current_page_idx)?
-        else {
+        let current = self.current_page_idx;
+        let printing = crate::print_preview::open(ctx, title, &pages, current);
+        if printing.is_some() {
+            return Ok(printing);
+        }
+        let Some((printer, range)) = windows_print::choose(pages.len(), current)? else {
             return Ok(None);
         };
         // Here, because the printer may ask where to save a file.
@@ -61,13 +92,14 @@ impl FreeInkApp {
             return Ok(None);
         }
         // Drawing many pages takes a while.
-        let (done, printing) = std::sync::mpsc::channel();
+        let (done, answers) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = done.send(printer.print(&pages[range]));
+            let _ = done.send(printer.print(&pages[range]).map(|()| Printed::Sent));
             ctx.request_repaint();
         });
-        Ok(Some(printing))
+        let busy = Arc::new(AtomicBool::new(true));
+        Ok(Some(Printing { answers, busy }))
     }
 
     /// The system prints PDFs, so ink and text stay sharp at any size.
@@ -131,7 +163,7 @@ fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-mod windows_print {
+pub mod windows_print {
     use freeink_core::{Page, PAGE_W};
     use freeink_render::{render_page, ExportBackground, RenderResources};
     use std::ops::RangeInclusive;
@@ -227,27 +259,12 @@ mod windows_print {
         fn print_page(&self, page: &Page, resources: &mut RenderResources) -> Result<(), String> {
             let size = |cap| f64::from(unsafe { GetDeviceCaps(self.0, cap) });
             let (paper_w, paper_h) = (size(HORZRES), size(VERTRES));
-            // A slide goes sideways on an upright paper.
-            let turn = (PAGE_W > page.height()) != (paper_w > paper_h);
-            let (page_w, page_h) = if turn {
-                (page.height(), PAGE_W)
-            } else {
-                (PAGE_W, page.height())
-            };
-            let fit = (paper_w / page_w).min(paper_h / page_h);
+            let (scale, turn) = fit(page, paper_w, paper_h);
             // Up to 384 dots per inch: at 600, a page would take 130 MB.
-            let picture = render_page(page, fit as f32, ExportBackground::Paper, resources)?;
-            let (w, h) = (picture.width() as usize, picture.height() as usize);
-            let pixels = picture.pixels();
-            let (out_w, out_h) = if turn { (h, w) } else { (w, h) };
-            let mut bgr = Vec::with_capacity(w * h * 4);
-            for y in (0..out_h).rev() {
-                // Windows pictures start at the bottom.
-                for x in 0..out_w {
-                    let p = pixels[if turn { (h - 1 - x) * w + y } else { y * w + x }];
-                    bgr.extend_from_slice(&[p.blue(), p.green(), p.red(), 0]);
-                }
-            }
+            let (out_w, out_h, dots) = picture(page, scale as f32, turn, resources)?;
+            // Windows pictures start at the bottom.
+            let rows: Vec<_> = dots.chunks_exact(out_w * 4).rev().collect();
+            let bgr = rows.concat();
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -259,6 +276,8 @@ mod windows_print {
                 },
                 ..Default::default()
             };
+            let (page_w, page_h) = (out_w as f64, out_h as f64);
+            let fit = (paper_w / page_w).min(paper_h / page_h);
             let (print_w, print_h) = (page_w * fit, page_h * fit);
             unsafe {
                 ok(StartPage(self.0))?;
@@ -280,6 +299,39 @@ mod windows_print {
                 ok(EndPage(self.0))
             }
         }
+    }
+
+    /// How large a page goes on a paper, and whether it is turned: a slide lies sideways on an
+    /// upright paper.
+    pub fn fit(page: &Page, paper_w: f64, paper_h: f64) -> (f64, bool) {
+        let turn = (PAGE_W > page.height()) != (paper_w > paper_h);
+        let (w, h) = if turn {
+            (page.height(), PAGE_W)
+        } else {
+            (PAGE_W, page.height())
+        };
+        ((paper_w / w).min(paper_h / h), turn)
+    }
+
+    /// Width, height, and the blue, green, red and alpha of every dot, from the top.
+    pub fn picture(
+        page: &Page,
+        scale: f32,
+        turn: bool,
+        resources: &mut RenderResources,
+    ) -> Result<(usize, usize, Vec<u8>), String> {
+        let picture = render_page(page, scale, ExportBackground::Paper, resources)?;
+        let (w, h) = (picture.width() as usize, picture.height() as usize);
+        let pixels = picture.pixels();
+        let (out_w, out_h) = if turn { (h, w) } else { (w, h) };
+        let mut dots = Vec::with_capacity(w * h * 4);
+        for y in 0..out_h {
+            for x in 0..out_w {
+                let p = pixels[if turn { (h - 1 - x) * w + y } else { y * w + x }];
+                dots.extend_from_slice(&[p.blue(), p.green(), p.red(), 255]);
+            }
+        }
+        Ok((out_w, out_h, dots))
     }
 
     fn ok(result: i32) -> Result<(), String> {

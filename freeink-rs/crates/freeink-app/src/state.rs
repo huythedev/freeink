@@ -2765,15 +2765,16 @@ mod tests {
     #[test]
     fn a_print_job_that_crashed_does_not_block_the_next() {
         let mut app = app();
-        let (job, printing) = std::sync::mpsc::channel();
-        app.printing = Some(printing);
-        app.poll_printing();
+        let (job, answers) = std::sync::mpsc::channel();
+        let busy = Default::default();
+        app.printing = Some(crate::print::Printing { answers, busy });
+        app.poll_printing(&Default::default());
         assert!(
             app.printing.is_some() && app.toast.is_none(),
             "still running"
         );
         drop(job);
-        app.poll_printing();
+        app.poll_printing(&Default::default());
         assert!(app.printing.is_none() && app.toast.is_some());
     }
 

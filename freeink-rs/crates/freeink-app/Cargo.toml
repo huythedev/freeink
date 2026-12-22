@@ -28,6 +28,7 @@ sys-locale = "0.3"
 # eframe brings only Vulkan and OpenGL, which many PCs lack. Direct3D 12 also works without a GPU.
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+windows-core.workspace = true
 wgpu = { version = "24", default-features = false, features = ["dx12"] }
 
 # For printing; both are there already, through the file dialogs.

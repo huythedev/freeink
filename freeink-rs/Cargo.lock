@@ -1320,6 +1320,7 @@ dependencies = [
  "uuid",
  "wgpu",
  "windows",
+ "windows-core",
  "winresource",
  "zip",
 ]

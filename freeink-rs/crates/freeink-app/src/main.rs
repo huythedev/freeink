@@ -8,6 +8,8 @@ mod canvas;
 mod file_type;
 mod instance;
 mod print;
+#[cfg(windows)]
+mod print_preview;
 mod state;
 mod ui;
 mod ui_modals;
@@ -68,7 +70,7 @@ impl eframe::App for FreeInkApp {
             let _ = freeink_io::write_atomic(&path, report.as_bytes());
         }
 
-        self.poll_printing();
+        self.poll_printing(ctx);
         self.poll_updater(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -89,10 +91,7 @@ impl eframe::App for FreeInkApp {
         self.save_settings();
         self.commit_text_edit();
         self.persist_current_note();
-        // Pages that are still on their way to the printer would be lost.
-        if let Some(printing) = self.printing.take() {
-            let _ = printing.recv();
-        }
+        self.finish_printing();
         if self.save_error.is_none() {
             self.updater.apply_on_exit();
         }
