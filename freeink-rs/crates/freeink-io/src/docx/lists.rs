@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 /// Word has nine levels.
 const LEVELS: usize = 9;
+const LONGEST_LABEL: usize = 100;
 
 /// The list of a paragraph, and its level from 0.
 pub(super) type Place = (String, usize);
@@ -59,7 +60,10 @@ impl Lists {
                 }
                 ("w:start", Some(level)) => level.before = number(value("w:val")),
                 ("w:numFmt", Some(level)) => level.format = value("w:val"),
-                ("w:lvlText", Some(level)) => level.text = value("w:val"),
+                // Short, or a made-up file could fill the memory with it at every paragraph.
+                ("w:lvlText", Some(level)) => {
+                    level.text = value("w:val").chars().take(LONGEST_LABEL).collect();
+                }
                 _ => {}
             }
         })?;
