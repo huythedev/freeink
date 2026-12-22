@@ -312,6 +312,8 @@ pub struct FreeInkApp {
     pub drawing: Option<InputSource>,
     /// The object eraser already took something in this gesture.
     pub erased: bool,
+    /// Where the object eraser was last.
+    pub erase_from: (f64, f64),
     /// Tool of the gesture in progress: the pen's eraser end overrides `tool`.
     pub gesture_tool: ActiveTool,
     pub pen_queue: PenQueue,
@@ -521,6 +523,7 @@ impl FreeInkApp {
             drag: None,
             drawing: None,
             erased: false,
+            erase_from: (0.0, 0.0),
             gesture_tool: ActiveTool::Pen,
             pen_queue: PenQueue::default(),
             palm: PalmRejector::new(500.0),
@@ -931,10 +934,15 @@ impl FreeInkApp {
         view.surface.resize(scale, page.height());
         // Finished pictures are not shown while the pen is down, so do not start one then.
         let wait = self.drawing.is_some();
-        let dragged = self.drag.as_ref().is_some_and(|d| d.moved) && idx == self.current_page_idx;
-        if dragged {
+        // What is being moved or typed is shown above the page.
+        let dragged = self.drag.as_ref().is_some_and(|d| d.moved);
+        let typed = self.text_edit.as_ref().and_then(|t| t.item_id.as_deref());
+        if idx == self.current_page_idx && (dragged || typed.is_some()) {
             let mut rest = page.clone();
-            rest.items.retain(|it| !is_selected(&self.selection, it));
+            rest.items.retain(|it| {
+                !(dragged && is_selected(&self.selection, it))
+                    && (typed.is_none() || it.id() != typed)
+            });
             view.waiting =
                 !view
                     .surface
@@ -1151,21 +1159,37 @@ impl FreeInkApp {
         })
     }
 
-    /// Bounds around the selected items.
-    /// The item under a tap: the top one or, among ink, the closest.
-    pub fn item_at(&self, x: f64, y: f64) -> Option<usize> {
+    /// The item to take of those that are `hit` at a place: the top one or, among ink, the
+    /// closest.
+    pub fn item_at(&self, hit: impl Fn(&Item) -> bool, x: f64, y: f64) -> Option<usize> {
         let items = &self.current_page().items;
-        let top = items.iter().rposition(|it| self.hits(it, x, y))?;
+        let top = items.iter().rposition(|it| hit(it))?;
         let ink = |i: &usize| matches!(*items[*i], Item::Stroke { .. });
         if !ink(&top) {
             return Some(top);
         }
         let near = |i: &usize| ink_distance(&items[*i], x, y).unwrap_or(f64::INFINITY);
-        let hit = (0..=top)
-            .rev()
-            .filter(ink)
-            .filter(|i| self.hits(&items[*i], x, y));
-        hit.min_by(|a, b| near(a).total_cmp(&near(b)))
+        let hits = (0..=top).rev().filter(ink).filter(|i| hit(&items[*i]));
+        hits.min_by(|a, b| near(a).total_cmp(&near(b)))
+    }
+
+    /// Take away what the object eraser is on. A tap may miss the ink a little, but a swipe
+    /// takes only what it touches.
+    pub fn erase_object(&mut self, (x, y): (f64, f64), swipe: bool) {
+        let hit = |app: &Self, it: &Item| {
+            app.hits(it, x, y) && (!swipe || ink_distance(it, x, y).is_none_or(|d| d < 3.0))
+        };
+        self.part_ink(hit);
+        let Some(idx) = self.item_at(|it| hit(self, it), x, y) else {
+            return;
+        };
+        // One undo brings back everything a swipe took.
+        if !std::mem::replace(&mut self.erased, true) {
+            self.push_history();
+        }
+        self.current_page_mut().items.remove(idx);
+        self.mark_changed();
+        self.rebuild_page();
     }
 
     /// Cut the `touched` lines where the pixel eraser went through them. The page looks the
@@ -1188,6 +1212,7 @@ impl FreeInkApp {
         }
     }
 
+    /// Bounds around the selected items.
     pub fn selection_bounds(&self) -> Option<BoxRect> {
         let items = self.current_page().items.iter();
         items
@@ -1289,14 +1314,50 @@ impl FreeInkApp {
         self.rebuild_page();
     }
 
+    pub fn select_all(&mut self) {
+        self.commit_text_edit();
+        self.tool = ActiveTool::Lasso;
+        let items = self.current_page().items.iter();
+        let ids = items.filter(|it| !it.is_locked()).filter_map(|it| it.id());
+        self.selection = ids.map(String::from).collect();
+    }
+
+    /// Copy the selection next to itself and select the copy.
+    pub fn duplicate_selection(&mut self) {
+        let Some(b) = self.selection_bounds() else {
+            return;
+        };
+        let page = self.current_page();
+        // Back into the page at its edges.
+        let step = |end: f64, limit: f64| if end + 18.0 > limit { -18.0 } else { 18.0 };
+        let (dx, dy) = (step(b.x + b.w, PAGE_W), step(b.y + b.h, page.height()));
+        let selected = page.items.iter();
+        let copies: Vec<Item> = selected
+            .filter(|it| is_selected(&self.selection, it))
+            .map(|it| {
+                let mut copy = Item::clone(it);
+                copy.set_id(Some(new_id()));
+                move_item(&mut copy, dx, dy);
+                copy
+            })
+            .collect();
+        self.push_history();
+        let ids = copies.iter().filter_map(|it| it.id());
+        self.selection = ids.map(String::from).collect();
+        let copies = copies.into_iter().map(Arc::new);
+        self.current_page_mut().items.extend(copies);
+        self.mark_changed();
+        self.rebuild_page();
+    }
+
     /// Put the selection above or below everything else on the page.
     pub fn layer_selection(&mut self, front: bool) {
         self.push_history();
         let sel = self.selection.clone();
-        // A stable sort keeps the order within both groups.
+        // A stable sort keeps the order within the groups. Locked pictures are the paper.
         self.current_page_mut()
             .items
-            .sort_by_key(|it| is_selected(&sel, it) == front);
+            .sort_by_key(|it| (!it.is_locked(), is_selected(&sel, it) == front));
         self.mark_changed();
         self.rebuild_page();
     }
@@ -1377,6 +1438,7 @@ impl FreeInkApp {
         let Some(sess) = self.text_edit.take() else {
             return;
         };
+        self.rebuild_page();
         let trimmed = sess.text.trim();
         let same = |it: &Arc<Item>| {
             it.id() == sess.item_id.as_deref()
@@ -1544,6 +1606,44 @@ impl FreeInkApp {
         self.import_path(&path);
     }
 
+    /// Another PC may have changed the file of the open note since. Unsaved changes here win.
+    fn reload_linked(&mut self, path: &Path) {
+        if self.current_link().is_none_or(|l| l.dirty) {
+            return;
+        }
+        let Ok(ValidatedBackup::Note(file)) = load_freeink_file(path) else {
+            return;
+        };
+        // Ids are made up while loading.
+        let content = |pages: &[Page]| -> Vec<Page> {
+            let bare = |it: &Arc<Item>| {
+                let mut it = Item::clone(it);
+                it.set_id(None);
+                Arc::new(it)
+            };
+            let pages = pages.iter().map(|p| Page {
+                id: None,
+                items: p.items.iter().map(bare).collect(),
+                ..p.clone()
+            });
+            pages.collect()
+        };
+        let note = self.current_note();
+        if note.title == file.title && content(&note.pages) == content(&file.pages) {
+            return;
+        }
+        self.push_history();
+        let note = self.current_note_mut();
+        (note.title, note.pages) = (file.title, file.pages);
+        note.modified = now_ms();
+        self.current_page_idx = self
+            .current_page_idx
+            .min(self.current_note().pages.len() - 1);
+        self.selection.clear();
+        self.rebuild_all_pages();
+        self.persist_current_note();
+    }
+
     pub fn import_path(&mut self, path: &Path) {
         self.commit_text_edit();
         if path.join(OLD_LIBRARY).is_file() {
@@ -1563,6 +1663,7 @@ impl FreeInkApp {
                         .is_some_and(|l| l.path == path)
                 }) {
                     self.switch_note(idx);
+                    self.reload_linked(path);
                     let title = self.notes[idx].title.clone();
                     self.show_toast(
                         self.tf("Switched to open note \"{title}\"", "title", title),
@@ -2609,6 +2710,20 @@ mod tests {
         app.undo();
         assert_eq!(app.current_page().items.len(), 3);
 
+        // A quick swipe jumps over a line, and takes it all the same. One that only passes by
+        // leaves the line alone, and a shaking hand takes one thing.
+        let phase = freeink_input::PointerPhase::Move;
+        app.current_page_mut().items = vec![stroke("a", 200.0).into(), stroke("b", 208.0).into()];
+        app.tool_sample(mouse(freeink_input::PointerPhase::Down, 312.0, 199.0));
+        app.tool_sample(mouse(phase, 313.0, 201.0));
+        assert_eq!(app.current_page().items.len(), 1);
+        app.current_page_mut().items = vec![stroke("a", 200.0).into(), stroke("b", 300.0).into()];
+        app.tool_sample(mouse(freeink_input::PointerPhase::Down, 312.0, 100.0));
+        app.tool_sample(mouse(phase, 312.0, 250.0));
+        app.tool_sample(mouse(phase, 330.0, 291.0));
+        assert_eq!(app.current_page().items[0].id(), Some("b"));
+        assert_eq!(app.current_page().items.len(), 1);
+
         // The same for ink that an older version erased, here with the lasso.
         let mut old = stroke("old", 600.0);
         old.erasures_mut().push(ErasureMask {
@@ -2626,9 +2741,65 @@ mod tests {
         let right = app.bounds(&app.current_page().items[0]);
         assert!(right.x > 290.0, "{right:?}");
 
+        // A ruled line has only its two ends, but is caught in the middle, too.
+        let mut ruled = stroke("ruled", 300.0);
+        if let Item::Stroke { points, .. } = &mut ruled {
+            points.drain(1..80);
+        }
+        let kept = std::mem::replace(&mut app.current_page_mut().items, vec![ruled.into()]);
+        app.live_lasso = vec![
+            (280.0, 280.0),
+            (320.0, 280.0),
+            (320.0, 320.0),
+            (280.0, 320.0),
+        ];
+        app.finish_gesture(&egui::Context::default());
+        assert_eq!(app.selection, ["ruled"]);
+        app.current_page_mut().items = kept;
+
         // Ink that is all gone leaves nothing behind.
         erase(&mut app, [(280.0, 600.0), (520.0, 600.0)]);
         assert!(app.current_page().items.is_empty());
+    }
+
+    #[test]
+    fn everything_but_the_paper_is_selected_and_copied() {
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "all", PageTemplate::Blank, 1));
+        let image = |id: &str, locked, y| Item::Image {
+            id: Some(id.into()),
+            src: "".into(),
+            x: 0.0,
+            y,
+            w: 200.0,
+            h: 100.0,
+            locked,
+            erasures: Vec::new(),
+        };
+        let bottom = app.current_page().height() - 100.0;
+        app.current_page_mut().items = vec![
+            image("paper", true, 0.0).into(),
+            image("a", false, 10.0).into(),
+            image("b", false, bottom).into(),
+        ];
+        let ids = |app: &FreeInkApp| -> Vec<String> {
+            let items = app.current_page().items.iter();
+            items.map(|it| it.id().unwrap().to_string()).collect()
+        };
+        app.select_all();
+        assert_eq!(app.selection, ["a", "b"]);
+        app.duplicate_selection();
+        let now = ids(&app);
+        assert_eq!((now.len(), &app.selection[..]), (5, &now[3..]));
+        let copy = app.bounds(&app.current_page().items[4]);
+        assert_eq!((copy.x, copy.y), (18.0, bottom - 18.0), "stays on the page");
+
+        app.layer_selection(false);
+        assert_eq!(ids(&app)[0], "paper");
+        app.apply_pixel_eraser(vec![RawSample::new(100.0, 50.0, 0.5)]);
+        let items = &app.current_page().items;
+        assert!(items[0].erasures().is_empty(), "the paper cannot be erased");
+        assert!(items.iter().any(|it| !it.erasures().is_empty()));
     }
 
     #[test]
@@ -2817,8 +2988,26 @@ mod tests {
         let mut app = restart(app);
         assert!(app.current_link().unwrap().dirty);
         app.smart_save();
-        let app = restart(app);
+        let mut app = restart(app);
         assert!(!app.current_link().unwrap().dirty);
+
+        // Another PC changed the file: opening it again shows that, but keeps edits made here.
+        let mut other = app.current_note().clone();
+        app.import_path(&path);
+        assert!(!app.history.can_undo(), "nothing new in the file");
+        other.title = "elsewhere".into();
+        other.pages[0].items.clear();
+        save_note_file(&path, &other).unwrap();
+        app.mark_changed();
+        app.import_path(&path);
+        assert_ne!(app.current_note().title, "elsewhere");
+        let id = app.current_note().id.clone().unwrap();
+        app.linked_files.get_mut(&id).unwrap().dirty = false;
+        app.import_path(&path);
+        assert_eq!(app.current_note().title, "elsewhere");
+        assert!(app.current_page().items.is_empty() && !app.current_link().unwrap().dirty);
+        app.undo();
+        assert!(!app.current_page().items.is_empty());
         let _ = std::fs::remove_file(path);
     }
 

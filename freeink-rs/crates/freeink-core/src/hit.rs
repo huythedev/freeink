@@ -1,4 +1,4 @@
-use crate::image_tools::{transform_image, BoxRect};
+use crate::image_tools::BoxRect;
 use crate::model::{Item, Page, ShapeKind};
 use crate::runtime::{stroke_bounds, translate_erasures};
 use freeink_ink::InkTool;
@@ -285,42 +285,6 @@ pub fn move_item(item: &mut Item, dx: f64, dy: f64) {
             *y += dy;
         }
     }
-}
-
-pub fn duplicate_item(item: &Item, new_id: String, offset: f64) -> Item {
-    let mut cloned = item.clone();
-    cloned.set_id(Some(new_id));
-    match &mut cloned {
-        Item::Image {
-            x,
-            y,
-            w,
-            h,
-            erasures,
-            ..
-        } => {
-            let mut cur = BoxRect {
-                x: *x,
-                y: *y,
-                w: *w,
-                h: *h,
-            };
-            let next = crate::image_tools::move_box(
-                cur,
-                offset,
-                offset,
-                crate::model::PAGE_W,
-                crate::model::PAGE_H,
-            );
-            transform_image(&mut cur, erasures, next);
-            *x = cur.x;
-            *y = cur.y;
-            *w = cur.w;
-            *h = cur.h;
-        }
-        _ => move_item(&mut cloned, offset, offset),
-    }
-    cloned
 }
 
 pub fn duplicate_page<F>(page: &Page, mut next_id: F) -> Page

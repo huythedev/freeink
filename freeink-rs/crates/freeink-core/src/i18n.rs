@@ -229,6 +229,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Previous page / Next page" => "Trang trước / Trang sau",
         "First page / Last page" => "Trang đầu / Trang cuối",
         "Paste picture" => "Dán ảnh",
+        "Select all / Duplicate" => "Chọn tất cả / Nhân bản",
         "Finish typing" => "Nhập xong văn bản",
         "I/O error" => "Lỗi đọc hoặc ghi tệp",
         "JSON error" => "Lỗi dữ liệu JSON",

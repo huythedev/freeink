@@ -118,17 +118,22 @@ impl FreeInkApp {
             ActiveTool::ObjectEraser => {
                 if down {
                     self.erased = false;
+                    self.erase_from = (px, py);
+                    self.erase_object((px, py), false);
+                    return;
                 }
-                self.part_ink(|app, it| app.hits(it, px, py));
-                if let Some(idx) = self.item_at(px, py) {
-                    // One undo brings back everything a swipe took.
-                    if !std::mem::replace(&mut self.erased, true) {
-                        self.push_history();
-                    }
-                    self.current_page_mut().items.remove(idx);
-                    self.mark_changed();
-                    self.rebuild_page();
+                let (x, y) = self.erase_from;
+                let way = (px - x).hypot(py - y);
+                // A tap takes one thing, however much the hand shakes.
+                if way * f64::from(self.zoom) < 4.0 {
+                    return;
                 }
+                let steps = (way / 4.0).ceil();
+                for k in 1..=steps as i32 {
+                    let u = f64::from(k) / steps;
+                    self.erase_object((x + (px - x) * u, y + (py - y) * u), true);
+                }
+                self.erase_from = (px, py);
             }
             ActiveTool::PixelEraser => {
                 if down || !self.live_erase_pts.is_empty() {
@@ -224,7 +229,7 @@ impl FreeInkApp {
         let pos = Pos2::new(
             anchor.left().clamp(
                 clip.left() + 8.,
-                (clip.right() - 330.).max(clip.left() + 8.),
+                (clip.right() - 420.).max(clip.left() + 8.),
             ),
             (anchor.top() - 52.).clamp(clip.top() + 8., (clip.bottom() - 52.).max(clip.top() + 8.)),
         );
@@ -238,6 +243,9 @@ impl FreeInkApp {
                         }
                         if ui.button(self.t("To back")).clicked() {
                             self.layer_selection(false);
+                        }
+                        if ui.button(self.t("Duplicate")).clicked() {
+                            self.duplicate_selection();
                         }
                         if ui.button(self.t("Delete")).clicked() {
                             self.delete_selection();
@@ -322,7 +330,17 @@ impl FreeInkApp {
                 _ if tap => app.hits(it, x, y),
                 _ if it.is_locked() => false,
                 Item::Stroke { points, .. } => {
-                    points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
+                    let (first, last) = (&points[..1], &points[points.len() - 1..]);
+                    let mut parts = first.iter().chain(points).zip(points.iter().chain(last));
+                    parts.any(|(a, b)| {
+                        // Also between the points: a ruled line has only two.
+                        let steps = ((b.x - a.x).hypot(b.y - a.y) / 8.0).ceil().max(1.0);
+                        (0..steps as i32).any(|k| {
+                            let u = f64::from(k) / steps;
+                            let (x, y) = (a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
+                            point_in_polygon(x, y, &poly)
+                        })
+                    })
                 }
                 _ => {
                     let b = app.bounds(it);
@@ -332,7 +350,10 @@ impl FreeInkApp {
             self.part_ink(caught);
             let items = &self.current_page().items;
             let picked: Vec<_> = if tap {
-                self.item_at(x, y).map(|i| &items[i]).into_iter().collect()
+                self.item_at(|it| self.hits(it, x, y), x, y)
+                    .map(|i| &items[i])
+                    .into_iter()
+                    .collect()
             } else {
                 items.iter().filter(|it| caught(self, it)).collect()
             };
@@ -404,10 +425,12 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             .selectable_label(current_tpl == tpl, app.t(name))
                             .clicked()
                         {
-                            app.push_history();
-                            app.current_page_mut().template = tpl;
-                            app.mark_changed();
-                            app.rebuild_page();
+                            if current_tpl != tpl {
+                                app.push_history();
+                                app.current_page_mut().template = tpl;
+                                app.mark_changed();
+                                app.rebuild_page();
+                            }
                             ui.close_menu();
                         }
                     }
@@ -660,6 +683,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             });
                             app.set_color(&color);
                             app.width = size;
+                            app.rebuild_page(); // without the text that is being changed
                         }
                     } else {
                         let x = px.min(PAGE_W - 180.0);

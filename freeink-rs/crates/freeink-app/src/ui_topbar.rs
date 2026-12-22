@@ -228,7 +228,8 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         if ui.button(app.t("Clear page")).clicked() {
             app.commit_text_edit();
             app.push_history();
-            app.current_page_mut().items.clear();
+            // A locked picture is the paper: an old PDF page.
+            app.current_page_mut().items.retain(|it| it.is_locked());
             app.selection.clear();
             app.mark_changed();
             app.rebuild_page();

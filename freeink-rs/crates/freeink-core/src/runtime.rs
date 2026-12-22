@@ -197,7 +197,9 @@ where
     let mut result = Vec::with_capacity(items.len());
     for item in items {
         let b = bounds(item);
-        if b.x + b.w < area.x
+        // A locked picture is the paper: an old PDF page.
+        if item.is_locked()
+            || b.x + b.w < area.x
             || area.x + area.w < b.x
             || b.y + b.h < area.y
             || area.y + area.h < b.y

@@ -152,6 +152,10 @@ impl FreeInkApp {
             }
         } else if i.modifiers.command && i.key_pressed(egui::Key::Y) {
             self.redo();
+        } else if i.modifiers.command && i.key_pressed(egui::Key::A) {
+            self.select_all();
+        } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
+            self.duplicate_selection();
         } else if i.modifiers.command || i.modifiers.alt {
             // Other combinations are not tools.
         } else if i.key_pressed(egui::Key::PageDown) {
