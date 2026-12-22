@@ -491,6 +491,7 @@ fn read_note(raw: RawFile, pdfs: &PdfFiles) -> Result<Note, RuntimeError> {
             .into_iter()
             .map(|page| validate_page(&parse(page.get())?))
             .collect::<Result<_, _>>()?,
+        closed: None,
     };
     note.set_pdf_files(pdfs);
     check_pdfs(&note)?;

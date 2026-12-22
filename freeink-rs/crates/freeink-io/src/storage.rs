@@ -1,7 +1,10 @@
+use crate::backup::report_damage;
 use crate::IoError;
 use directories::ProjectDirs;
-use freeink_core::{Note, Page};
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use freeink_core::{Note, Page, PageTemplate};
+use rayon::prelude::*;
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
+use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -148,7 +151,21 @@ impl NotebookStore {
         })
     }
 
+    /// Every note with its pages, but without PDFs.
     pub fn load_all(&self) -> Result<LoadedLibrary, IoError> {
+        let mut library = self.list()?;
+        for (mut note, link) in std::mem::take(&mut library.notes) {
+            if self.load_pages(&mut note)? {
+                library.notes.push((note, link));
+            } else {
+                library.skipped += 1;
+            }
+        }
+        Ok(library)
+    }
+
+    /// Every note, closed: a library of handwriting is much larger than the note in use.
+    pub fn list(&self) -> Result<LoadedLibrary, IoError> {
         let mut stmt = self
             .conn
             .prepare("SELECT id, json, linked_path FROM notes ORDER BY modified DESC")?;
@@ -170,21 +187,19 @@ impl NotebookStore {
                 continue;
             };
             // Up to 1.2 the pages were in the note itself. The next save moves them out.
-            let moved_out = note.pages.is_empty();
-            if moved_out {
-                note.pages = self.load_pages(&id)?.unwrap_or_default();
-            }
-            if note.pages.is_empty() {
+            let summary = if note.pages.is_empty() {
+                self.summary(&id)?
+            } else {
+                Some(note.summary())
+            };
+            if summary.is_none() {
                 skipped += 1;
                 continue;
             }
-            note.ensure_item_ids(|| Uuid::new_v4().to_string());
-            if moved_out {
-                let pages = without_pdfs(&note.pages);
-                self.on_disk.borrow_mut().insert(id.clone(), pages);
-            }
             // The row id is the key every save and delete uses.
             note.id = Some(id);
+            self.close_note(&mut note);
+            note.closed = summary;
             notes.push((note, linked.map(PathBuf::from)));
         }
         Ok(LoadedLibrary {
@@ -194,24 +209,110 @@ impl NotebookStore {
         })
     }
 
-    /// `None` if one of the pages is damaged.
-    fn load_pages(&self, note_id: &str) -> Result<Option<Vec<Page>>, IoError> {
+    /// `None` if there is no first page, or it is damaged.
+    fn summary(&self, note_id: &str) -> Result<Option<(usize, PageTemplate)>, IoError> {
+        #[derive(Deserialize)]
+        struct Paper {
+            #[serde(default)]
+            template: PageTemplate,
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT json, (SELECT count(*) FROM pages WHERE note_id = ?1)
+             FROM pages WHERE note_id = ?1 ORDER BY n LIMIT 1",
+        )?;
+        let read = |row: &Row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?));
+        let first = readable(stmt.query_row([note_id], read).optional())?.flatten();
+        Ok(first.and_then(|(json, count)| {
+            let paper: Paper = serde_json::from_str(&json).ok()?;
+            Some((count as usize, paper.template))
+        }))
+    }
+
+    /// Open a closed note. Returns false if one of its pages is damaged.
+    fn load_pages(&self, note: &mut Note) -> Result<bool, IoError> {
+        if !note.pages.is_empty() {
+            return Ok(true);
+        }
+        let id = note.id.clone().unwrap_or_default();
         let mut stmt = self
             .conn
             .prepare_cached("SELECT json FROM pages WHERE note_id = ?1 ORDER BY n")?;
-        let rows = stmt.query_map([note_id], |row| row.get::<_, String>(0))?;
-        let mut pages = Vec::new();
-        for row in rows {
-            let page = readable(row)?.and_then(|json| serde_json::from_str(&json).ok());
-            let Some(page) = page else {
-                return Ok(None);
-            };
-            pages.push(page);
+        let rows = stmt.query_map([&id], |row| row.get::<_, String>(0))?;
+        let rows = rows.map(readable).collect::<Result<Vec<_>, _>>()?;
+        let read = |json: &Option<String>| serde_json::from_str(json.as_ref()?).ok();
+        let Some(pages) = rows.par_iter().map(read).collect::<Option<Vec<Page>>>() else {
+            return Ok(false);
+        };
+        let moved_out = !pages.is_empty();
+        note.pages = if moved_out {
+            pages
+        } else {
+            let whole = "SELECT json FROM notes WHERE id = ?1";
+            let json = self.conn.query_row(whole, [&id], |row| row.get(0));
+            let json: Option<String> = readable(json)?;
+            let whole = json.and_then(|json| serde_json::from_str::<Note>(&json).ok());
+            whole.map_or_else(Vec::new, |whole| whole.pages)
+        };
+        if note.pages.is_empty() {
+            return Ok(false);
         }
-        Ok(Some(pages))
+        note.closed = None;
+        note.ensure_item_ids(|| Uuid::new_v4().to_string());
+        if moved_out {
+            let pages = without_pdfs(&note.pages);
+            self.on_disk.borrow_mut().insert(id, pages);
+        }
+        Ok(true)
+    }
+
+    /// Read what a closed note leaves on the disk: its pages and PDFs.
+    pub fn open_note(&self, note: &mut Note) -> Result<(), IoError> {
+        let pages = self.need_pages(note);
+        let read = pages.and_then(|()| self.load_pdfs(note));
+        read.map_err(|e| self.report_damage(e))
+    }
+
+    fn need_pages(&self, note: &mut Note) -> Result<(), IoError> {
+        if self.load_pages(note)? {
+            return Ok(());
+        }
+        Err(IoError::Damaged(
+            "This note is damaged. It stays untouched in the library.",
+        ))
+    }
+
+    fn report_damage(&self, error: IoError) -> IoError {
+        match self.path() {
+            Some(path) => report_damage(&path, error),
+            None => error,
+        }
+    }
+
+    /// Free the memory of a saved note.
+    pub fn close_note(&self, note: &mut Note) {
+        note.closed = Some(note.summary());
+        note.pages = Vec::new();
+        if let Some(id) = &note.id {
+            self.on_disk.borrow_mut().remove(id);
+        }
     }
 
     pub fn save_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
+        let saved = if note.pages.is_empty() {
+            // Closed, with a new name. Its pages may still have to move out of the note.
+            let mut open = note.clone();
+            let saved = self
+                .need_pages(&mut open)
+                .and_then(|()| self.write_note(&open, linked_path));
+            self.close_note(&mut open);
+            saved
+        } else {
+            self.write_note(note, linked_path)
+        };
+        saved.map_err(|e| self.report_damage(e))
+    }
+
+    fn write_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
         let id = note
             .id
             .as_deref()
@@ -222,6 +323,7 @@ impl NotebookStore {
             created: note.created,
             modified: note.modified,
             pages: Vec::new(),
+            closed: None,
         })?;
         let linked = linked_path.and_then(|p| p.to_str());
         let tx = self.conn.unchecked_transaction()?;
@@ -283,7 +385,7 @@ impl NotebookStore {
         Ok(ids.collect::<Result<_, _>>()?)
     }
 
-    /// `load_all` leaves PDFs out to save memory. Read those of one note.
+    /// Read the PDFs of a note with pages from `load_all`.
     pub fn load_pdfs(&self, note: &mut Note) -> Result<(), IoError> {
         let mut pdfs = note.pages.iter().filter_map(|p| p.pdf.as_ref());
         if pdfs.all(|pdf| pdf.data.is_some()) {

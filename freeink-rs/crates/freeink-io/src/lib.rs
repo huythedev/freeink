@@ -19,6 +19,8 @@ pub enum IoError {
     Image(String),
     #[error("{0}")]
     Pdf(String),
+    #[error("{0}")]
+    Damaged(&'static str),
     #[error("Invalid file: {0}")]
     Invalid(String),
     #[error("{0}")]

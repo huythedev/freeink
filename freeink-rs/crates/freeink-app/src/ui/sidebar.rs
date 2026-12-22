@@ -120,7 +120,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 }
                 found = true;
                 let selected = i == app.current_note_idx;
-                let count = note.pages.len();
+                let (count, paper) = note.summary();
                 let title = if note.title.trim().is_empty() {
                     app.t("Untitled note")
                 } else {
@@ -158,9 +158,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                         row.left_center() + vec2(23., 0.),
                         vec2(25., 34.),
                     );
-                    if let Some(page) = note.pages.first() {
-                        paper_preview(ui, preview, page.template);
-                    }
+                    paper_preview(ui, preview, paper);
                     let text_rect =
                         egui::Rect::from_min_max(row.min + vec2(48., 11.), row.max - vec2(36., 6.));
                     let color = if selected {
@@ -259,14 +257,20 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         });
     if let Some(act) = action {
         match act {
-            SidebarAction::Switch(i) => app.switch_note(i),
-            SidebarAction::Export(i) => {
+            SidebarAction::Switch(i) => {
                 app.switch_note(i);
-                app.open_export_modal();
+            }
+            SidebarAction::Export(i) => {
+                if app.switch_note(i) {
+                    app.open_export_modal();
+                }
             }
             SidebarAction::Duplicate(i) => {
                 app.commit_text_edit();
-                let mut clone = app.complete_note(i);
+                let mut clone = match app.complete_note(i) {
+                    Ok(note) => note,
+                    Err(e) => return app.show_toast(e.to_string(), None, None),
+                };
                 clone.id = Some(new_id());
                 clone.title = format!("{} ({})", clone.title, app.t("copy"));
                 clone.created = now_ms();

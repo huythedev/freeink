@@ -15,6 +15,8 @@ const SPACE: u64 = 1_000_000_000;
 const SECOND_FOLDER: &str = "second-folder.txt";
 const UNFINISHED: &str = "unfinished.tmp";
 const RESTORE: &str = "restore-";
+/// Tells the next start to check the whole library.
+const SUSPECT: &str = "check-library.tmp";
 
 /// The library as it was opened.
 pub struct OpenedLibrary {
@@ -105,6 +107,20 @@ pub fn set_second_folder(library: &Path, parent: Option<&Path>) -> Result<(), Io
 
 /// Copy a library that may be in use, unless there is a copy of today.
 pub fn back_up_daily(library: &Path) -> Result<(), IoError> {
+    copy_today(library).map_err(|error| report_damage(library, error))
+}
+
+/// The start reads only the list of notes. Damage that shows later is repaired at the next one.
+pub(crate) fn report_damage(library: &Path, error: IoError) -> IoError {
+    if !is_damaged(&error) {
+        return error;
+    }
+    let _ = fs::create_dir_all(folder(library));
+    let _ = fs::write(folder(library).join(SUSPECT), "");
+    IoError::Damaged("The library is damaged. Restart FreeInk to go back to its last good copy.")
+}
+
+fn copy_today(library: &Path) -> Result<(), IoError> {
     let store = NotebookStore::open_read_only(library)?;
     let folder = folder(library);
     let copy = folder.join(format!("freeink-{}.db", store.today()?));
@@ -174,16 +190,23 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
             return restore(path, &file.path(), rest);
         }
     }
-    let error = match open(path, None) {
-        Err(e) if is_damaged(&e) => e,
-        opened => return opened,
+    let opened = open(path, None);
+    let suspect = folder(path).join(SUSPECT);
+    let damaged = match &opened {
+        Ok(opened) => suspect.exists() && !opened.store.is_intact(),
+        Err(e) => is_damaged(e),
     };
+    let _ = fs::remove_file(suspect);
+    if !damaged {
+        return opened;
+    }
     let mut copies_everywhere = backups(path);
     copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
     copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
     let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
-        return Err(error);
+        return opened;
     };
+    drop(opened);
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let rest = format!("{}-{}", now.map_or(0, |d| d.as_secs()), day(&copy));
     let new = path.with_file_name(format!("{RESTORE}{rest}"));
@@ -209,7 +232,7 @@ fn restore(path: &Path, new: &Path, name: &str) -> Result<OpenedLibrary, IoError
 
 fn open(path: &Path, replaced: Option<(String, PathBuf)>) -> Result<OpenedLibrary, IoError> {
     let store = NotebookStore::open_path(path)?;
-    let library = store.load_all()?;
+    let library = store.list()?;
     Ok(OpenedLibrary {
         store,
         library,
@@ -291,6 +314,36 @@ mod tests {
         assert_eq!(opened.replaced.unwrap().0, "2020-01-01");
         assert_eq!(opened.library.notes.len(), 1);
         drop(opened.store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn damage_that_shows_later_is_repaired_at_the_next_start() {
+        let (dir, library) = library();
+        back_up_daily(&library).unwrap();
+        // Enough pages that only the last ones are damaged, not the list of notes.
+        let store = NotebookStore::open_path(&library).unwrap();
+        let mut long = Note::welcome("long".into(), 2);
+        long.pages = vec![long.pages[0].clone(); 200];
+        store.save_note(&long, None).unwrap();
+        drop(store);
+        let mut bytes = fs::read(&library).unwrap();
+        let half = bytes.len() / 2;
+        bytes[half..].fill(7);
+        fs::write(&library, bytes).unwrap();
+
+        let opened = open_library(&library).unwrap();
+        assert!(opened.replaced.is_none() && opened.library.notes.len() == 2);
+        let mut notes = opened.library.notes.into_iter().map(|(note, _)| note);
+        let mut long = notes.find(|n| n.id.as_deref() == Some("long")).unwrap();
+        let error = opened.store.open_note(&mut long).unwrap_err();
+        assert!(matches!(error, IoError::Damaged(text) if text.contains("Restart")));
+        drop(opened.store);
+        let opened = open_library(&library).unwrap();
+        assert!(opened.replaced.is_some());
+        assert_eq!(opened.library.notes.len(), 1);
+        assert!(!folder(&library).join(SUSPECT).exists());
+        drop(opened);
         fs::remove_dir_all(dir).unwrap();
     }
 

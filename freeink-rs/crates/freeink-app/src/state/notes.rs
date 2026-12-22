@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Vec2};
 use freeink_core::{HistorySnapshot, Note, Page, PageSnapshot, PageTemplate};
+use freeink_io::IoError;
 use std::time::{Duration, Instant};
 
 use super::{new_id, now_ms, FreeInkApp};
@@ -155,42 +156,51 @@ impl FreeInkApp {
         self.persist_current_note();
     }
 
-    pub fn switch_note(&mut self, idx: usize) {
+    /// Returns whether the note is open now.
+    pub fn switch_note(&mut self, idx: usize) -> bool {
         if idx >= self.notes.len() {
-            return;
+            return false;
         }
         self.finish_edits();
-        self.activate_note(idx);
+        idx == self.current_note_idx || self.open_note(idx)
     }
 
-    /// Keep PDFs in memory for the open note, and for notes that are not saved yet.
-    pub(super) fn load_current_pdfs(&mut self) {
-        let Ok(st) = &self.store else {
-            return;
-        };
-        for (i, note) in self.notes.iter_mut().enumerate() {
-            let saved = note.id.as_ref().is_none_or(|id| !self.unsaved.contains(id));
-            if i != self.current_note_idx && saved {
-                note.set_pdf_files(&Default::default());
-            }
-        }
-        let note = &mut self.notes[self.current_note_idx];
-        if let Err(e) = st.load_pdfs(note) {
-            self.show_toast(e.to_string(), None, None);
-        }
-    }
-
-    /// A copy of a note with its PDFs, which are not in memory while it is closed.
-    pub fn complete_note(&self, idx: usize) -> Note {
+    /// A copy of a note with its pages and PDFs, which are not in memory while it is closed.
+    pub fn complete_note(&self, idx: usize) -> Result<Note, IoError> {
         let mut note = self.notes[idx].clone();
         if let Ok(st) = &self.store {
-            // Saving a note without its PDF is refused later, so nothing is lost silently.
-            let _ = st.load_pdfs(&mut note);
+            st.open_note(&mut note)?;
         }
-        note
+        Ok(note)
     }
 
+    /// Open the note, or the first one after it that can be read. There is always an open note.
     pub(super) fn activate_note(&mut self, idx: usize) {
+        let count = self.notes.len();
+        let mut order = (0..count).map(|i| (idx + i) % count);
+        if !order.any(|i| self.open_note(i)) {
+            let note = Note::new(new_id(), "Untitled note", PageTemplate::Ruled, now_ms());
+            self.unsaved.extend(note.id.clone());
+            self.notes.insert(0, note);
+            self.open_note(0);
+        }
+    }
+
+    /// Returns false, and changes nothing, if the note cannot be read.
+    fn open_note(&mut self, idx: usize) -> bool {
+        if let Ok(st) = &self.store {
+            if let Err(e) = st.open_note(&mut self.notes[idx]) {
+                let title = &self.notes[idx].title;
+                self.show_toast(format!("{title}: {e}"), None, None);
+                return false;
+            }
+            for (i, note) in self.notes.iter_mut().enumerate() {
+                let saved = note.id.as_ref().is_none_or(|id| !self.unsaved.contains(id));
+                if i != idx && saved && !note.pages.is_empty() {
+                    st.close_note(note);
+                }
+            }
+        }
         self.current_note_idx = idx;
         self.current_page_idx = 0;
         self.history.clear();
@@ -198,11 +208,11 @@ impl FreeInkApp {
         self.resources.images.clear();
         self.resources.pdfs.clear();
         self.pan = Vec2::ZERO;
-        self.load_current_pdfs();
         if let (Ok(st), Some(id)) = (&self.store, &self.notes[idx].id) {
             let _ = st.set_meta("current_note_id", id);
         }
         self.rebuild_all_pages();
+        true
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {
@@ -241,14 +251,6 @@ impl FreeInkApp {
             self.show_toast(self.t("Note deleted"), None, None);
             return;
         }
-        if self.notes.is_empty() {
-            self.notes.push(Note::new(
-                new_id(),
-                "Untitled note",
-                PageTemplate::Ruled,
-                now_ms(),
-            ));
-        }
         self.activate_note(0);
         self.persist_current_note();
         self.show_toast(self.t("Note deleted"), None, None);
@@ -278,7 +280,7 @@ mod tests {
     use super::*;
     use crate::state::tests::{app, has_text, typing};
     use freeink_input::InputSource;
-    use freeink_io::IoError;
+    use freeink_io::NotebookStore;
     use std::sync::Arc;
 
     #[test]
@@ -343,21 +345,24 @@ mod tests {
     #[test]
     fn typed_text_stays_in_its_note() {
         let mut app = app();
+        let has_text = |app: &FreeInkApp, i, text| has_text(&app.complete_note(i).unwrap(), text);
         app.text_edit = typing(None, "from create");
         app.create_note("second".into(), PageTemplate::Blank);
-        assert!(!has_text(&app.notes[0], "from create"));
-        assert!(has_text(&app.notes[1], "from create"));
+        assert!(!has_text(&app, 0, "from create"));
+        assert!(has_text(&app, 1, "from create"));
 
         // Deleting another note shifts indices; the text must still land in "second".
         app.text_edit = typing(None, "from delete");
         app.delete_note(1);
-        assert!(has_text(&app.notes[0], "from delete"));
+        assert!(has_text(&app, 0, "from delete"));
 
         app.text_edit = typing(None, "from switch");
         app.add_note(Note::new(new_id(), "third", PageTemplate::Blank, 1));
-        assert!(has_text(&app.notes[1], "from switch"));
+        assert!(has_text(&app, 1, "from switch"));
         let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
-        assert!(saved.iter().any(|(n, _)| has_text(n, "from switch")));
+        assert!(saved
+            .iter()
+            .any(|(n, _)| super::super::tests::has_text(n, "from switch")));
     }
 
     #[test]
@@ -394,5 +399,74 @@ mod tests {
         assert_eq!(app.notes.len(), 1);
         let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
         assert_eq!(saved.len(), 1);
+    }
+
+    #[test]
+    fn only_the_open_note_is_in_memory() {
+        let mut app = app();
+        app.text_edit = typing(None, "words");
+        app.commit_text_edit();
+        let ink = app.current_note().pages.clone();
+        for title in ["b", "a"] {
+            app.create_note(title.into(), PageTemplate::Dots);
+        }
+        assert_eq!(app.notes[0].pages.len(), 1);
+        assert!(app.notes[1].pages.is_empty() && app.notes[2].pages.is_empty());
+        assert_eq!(app.notes[1].summary(), (1, PageTemplate::Dots));
+
+        // A new name for a closed note does not touch its pages.
+        app.notes[2].title = "renamed".into();
+        let id = app.notes[2].id.clone().unwrap();
+        app.touch_note(&id);
+        app.save_pending();
+        assert!(app.notes[2].pages.is_empty() && app.save_error.is_none());
+        assert!(app.switch_note(2));
+        assert_eq!(app.current_note().title, "renamed");
+        assert_eq!(app.current_note().pages, ink);
+
+        // Opening the open note again, as "Export" in the list does, keeps undo and the place.
+        app.push_history();
+        assert!(app.switch_note(2) && app.history.can_undo());
+    }
+
+    #[test]
+    fn a_damaged_note_is_told_and_the_next_one_opens() {
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.db", new_id()));
+        let mut app = FreeInkApp::with_store(NotebookStore::open_path(&path), Vec::new());
+        app.create_note("damaged".into(), PageTemplate::Ruled);
+        app.current_note_mut()
+            .pages
+            .push(Page::new(PageTemplate::Dots));
+        app.persist_current_note();
+        app.create_note("open".into(), PageTemplate::Ruled);
+        let raw = rusqlite::Connection::open(&path).unwrap();
+        raw.execute("UPDATE pages SET json = 'x' WHERE n = 1", [])
+            .unwrap();
+        app.toast = None;
+        assert!(!app.switch_note(1) && app.toast.is_some());
+        assert_eq!(app.current_note().title, "open");
+        // A note that cannot be saved stays in memory.
+        let full =
+            "CREATE TRIGGER full BEFORE INSERT ON pages BEGIN SELECT RAISE(ABORT, 'full'); END";
+        raw.execute_batch(full).unwrap();
+        app.push_history();
+        app.current_note_mut()
+            .pages
+            .push(Page::new(PageTemplate::Music));
+        app.mark_changed();
+        assert!(app.switch_note(2) && app.save_error.is_some());
+        assert_eq!(app.notes[0].pages.len(), 2);
+        raw.execute_batch("DROP TRIGGER full").unwrap();
+        assert!(app.switch_note(0) && app.save_error.is_none());
+        assert_eq!(app.current_note().pages.len(), 2);
+
+        // The open note goes, and the damaged one is next in the list.
+        app.delete_note(0);
+        assert_eq!(app.current_note().title, "Welcome to FreeInk");
+        app.delete_note(1);
+        assert_eq!(app.current_note().title, "Untitled note");
+        assert_eq!((app.notes.len(), app.notes[1].summary().0), (2, 2));
+        drop((app, raw));
+        std::fs::remove_file(path).unwrap();
     }
 }

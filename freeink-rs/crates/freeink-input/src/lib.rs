@@ -243,15 +243,12 @@ impl LiveStrokeBuffer {
             .collect()
     }
 
-    /// Strip transient timestamps before persisting editable stroke geometry.
+    /// The stroke to keep: without the times, which only the pressure of a mouse needs.
     pub fn finalize(&mut self) -> Vec<RawSample> {
         self.predicted.clear();
-        self.points
-            .drain(..)
-            .map(|mut s| {
-                s.t = None;
-                s
-            })
+        let points = self.points.drain(..);
+        points
+            .map(|s| RawSample { t: None, ..s }.rounded())
             .collect()
     }
 }

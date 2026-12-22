@@ -1,0 +1,365 @@
+//! Uses the app at random and checks that it neither fails nor loses anything.
+//! `FREEINK_MONKEY=<first seed>-<last seed>` tries more than the few seeds of a normal test run.
+
+use super::*;
+use crate::state::new_id;
+use crate::state::tests::app;
+use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, RawInput};
+use freeink_core::{Note, PageTemplate, ValidatedBackup};
+use freeink_io::{import_image_rgba, load_freeink_file, save_note_file};
+use serde_json::Value;
+
+struct Random(u64);
+
+impl Random {
+    /// Below `n`.
+    fn next(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as usize % n
+    }
+
+    fn within(&mut self, from: f32, to: f32) -> f32 {
+        from + (to - from) * self.next(10_000) as f32 / 10_000.
+    }
+}
+
+/// Numbers in JSON may change in their last digit.
+fn round(value: &mut Value) {
+    match value {
+        Value::Number(n) => *value = ((n.as_f64().unwrap() * 1e6).round() as i64).into(),
+        Value::Array(all) => all.iter_mut().for_each(round),
+        Value::Object(all) => all.values_mut().for_each(round),
+        _ => {}
+    }
+}
+
+/// What a user would miss. Ids of pages and of items without one are made up anew.
+fn content(note: &Note) -> Value {
+    let mut pages = serde_json::to_value(&note.pages).unwrap();
+    for page in pages.as_array_mut().unwrap() {
+        page.as_object_mut().unwrap().remove("id");
+        for item in page["items"].as_array_mut().unwrap() {
+            item.as_object_mut().unwrap().remove("id");
+        }
+    }
+    round(&mut pages);
+    serde_json::json!([note.title, pages])
+}
+
+struct Monkey {
+    app: FreeInkApp,
+    ctx: egui::Context,
+    frame: eframe::Frame,
+    random: Random,
+    size: Vec2,
+    time: f64,
+    down: bool,
+    log: Vec<String>,
+}
+
+impl Monkey {
+    fn show(&mut self, events: Vec<Event>, modifiers: Modifiers) {
+        self.time += 0.02;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+            time: Some(self.time),
+            events,
+            modifiers,
+            ..Default::default()
+        };
+        let Self {
+            app, ctx, frame, ..
+        } = self;
+        let _ = ctx.run(input, |ctx| eframe::App::update(app, ctx, frame));
+    }
+
+    fn press(&mut self, key: Key, modifiers: Modifiers) {
+        self.log.push(format!("key {key:?} {modifiers:?}"));
+        for pressed in [true, false] {
+            let event = Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            };
+            self.show(vec![event], modifiers);
+        }
+    }
+
+    fn button(&mut self, pos: Pos2, pressed: bool, button: PointerButton) {
+        self.down = pressed;
+        let event = Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.show(vec![Event::PointerMoved(pos), event], Modifiers::NONE);
+    }
+
+    /// Anywhere but the right of the top bar, whose buttons open windows of the system.
+    fn place(&mut self) -> Pos2 {
+        loop {
+            let (w, h) = (self.size.x, self.size.y);
+            let pos = pos2(self.random.within(0., w), self.random.within(0., h));
+            if pos.y > 56. || pos.x < w - 560. {
+                return pos;
+            }
+        }
+    }
+
+    fn draw(&mut self) {
+        let mut pos = self.place();
+        pos.y = pos.y.max(180.);
+        let steps = self.random.next(12);
+        self.log.push(format!(
+            "draw from {pos:?}, {steps} steps, {:?}",
+            self.app.tool
+        ));
+        self.button(pos, true, PointerButton::Primary);
+        for _ in 0..steps {
+            pos += vec2(self.random.within(-60., 60.), self.random.within(-60., 60.));
+            self.show(vec![Event::PointerMoved(pos)], Modifiers::NONE);
+        }
+        self.button(pos, false, PointerButton::Primary);
+    }
+
+    fn step(&mut self) {
+        use Modifiers as M;
+        match self.random.next(30) {
+            0..=9 => self.draw(),
+            10..=12 => {
+                let pos = self.place();
+                let right = self.random.next(6) == 0;
+                self.log.push(format!("click {pos:?} right {right}"));
+                let button = if right {
+                    PointerButton::Secondary
+                } else {
+                    PointerButton::Primary
+                };
+                self.button(pos, true, button);
+                self.button(pos, false, button);
+            }
+            13..=16 => {
+                let keys = [
+                    Key::P,
+                    Key::K,
+                    Key::H,
+                    Key::E,
+                    Key::L,
+                    Key::L,
+                    Key::S,
+                    Key::T,
+                    Key::V,
+                    Key::Delete,
+                    Key::Escape,
+                    Key::Home,
+                    Key::End,
+                    Key::PageDown,
+                    Key::PageUp,
+                    Key::Enter,
+                    Key::Tab,
+                    Key::Backspace,
+                ];
+                let key = keys[self.random.next(keys.len())];
+                let shift = self.random.next(4) == 0;
+                self.press(key, if shift { M::SHIFT } else { M::NONE });
+            }
+            17..=21 => {
+                let keys = [
+                    (Key::Z, M::COMMAND),
+                    (Key::Z, M::COMMAND),
+                    (Key::Z, M::COMMAND | M::SHIFT),
+                    (Key::Y, M::COMMAND),
+                    (Key::A, M::COMMAND),
+                    (Key::D, M::COMMAND),
+                    (Key::Plus, M::COMMAND),
+                    (Key::Minus, M::COMMAND),
+                    (Key::Num0, M::COMMAND),
+                    (Key::Enter, M::COMMAND),
+                    (Key::N, M::COMMAND),
+                ];
+                let (key, modifiers) = keys[self.random.next(keys.len())];
+                self.press(key, modifiers);
+            }
+            22 => {
+                self.log.push("type".into());
+                self.show(vec![Event::Text("Tiếng Việt ".into())], M::NONE);
+            }
+            23 | 24 => {
+                let delta = vec2(
+                    self.random.within(-200., 200.),
+                    self.random.within(-900., 900.),
+                );
+                let modifiers = if self.random.next(3) == 0 {
+                    M::COMMAND
+                } else {
+                    M::NONE
+                };
+                self.log.push(format!("wheel {delta:?} {modifiers:?}"));
+                let unit = egui::MouseWheelUnit::Point;
+                let wheel = Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                };
+                self.show(vec![wheel], modifiers);
+            }
+            25 => {
+                let size = self.random.next(300) + 1;
+                self.log.push(format!("picture {size}"));
+                let pixels = vec![90; size * 40 * 4];
+                let picture = import_image_rgba(size, 40, pixels).unwrap();
+                self.app.insert_image(picture);
+            }
+            26 => {
+                self.size = vec2(
+                    self.random.within(760., 1600.),
+                    self.random.within(530., 1000.),
+                );
+                self.log.push(format!("window {:?}", self.size));
+                self.show(vec![], M::NONE);
+            }
+            27 => {
+                let n = self.app.notes.len();
+                match self.random.next(4) {
+                    0 if n > 3 => {
+                        let i = self.random.next(n);
+                        self.log.push(format!("delete note {i} of {n}"));
+                        self.app.delete_note(i);
+                    }
+                    1 => {
+                        self.log.push("new note".into());
+                        self.app.create_note("new".into(), PageTemplate::Dots);
+                    }
+                    _ => {
+                        let i = self.random.next(n);
+                        self.log.push(format!("open note {i} of {n}"));
+                        self.app.switch_note(i);
+                    }
+                }
+            }
+            28 => {
+                self.log.push("ruler, color, width".into());
+                self.app.ruler = !self.app.ruler;
+                self.app.width = f64::from(self.random.within(1., 24.));
+                self.app.eraser_width = f64::from(self.random.within(2., 100.));
+                self.app.pressure = !self.app.pressure;
+            }
+            _ => {
+                self.log.push("layers".into());
+                if !self.app.selection.is_empty() {
+                    let front = self.random.next(2) == 0;
+                    self.app.layer_selection(front);
+                }
+            }
+        }
+        // These windows lead to windows of the system.
+        self.app.export_modal.open = false;
+        self.app.backup.dialog_open = false;
+        self.show(vec![], M::NONE);
+    }
+
+    fn check(&mut self) {
+        let app = &mut self.app;
+        let pages = app.current_note().pages.len();
+        assert!(app.current_page_idx < pages);
+        assert!(app.drawing.is_none(), "a lifted pointer ends every gesture");
+        for note in &app.notes {
+            let ids: Vec<_> = note.pages.iter().flat_map(|p| &p.items).collect();
+            let unique: std::collections::HashSet<_> = ids.iter().map(|it| it.id()).collect();
+            assert_eq!(ids.len(), unique.len(), "every item has its own id");
+        }
+
+        // What is on the screen is what a new drawing of the page would show.
+        let idx = app.current_page_idx;
+        app.commit_text_edit();
+        self.show(vec![], Modifiers::NONE);
+        let app = &mut self.app;
+        let page = app.current_page().clone();
+        let view = app.views.get_mut(&idx).unwrap();
+        let shown = view.surface.dry.clone();
+        let resources = &mut app.resources;
+        view.surface
+            .rebuild_dry_with_resources(&page, resources, true);
+        let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 2;
+        let wrong = shown.data().iter().zip(view.surface.dry.data());
+        let wrong = wrong.filter(differs).count();
+        assert_eq!(wrong, 0, "bytes of the page picture are out of date");
+
+        // Undo and redo lead back to the same note.
+        let now = content(app.current_note());
+        if app.history.can_undo() {
+            app.undo();
+            app.redo();
+            assert!(content(app.current_note()) == now, "undo and redo");
+        }
+
+        // Saved notes are the same in the library and in a file.
+        app.save_pending();
+        assert_eq!(app.save_error, None);
+        let saved = app.store.as_ref().unwrap().load_all().unwrap();
+        assert_eq!((saved.skipped, saved.notes.len()), (0, app.notes.len()));
+        for (note, _) in &saved.notes {
+            let idx = app.notes.iter().position(|n| n.id == note.id).unwrap();
+            let open = app.complete_note(idx).unwrap();
+            assert!(content(note) == content(&open), "the library");
+        }
+        let path = std::env::temp_dir().join(format!("freeink-monkey-{}.freeink", new_id()));
+        save_note_file(&path, app.current_note()).unwrap();
+        let file = load_freeink_file(&path);
+        std::fs::remove_file(&path).unwrap();
+        let ValidatedBackup::Note(file) = file.unwrap() else {
+            panic!("not a note");
+        };
+        assert!(content(&file) == now, "the .freeink file");
+        let options = freeink_io::PdfExportOptions {
+            include_background: true,
+        };
+        let text = app.resources.text.get_mut();
+        freeink_io::create_vector_pdf(&page_of(&file, idx), text, options).unwrap();
+    }
+}
+
+fn page_of(note: &Note, idx: usize) -> Vec<Page> {
+    vec![note.pages[idx].clone()]
+}
+
+#[test]
+fn random_use_neither_fails_nor_loses_anything() {
+    let seeds = std::env::var("FREEINK_MONKEY").unwrap_or("1-2".into());
+    let (first, last) = seeds.split_once('-').expect("such as 1-100");
+    for seed in first.parse::<u64>().unwrap()..=last.parse().unwrap() {
+        let ctx = egui::Context::default();
+        let app = app();
+        crate::ui::configure(&ctx, &app.resources);
+        let mut monkey = Monkey {
+            app,
+            ctx,
+            frame: eframe::Frame::_new_kittest(),
+            random: Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)),
+            size: vec2(1420., 920.),
+            time: 0.,
+            down: false,
+            log: Vec::new(),
+        };
+        monkey.show(vec![], Modifiers::NONE);
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for step in 1..=300 {
+                monkey.step();
+                if step % 50 == 0 {
+                    monkey.check();
+                }
+            }
+        }));
+        if let Err(problem) = done {
+            let from = monkey.log.len().saturating_sub(25);
+            eprintln!("Seed {seed}, step {}. The last ones:", monkey.log.len());
+            eprintln!("{}", monkey.log[from..].join("\n"));
+            std::panic::resume_unwind(problem);
+        }
+    }
+}

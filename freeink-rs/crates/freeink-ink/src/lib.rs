@@ -80,11 +80,11 @@ pub struct RawSample {
     pub y: f64,
     #[serde(default = "default_pressure")]
     pub p: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub tx: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub ty: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub twist: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub t: Option<f64>,
@@ -92,6 +92,10 @@ pub struct RawSample {
 
 const fn default_pressure() -> f64 {
     0.5
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 impl RawSample {
@@ -104,6 +108,17 @@ impl RawSample {
             ty: 0.0,
             twist: 0.0,
             t: None,
+        }
+    }
+
+    /// Without the digits that no screen or printer can show, which make notes twice as large.
+    pub fn rounded(self) -> Self {
+        let round = |v: f64, steps: f64| (v * steps).round() / steps;
+        Self {
+            x: round(self.x, 1e3),
+            y: round(self.y, 1e3),
+            p: round(self.p, 1e4),
+            ..self
         }
     }
 

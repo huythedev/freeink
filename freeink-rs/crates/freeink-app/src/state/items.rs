@@ -158,6 +158,7 @@ impl FreeInkApp {
             width: self.eraser_width,
             points: pts
                 .into_iter()
+                .map(RawSample::rounded)
                 .map(|p| freeink_core::model::MaskPoint { x: p.x, y: p.y })
                 .collect(),
             aspect: None,

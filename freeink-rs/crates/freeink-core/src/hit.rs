@@ -272,6 +272,7 @@ pub fn move_item(item: &mut Item, dx: f64, dy: f64) {
             for p in points {
                 p.x += dx;
                 p.y += dy;
+                *p = p.rounded();
             }
         }
         Item::Shape { x, y, x2, y2, .. } => {

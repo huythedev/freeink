@@ -114,6 +114,7 @@ pub fn import_docx_file(path: &Path, engine: &mut TextEngine) -> Result<Note, Io
         created: now_ms,
         modified: now_ms,
         pages,
+        closed: None,
     })
 }
 

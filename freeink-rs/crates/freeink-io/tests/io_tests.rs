@@ -172,12 +172,17 @@ fn a_save_writes_only_the_pages_that_changed() {
     )
     .unwrap();
     let load = |store: &NotebookStore| store.load_all().unwrap().notes.remove(0).0;
-    let mut note = {
-        let old = load(&store);
-        assert_eq!(old, note);
-        old
-    };
-    store.save_note(&note, None).unwrap();
+    assert_eq!(load(&store), note);
+    // It gets a new name while it is closed.
+    let (mut closed, _) = store.list().unwrap().notes.remove(0);
+    assert_eq!(closed.closed, Some((4, PageTemplate::Ruled)));
+    assert!(closed.pages.is_empty());
+    closed.title = "New name".into();
+    note.title = "New name".into();
+    store.save_note(&closed, None).unwrap();
+    store.open_note(&mut closed).unwrap();
+    assert_eq!(closed, note);
+    let mut note = closed;
     let reopened = || load(&NotebookStore::open_path(&path).unwrap());
     assert_eq!(reopened(), note);
 

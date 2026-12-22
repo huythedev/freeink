@@ -397,7 +397,7 @@ impl FreeInkApp {
         if is_new_library {
             app.persist_current_note();
         }
-        app.load_current_pdfs();
+        app.activate_note(current_note_idx);
         for file in startup_files {
             app.import_path(&file);
         }

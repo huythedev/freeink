@@ -282,7 +282,11 @@ pub struct Note {
     pub created: i64,
     #[serde(default)]
     pub modified: i64,
+    /// Never empty, except while the note is closed: then they are only in the library.
     pub pages: Vec<Page>,
+    /// How many pages a closed note has, and the paper of the first.
+    #[serde(skip)]
+    pub closed: Option<(usize, PageTemplate)>,
 }
 
 impl Note {
@@ -293,7 +297,15 @@ impl Note {
             created: now_ms,
             modified: now_ms,
             pages: vec![Page::new(template)],
+            closed: None,
         }
+    }
+
+    /// The number of pages and the paper of the first, also of a closed note.
+    pub fn summary(&self) -> (usize, PageTemplate) {
+        let first = self.pages.first().map(|p| p.template);
+        let open = first.map(|paper| (self.pages.len(), paper));
+        open.or(self.closed).unwrap_or_default()
     }
 
     /// The PDFs behind the pages, as far as they are in memory.

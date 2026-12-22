@@ -95,17 +95,19 @@ impl FreeInkApp {
         else {
             return;
         };
+        // One damaged note must not stop the others from being backed up.
         let notes: Vec<Note> = (0..self.notes.len())
-            .map(|i| self.complete_note(i))
+            .filter_map(|i| self.complete_note(i).ok())
             .collect();
+        let damaged = self.notes.len() - notes.len();
         match save_library_backup(&path, &notes) {
             Ok(()) => {
-                let count = self.notes.len();
-                self.show_toast(
-                    self.tf("Backed up {count} notes", "count", count),
-                    Some(path),
-                    None,
-                );
+                let mut message = self.tf("Backed up {count} notes", "count", notes.len());
+                if damaged > 0 {
+                    let left_out = "{count} damaged notes were left out";
+                    message = format!("{message} · {}", self.tf(left_out, "count", damaged));
+                }
+                self.show_toast(message, Some(path), None);
             }
             Err(e) => self.show_toast(format!("Backup failed: {e}"), None, None),
         }
@@ -144,7 +146,9 @@ impl FreeInkApp {
                         .and_then(|id| self.linked_files.get(id))
                         .is_some_and(|l| l.path == path)
                 }) {
-                    self.switch_note(idx);
+                    if !self.switch_note(idx) {
+                        return;
+                    }
                     self.reload_linked(path);
                     let title = self.notes[idx].title.clone();
                     self.show_toast(
@@ -188,8 +192,8 @@ impl FreeInkApp {
                             self.unsaved.extend(n.id.clone());
                             self.notes.insert(0, n);
                         }
-                        self.activate_note(0);
                         self.save_pending();
+                        self.activate_note(0);
                         self.show_toast(
                             self.tf("Restored {count} notes from backup", "count", count),
                             None,

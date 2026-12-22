@@ -607,4 +607,6 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 }
 
 #[cfg(test)]
+mod monkey;
+#[cfg(test)]
 mod tests;

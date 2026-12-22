@@ -220,6 +220,13 @@ pub fn tr(lang: Language, key: &str) -> String {
         "{count} damaged notes could not be opened. They were left untouched in the database." => {
             "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trong cơ sở dữ liệu."
         }
+        "This note is damaged. It stays untouched in the library." => {
+            "Ghi chú này bị hỏng. Nó vẫn được giữ nguyên trong thư viện."
+        }
+        "The library is damaged. Restart FreeInk to go back to its last good copy." => {
+            "Thư viện bị hỏng. Hãy mở lại FreeInk để quay về bản sao tốt gần nhất."
+        }
+        "{count} damaged notes were left out" => "đã bỏ qua {count} ghi chú bị hỏng",
         "Could not save notes before updating" => "Không thể lưu ghi chú trước khi cập nhật",
         "Saved to {file}" => "Đã lưu vào {file}",
         "Saved \"{file}\"" => "Đã lưu \"{file}\"",

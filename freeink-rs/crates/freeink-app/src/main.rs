@@ -489,6 +489,7 @@ mod tests {
             "tr_fmt(app.lang,\"",
             "show_toast(\"",
             "Invalid(\"",
+            "Damaged(\"",
             "Invalid(format!(\"",
             "Image(\"",
             "Pdf(\"",

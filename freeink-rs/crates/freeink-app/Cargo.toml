@@ -41,3 +41,4 @@ winresource = "0.1"
 
 [dev-dependencies]
 lopdf.workspace = true
+rusqlite.workspace = true
