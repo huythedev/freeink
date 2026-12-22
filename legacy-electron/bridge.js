@@ -2,7 +2,7 @@
 /** Moves people from this Electron app to the native FreeInk that ships inside it.
  * Once: copy every note to a folder, start the native app on it, wait until its window works and
  * it has saved the notes. After that this app only starts the native one.
- * The old notes are never changed or deleted. If anything fails, the old editor opens as before.
+ * The old notes are never changed or deleted. If anything fails, it can be tried again.
  */
 const fs=require('node:fs');
 const path=require('node:path');
@@ -17,12 +17,10 @@ function writeSafely(file,text){
 function readJson(file){try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return null}}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-function createBridge({bundled,home,userData,version}){
+function createBridge({bundled,home,userData}){
   const program=path.join(home,path.basename(bundled));
   const stateFile=path.join(userData,'native-app.json');
   const folder=path.join(userData,'notes-for-native-app');
-  let state=readJson(stateFile);
-  const remember=status=>{state={status,version};writeSafely(stateFile,JSON.stringify(state))};
   /** The native app updates itself, so an existing copy may be newer than the bundled one. */
   function install(){
     if(fs.existsSync(program))return;
@@ -35,12 +33,10 @@ function createBridge({bundled,home,userData,version}){
     child.unref();return {child,ended};
   }
   return {
-    get moved(){return state?.status==='moved'},
-    /** Not again after a failure of this version: the old editor should open at once. */
-    get shouldMove(){return fs.existsSync(bundled)&&state?.status!=='moved'&&!(state?.status==='failed'&&state.version===version)},
+    get moved(){return readJson(stateFile)?.status==='moved'},
     folder,
-    giveUp(){remember('failed')},
-    finish(){remember('moved')},
+    /** The native installer reads this, too (freeink-rs/installer/windows.iss). */
+    finish(){writeSafely(stateFile,JSON.stringify({status:'moved'}))},
     /** False when the native app does not start. It answers 0 if its window was already open. */
     async start(files,patience=5000){
       try{install()}catch(error){console.error(error);if(!fs.existsSync(program))return false}

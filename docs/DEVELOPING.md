@@ -20,7 +20,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | Folder | What belongs there |
 | --- | --- |
 | [freeink-rs](../freeink-rs/) | The app: its code in `crates/`, the Windows installer, test scripts and the reference data in `fixtures/` |
-| [legacy-electron](../legacy-electron/) | The old Electron app, kept only so that its users can update. No new features. |
+| [legacy-electron](../legacy-electron/) | Moves the notes of the old Electron app to this one, so that its users can update |
 | [docs](.) | Everything written for people, except the README |
 | [assets](../assets/) | The logo |
 
@@ -64,7 +64,7 @@ Inside `freeink-app/src`:
 
 ## Electron compatibility
 
-[legacy-electron](../legacy-electron/) supports old notebooks and Windows upgrades. [bridge.js](../legacy-electron/bridge.js) copies the notes of the old app into a migration folder and starts the native app. [bridge-page.js](../legacy-electron/bridge-page.js) reads the old browser storage. The old editor opens again if that fails, so nobody loses notes. Preserve the old profile, origin, installer IDs and original notes.
+[legacy-electron](../legacy-electron/README.md) moves the notes of the old app to the native one. It has no editor. If moving fails, people can try again or install 1.0.1. Preserve the old profile, origin, installer IDs and original notes.
 
 For changes to that path, run these checks with Node.js 22.
 
@@ -76,6 +76,6 @@ npm test
 
 Releases normally reuse the installers that were built from this folder before. See the **bridge** option in the [release checklist](GITHUB-RELEASES.md#test-and-publish). When nobody updates from the old app any more, delete the folder, its workflow, `state/old_notes.rs` and the bridge steps of the release.
 
-The [golden fixtures](../freeink-rs/fixtures/) capture the reference JavaScript behavior. Regenerate them with `node legacy-electron/scripts/record-rust-fixtures.cjs` only after an intentional reference change. Review the diff and rerun the Rust tests.
+The [golden fixtures](../freeink-rs/fixtures/) capture how the old JavaScript editor drew and erased. They were recorded at the [1.2.0 tag](https://github.com/huythedev/freeink/tree/v1.2.0/legacy-electron/scripts). Do not change them to make a test pass.
 
-[Legacy editor](../legacy-electron/README.md) · [Performance checks](PERFORMANCE-AUDIT.md) · [Website](https://github.com/huythedev/freeink/tree/gh-pages)
+[Performance checks](PERFORMANCE-AUDIT.md) · [Website](https://github.com/huythedev/freeink/tree/gh-pages)

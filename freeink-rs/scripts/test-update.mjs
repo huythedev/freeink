@@ -75,17 +75,20 @@ function sampleNotes(){
 }
 const shape=note=>[note.title,note.created,note.modified,note.pages.map(p=>[p.template,p.items.map(i=>[i.kind,i.points?.length??i.text??i.w,i.erasures?.length??0])])];
 
-/** Put the notes in the old app's own database, then let the old app load them itself. */
-async function fill(run,notes){
-  await until('the old editor is ready',()=>run('!!window.__freeinkDebug'));
-  await wait(2500); // its own first save
-  await run(`new Promise((resolve,reject)=>{
+/** Code for a page of the old app that puts the notes in its database. */
+const store=notes=>`new Promise((resolve,reject)=>{
     const request=indexedDB.open('freeink-notebooks',1);request.onerror=()=>reject(request.error);
+    request.onupgradeneeded=()=>request.result.createObjectStore('app');
     request.onsuccess=()=>{const tx=request.result.transaction('app','readwrite'),store=tx.objectStore('app'),notes=${JSON.stringify(notes)};
       for(const note of notes)store.put(note,'note:'+note.id);
       store.put({schemaVersion:3,noteIds:notes.map(n=>n.id),currentId:'note-2'},'library-index');
       localStorage.setItem('freeink-ui-language','vi');
-      tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error)}})`);
+      tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error)}})`;
+/** The old app then loads them itself. */
+async function fill(run,notes){
+  await until('the old editor is ready',()=>run('!!window.__freeinkDebug'));
+  await wait(2500); // its own first save
+  await run(store(notes));
   await run('setTimeout(()=>location.reload(),50),true');await wait(3000);
   const count=await until('the old app loads the notes',()=>run('window.__freeinkDebug?.getState().noteCount'));
   assert.equal(count,notes.length);
@@ -257,14 +260,24 @@ async function bridge([program]){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'freeink-home-')),data=path.join(home,'old');
   const env={...process.env,HOME:home,CFFIXED_USER_HOME:home,LOCALAPPDATA:path.join(home,'Local')};
   const electron=createRequire(path.join(oldApp,'package.json'))('electron');
-  const start=()=>spawn(electron,['.',`--user-data-dir=${data}`,'--remote-debugging-port=9222'],{cwd:oldApp,env,stdio:'inherit'});
+  const start=main=>spawn(electron,[main,`--user-data-dir=${data}`],{cwd:oldApp,env,stdio:'inherit'});
+  const exit=app=>new Promise(resolve=>app.once('exit',resolve));
   const place=path.join(oldApp,'native');assert(!fs.existsSync(place),'remove legacy-electron/native first');
   const notes=sampleNotes();
-  let app=start();
+  // A page at the address of the old app, whose editor is no longer here.
+  const editor=path.join(home,'editor.cjs');
+  fs.writeFileSync(editor,`const {app,BrowserWindow}=require('electron');app.whenReady().then(async()=>{
+    const {webContents}=new BrowserWindow({show:false});
+    webContents.session.protocol.handle('http',()=>new Response('<p>',{headers:{'Content-Type':'text/html'}}));
+    await webContents.loadURL('http://127.0.0.1:17873/');
+    await webContents.executeJavaScript(${JSON.stringify(store(notes))});
+    webContents.session.flushStorageData();app.quit();
+  }).catch(error=>{console.error(error);app.exit(1)})`);
+  let app=start(editor);
   try{
-    await fill(await connect(9222),notes);app.kill();await wait(1500);
+    assert.equal(await exit(app),0);
     fs.mkdirSync(place);fs.copyFileSync(program,path.join(place,process.platform==='win32'?'FreeInk.exe':'FreeInk'));
-    const began=Date.now();app=start();const ended=new Promise(resolve=>app.once('exit',resolve));
+    const began=Date.now();app=start('.');const ended=exit(app);
     const database=process.platform==='darwin'?path.join(home,'Library/Application Support/org.freeink.FreeInk/freeink.db'):path.join(home,'.local/share/freeink/freeink.db');
     await checkArrived(database,notes);await ended;
     console.log(`Moved in ${((Date.now()-began)/1000).toFixed(1)} s. State:`,fs.readFileSync(path.join(data,'native-app.json'),'utf8'));

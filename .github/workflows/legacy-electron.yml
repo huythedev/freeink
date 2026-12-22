@@ -1,4 +1,4 @@
-name: Old Electron app
+name: Move from the old app
 on:
   push:
     branches: [main]
@@ -26,5 +26,5 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate JavaScript
         run: for file in *.js scripts/*.cjs; do node --check "$file"; done
-      - name: Test editor, storage, file workers and desktop lifecycle
+      - name: Test moving and packaging
         run: npm test

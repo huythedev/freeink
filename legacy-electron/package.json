@@ -3,22 +3,15 @@
   "productName": "FreeInk",
   "version": "1.2.0",
   "private": true,
-  "description": "Offline-first multilingual handwriting app for Windows and macOS, with vector PDF and GitHub updates",
+  "description": "Moves the notes of the old Electron FreeInk to the native app",
   "license": "MIT",
   "main": "electron.js",
   "scripts": {
     "start": "electron .",
-    "dev": "node server.js",
-    "test": "node scripts/test.cjs",
+    "test": "node tests/bridge.test.cjs && node tests/packaging.test.cjs",
     "release:win": "node scripts/build-windows.cjs"
   },
-  "dependencies": {
-    "pdfjs-dist": "^5.3.93",
-    "electron-updater": "^6.6.2",
-    "mammoth": "^1.9.0"
-  },
   "devDependencies": {
-    "@napi-rs/canvas": "^0.1.100",
     "electron": "^36.0.0",
     "electron-builder": "^26.0.12"
   },
@@ -26,20 +19,11 @@
     "appId": "org.freeink.prototype",
     "productName": "FreeInk",
     "files": [
-      "**/*",
-      "!dist/**",
-      "!native/**",
-      "!tests/**",
-      "!scripts/**",
-      "!*.md",
-      "!node_modules/.cache/**",
-      "!node_modules/@napi-rs/canvas/**",
-      "!node_modules/@napi-rs/canvas-*/**"
-    ],
-    "asarUnpack": [
-      "node_modules/pdfjs-dist/build/**/*",
-      "node_modules/pdfjs-dist/legacy/build/**/*",
-      "node_modules/pdfjs-dist/wasm/**/*"
+      "electron.js",
+      "bridge.js",
+      "bridge-page.js",
+      "bridge.html",
+      "assets/**"
     ],
     "extraResources": [
       {

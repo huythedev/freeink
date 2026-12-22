@@ -9,6 +9,10 @@
       request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
     });
   }
+  const reader=db=>key=>new Promise((resolve,reject)=>{
+    const request=db.transaction('app').objectStore('app').get(key);
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
   const time=value=>Math.round(Number(value))||0;
   window.FreeInkBridge={
     async list(){
@@ -17,14 +21,14 @@
         document.getElementById('title').textContent='Đang chuyển ghi chú sang FreeInk mới…';
         document.getElementById('text').textContent='Việc này chỉ làm một lần. Ghi chú cũ vẫn được giữ nguyên.';
       }
-      const adapter=FreeInkStorage.indexedDbAdapter(await openDatabase());
-      const index=await adapter.read('library-index');
+      const saved=reader(await openDatabase());
+      const index=await saved('library-index');
       if(index?.schemaVersion===3&&Array.isArray(index.noteIds)){
-        ids=index.noteIds;read=id=>adapter.read('note:'+id);
+        ids=index.noteIds;read=id=>saved('note:'+id);
         return {count:ids.length,current:index.currentId??null,lang};
       }
       // Older versions kept everything in one record, or in localStorage when the database failed.
-      const old=await adapter.read('library')||JSON.parse(localStorage.getItem('freeink-backup')||'null');
+      const old=await saved('library')||JSON.parse(localStorage.getItem('freeink-backup')||'null');
       const notes=(old?.notes||[]).filter(note=>note&&Array.isArray(note.pages));
       ids=notes.map((_,i)=>i);read=async i=>notes[i];
       return {count:ids.length,current:old?.currentId??null,lang};
