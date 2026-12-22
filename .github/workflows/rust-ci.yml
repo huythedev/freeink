@@ -71,12 +71,8 @@ jobs:
           retention-days: 7
 
   print-window:
-    name: Print window on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, windows-11-arm]
+    name: Print window of Windows 11
+    runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -89,6 +85,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: print-window-${{ matrix.os }}
+          name: print-window
           path: print-window
           retention-days: 7

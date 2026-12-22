@@ -40,7 +40,7 @@ Hướng dẫn cho **FreeInk 1.1.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 - **Lưu ▸ Lưu thành tệp .freeink…** (`Ctrl + Shift + S`): tệp sửa được, để giữ hoặc chuyển sang máy khác. Sau đó `Ctrl + S` ghi lại vào chính tệp đó.
 - **Lưu ▸ Sao lưu tất cả ghi chú…:** mọi ghi chú trong một tệp. Hãy làm việc này trước khi gỡ FreeInk hoặc đổi máy.
 - **Xuất tệp** (`Ctrl + E`): PDF (nét luôn sắc, trang PDF gốc giữ nguyên), PNG hoặc JPG.
-- **Lưu ▸ In…** (`Ctrl + P`): chọn máy in và số trang. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
+- **Lưu ▸ In…** (`Ctrl + P`): chọn máy in và số trang, có xem trước trang in. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
 
 ### 5. Tệp liên kết và khôi phục
 
@@ -108,7 +108,7 @@ This guide covers **FreeInk 1.1.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 - **Save ▸ Save to .freeink file…** (`Ctrl + Shift + S`): an editable file to keep or take to another computer. After that, `Ctrl + S` writes to the same file.
 - **Save ▸ Back up all notes…:** every note in one file. Do this before you remove FreeInk or change computers.
 - **Export** (`Ctrl + E`): PDF (ink stays sharp, original PDF pages stay as they are), PNG or JPG.
-- **Save ▸ Print…** (`Ctrl + P`): choose the printer and the pages. Each page fits the paper, and wide pages turn by themselves.
+- **Save ▸ Print…** (`Ctrl + P`): choose the printer and the pages, and see them in the preview. Each page fits the paper, and wide pages turn by themselves.
 
 ### 5. Linked files and recovery
 
