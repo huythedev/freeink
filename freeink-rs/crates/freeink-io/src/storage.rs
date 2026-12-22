@@ -22,13 +22,16 @@ pub struct NotebookStore {
 }
 
 impl NotebookStore {
-    pub fn open_default() -> Result<Self, IoError> {
+    pub fn default_dir() -> Result<PathBuf, IoError> {
         let dirs = ProjectDirs::from("org", "freeink", "FreeInk").ok_or_else(|| {
             IoError::Invalid("Could not determine local app data directory".into())
         })?;
-        let data_dir = dirs.data_local_dir();
-        std::fs::create_dir_all(data_dir)?;
-        Self::open_path(data_dir.join("freeink.db"))
+        std::fs::create_dir_all(dirs.data_local_dir())?;
+        Ok(dirs.data_local_dir().to_path_buf())
+    }
+
+    pub fn open_default() -> Result<Self, IoError> {
+        Self::open_path(Self::default_dir()?.join("freeink.db"))
     }
 
     pub fn open_path(path: impl AsRef<Path>) -> Result<Self, IoError> {

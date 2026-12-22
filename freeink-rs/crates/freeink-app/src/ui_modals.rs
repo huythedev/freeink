@@ -430,6 +430,10 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                                     ui.set_max_width(size.size().x.min(width).ceil() + 1.);
                                     ui.add(egui::Label::new(text).wrap());
                                 });
+                                if toast.update && ui.button(app.t("Restart to update")).clicked() {
+                                    app.handle_update_click();
+                                    dismiss = app.should_close_for_update;
+                                }
                                 if let Some(path) = &toast.reveal_path {
                                     if ui.button(app.t("Show in folder")).clicked() {
                                         let _ = opener::reveal(path);

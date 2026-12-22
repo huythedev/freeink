@@ -13,7 +13,6 @@ pub struct PageSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct HistorySnapshot {
-    pub title: String,
     pub pages: Vec<PageSnapshot>,
 }
 

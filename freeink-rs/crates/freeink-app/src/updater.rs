@@ -4,6 +4,7 @@
 //! and safe self-replacement + restart on Windows and macOS.
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,13 @@ use std::time::{Duration, Instant};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GITHUB_REPO: &str = "huythedev/freeink";
+/// Set only by the update test, which serves its own release.
+const GITHUB_API: &str = match option_env!("FREEINK_TEST_UPDATE_API") {
+    Some(url) => url,
+    None => "https://api.github.com",
+};
 const AUTO_CHECK_DELAY: Duration = Duration::from_secs(15);
+const AUTO_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemVer {
@@ -65,6 +72,9 @@ pub struct GhAsset {
     pub browser_download_url: String,
     #[serde(default)]
     pub size: u64,
+    /// Such as "sha256:12ab…".
+    #[serde(default)]
+    pub digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -115,6 +125,7 @@ pub struct UpdateOffer {
     pub release_url: String,
     pub kind: AssetKind,
     pub size: u64,
+    pub digest: Option<String>,
 }
 
 fn match_asset_for_platform(assets: &[GhAsset], platform: TargetPlatform) -> Option<&GhAsset> {
@@ -184,6 +195,7 @@ pub fn pick_best_release(
             release_url: rel.html_url.clone(),
             kind: AssetKind::from_filename(&asset.name),
             size: asset.size,
+            digest: asset.digest.clone(),
         };
         if best.as_ref().is_none_or(|(bver, _)| ver > *bver) {
             best = Some((ver, offer));
@@ -243,7 +255,7 @@ pub enum UpdateStage {
 
 #[derive(Debug, Clone)]
 pub enum UpdaterNotification {
-    Available(UpdateOffer),
+    Available { offer: UpdateOffer, quiet: bool },
     UpToDate { quiet: bool },
     Ready(UpdateOffer),
     Error { message: String, quiet: bool },
@@ -266,8 +278,10 @@ enum WorkerEvent {
 
 pub struct UpdaterController {
     pub stage: UpdateStage,
-    started_at: Instant,
-    auto_checked: bool,
+    /// `None` in development builds, which must not replace themselves.
+    next_check: Option<Instant>,
+    /// The user did not ask, so problems are not worth a message.
+    quiet: bool,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -281,8 +295,8 @@ impl UpdaterController {
     pub fn new() -> Self {
         Self {
             stage: UpdateStage::Idle,
-            started_at: Instant::now(),
-            auto_checked: false,
+            next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
+            quiet: false,
             rx: None,
         }
     }
@@ -294,15 +308,21 @@ impl UpdaterController {
         )
     }
 
+    pub fn next_check_in(&self) -> Option<Duration> {
+        let next = self.next_check?;
+        Some(next.saturating_duration_since(Instant::now()))
+    }
+
     pub fn start_check(&mut self, quiet: bool) {
         if self.is_busy() || matches!(self.stage, UpdateStage::Installing) {
             return;
         }
+        self.quiet = quiet;
         self.stage = UpdateStage::Checking;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         thread::spawn(move || {
-            let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=15");
+            let url = format!("{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page=15");
             let user_agent = format!("FreeInk/{CURRENT_VERSION}");
             let result = (|| -> Result<Option<UpdateOffer>, String> {
                 let resp = ureq::get(&url)
@@ -341,9 +361,14 @@ impl UpdaterController {
                     .map_err(|e| format!("Failed to create temp folder: {e}"))?;
                 let dest = dir.join(&offer.asset_name);
                 let user_agent = format!("FreeInk/{CURRENT_VERSION}");
-                let resp = ureq::get(&offer.download_url)
+                // No limit on the whole download: that would never finish on a slow line.
+                let agent = ureq::AgentBuilder::new()
+                    .timeout_connect(Duration::from_secs(20))
+                    .timeout_read(Duration::from_secs(60))
+                    .build();
+                let resp = agent
+                    .get(&offer.download_url)
                     .set("User-Agent", &user_agent)
-                    .timeout(Duration::from_secs(120))
                     .call()
                     .map_err(|e| format!("Download failed: {e}"))?;
                 let total = resp
@@ -355,6 +380,7 @@ impl UpdaterController {
                 let mut out =
                     File::create(&dest).map_err(|e| format!("Failed to create temp file: {e}"))?;
                 let mut buf = [0u8; 65536];
+                let mut hash = Sha256::new();
                 let mut downloaded: u64 = 0;
                 let mut last_pct: u8 = 0;
                 loop {
@@ -366,6 +392,7 @@ impl UpdaterController {
                     }
                     out.write_all(&buf[..n])
                         .map_err(|e| format!("Write error during download: {e}"))?;
+                    hash.update(&buf[..n]);
                     downloaded += n as u64;
                     if let Some(raw_pct) = downloaded.saturating_mul(100).checked_div(total) {
                         let pct = raw_pct.min(100) as u8;
@@ -379,6 +406,17 @@ impl UpdaterController {
                     .map_err(|e| format!("Failed to flush downloaded file: {e}"))?;
                 if downloaded == 0 {
                     return Err("Downloaded file is empty".into());
+                }
+                if offer.size > 0 && downloaded != offer.size {
+                    return Err("The download is incomplete".into());
+                }
+                let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+                if offer
+                    .digest
+                    .as_ref()
+                    .is_some_and(|d| *d != format!("sha256:{hash}"))
+                {
+                    return Err("The download does not match the release".into());
                 }
                 match offer.kind {
                     AssetKind::Zip => {
@@ -408,12 +446,14 @@ impl UpdaterController {
 
     pub fn poll(&mut self) -> Vec<UpdaterNotification> {
         let mut notices = Vec::new();
-        if !self.auto_checked
-            && matches!(self.stage, UpdateStage::Idle)
-            && self.started_at.elapsed() >= AUTO_CHECK_DELAY
-        {
-            self.auto_checked = true;
-            self.start_check(true);
+        if self.next_check.is_some_and(|t| Instant::now() >= t) {
+            self.next_check = Some(Instant::now() + AUTO_CHECK_EVERY);
+            if matches!(
+                self.stage,
+                UpdateStage::Idle | UpdateStage::UpToDate | UpdateStage::Error(_)
+            ) {
+                self.start_check(true);
+            }
         }
 
         let mut events = Vec::new();
@@ -428,8 +468,14 @@ impl UpdaterController {
                     self.rx = None;
                     match result {
                         Ok(Some(offer)) => {
-                            notices.push(UpdaterNotification::Available(offer.clone()));
+                            notices.push(UpdaterNotification::Available {
+                                offer: offer.clone(),
+                                quiet,
+                            });
                             self.stage = UpdateStage::Available(offer);
+                            if current_platform() != TargetPlatform::Linux {
+                                self.start_download();
+                            }
                         }
                         Ok(None) => {
                             self.stage = UpdateStage::UpToDate;
@@ -467,7 +513,7 @@ impl UpdaterController {
                             self.stage = UpdateStage::Error(message.clone());
                             notices.push(UpdaterNotification::Error {
                                 message,
-                                quiet: false,
+                                quiet: self.quiet,
                             });
                         }
                         _ => {}
@@ -478,6 +524,19 @@ impl UpdaterController {
         notices
     }
 
+    /// Put a downloaded update in place while the app closes, if that needs no question.
+    pub fn apply_on_exit(&mut self) {
+        if let UpdateStage::ReadyToInstall {
+            offer,
+            archive_path,
+        } = &self.stage
+        {
+            if can_swap() {
+                let _ = apply_platform_update(offer, archive_path, false);
+            }
+        }
+    }
+
     pub fn apply_and_restart(&mut self) -> Result<ApplyOutcome, String> {
         let UpdateStage::ReadyToInstall {
             offer,
@@ -486,7 +545,7 @@ impl UpdaterController {
         else {
             return Err("No downloaded update ready to install".into());
         };
-        let outcome = apply_platform_update(&offer, &archive_path)?;
+        let outcome = apply_platform_update(&offer, &archive_path, true)?;
         if matches!(outcome, ApplyOutcome::Restarting) {
             self.stage = UpdateStage::Installing;
         }
@@ -506,11 +565,66 @@ fn dir_is_writable(dir: &Path) -> bool {
     }
 }
 
-#[cfg(target_os = "windows")]
-fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<ApplyOutcome, String> {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
+/// Whether this app can be replaced without the user's help.
+fn can_swap() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    if let Some(app) = find_enclosing_app_bundle(&exe) {
+        return bundle_is_writable(&app);
+    }
+    current_platform() != TargetPlatform::Linux && exe.parent().is_some_and(dir_is_writable)
+}
 
+/// Waits for the app to end, then swaps the files. Paths come as variables: a script cannot
+/// hold letters such as "ễ", which are common in Windows user names.
+#[cfg(target_os = "windows")]
+const SWAP_SCRIPT: &str = "@echo off\r\n\
+for /L %%I in (1,1,60) do (\r\n\
+  tasklist /FI \"PID eq %FREEINK_PID%\" /NH 2>NUL | find \"%FREEINK_PID%\" >NUL || goto swap\r\n\
+  ping -n 2 127.0.0.1 >NUL\r\n\
+)\r\n\
+:swap\r\n\
+del /f /q \"%FREEINK_BAK%\" >NUL 2>&1\r\n\
+move /y \"%FREEINK_CUR%\" \"%FREEINK_BAK%\" >NUL 2>&1 || goto start\r\n\
+move /y \"%FREEINK_NEW%\" \"%FREEINK_CUR%\" >NUL 2>&1 || move /y \"%FREEINK_BAK%\" \"%FREEINK_CUR%\" >NUL 2>&1\r\n\
+:start\r\n\
+if \"%FREEINK_RUN%\"==\"1\" start \"\" \"%FREEINK_CUR%\"\r\n\
+ping -n 2 127.0.0.1 >NUL\r\n\
+del /f /q \"%FREEINK_BAK%\" >NUL 2>&1\r\n\
+rmdir /s /q \"%FREEINK_TMP%\" >NUL 2>&1\r\n";
+
+#[cfg(target_os = "windows")]
+fn swap_when_closed(
+    current: &Path,
+    new: &Path,
+    temp_dir: &Path,
+    pid: u32,
+    relaunch: bool,
+) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+
+    let script = temp_dir.join("apply-update.cmd");
+    fs::write(&script, SWAP_SCRIPT)?;
+    std::process::Command::new("cmd")
+        .raw_arg(format!("/D /C \"\"{}\"\"", script.display()))
+        .env("FREEINK_PID", pid.to_string())
+        .env("FREEINK_CUR", current)
+        .env("FREEINK_BAK", current.with_extension("exe.bak"))
+        .env("FREEINK_NEW", new)
+        .env("FREEINK_TMP", temp_dir)
+        .env("FREEINK_RUN", if relaunch { "1" } else { "0" })
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .spawn()
+}
+
+#[cfg(target_os = "windows")]
+fn apply_platform_update(
+    offer: &UpdateOffer,
+    archive_path: &Path,
+    relaunch: bool,
+) -> Result<ApplyOutcome, String> {
     let temp_dir = archive_path
         .parent()
         .map(Path::to_path_buf)
@@ -545,48 +659,14 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
         return Ok(ApplyOutcome::OpenedExternally(new_exe));
     }
 
-    let pid = std::process::id();
-    let script_path = temp_dir.join("apply-update.cmd");
-    let bak_exe = current_exe.with_extension("exe.bak");
-    let script = format!(
-        "@echo off\r\n\
-set \"PID={pid}\"\r\n\
-set \"CUR={cur}\"\r\n\
-set \"BAK={bak}\"\r\n\
-set \"NEW={new}\"\r\n\
-set \"TMP={tmp}\"\r\n\
-for /L %%I in (1,1,30) do (\r\n\
-  tasklist /FI \"PID eq %PID%\" 2>NUL | findstr /R /C:\"\\<%PID%\\>\" >NUL\r\n\
-  if errorlevel 1 goto swap\r\n\
-  timeout /t 1 /nobreak >NUL\r\n\
-)\r\n\
-:swap\r\n\
-if exist \"%BAK%\" del /f /q \"%BAK%\" >NUL 2>&1\r\n\
-move /y \"%CUR%\" \"%BAK%\" >NUL 2>&1\r\n\
-move /y \"%NEW%\" \"%CUR%\" >NUL 2>&1\r\n\
-if errorlevel 1 (\r\n\
-  if exist \"%BAK%\" move /y \"%BAK%\" \"%CUR%\" >NUL 2>&1\r\n\
-  goto end\r\n\
-)\r\n\
-start \"\" \"%CUR%\"\r\n\
-timeout /t 1 /nobreak >NUL\r\n\
-del /f /q \"%BAK%\" >NUL 2>&1\r\n\
-:end\r\n\
-rmdir /s /q \"%TMP%\" >NUL 2>&1\r\n",
-        pid = pid,
-        cur = current_exe.display(),
-        bak = bak_exe.display(),
-        new = new_exe.display(),
-        tmp = temp_dir.display(),
-    );
-    fs::write(&script_path, script)
-        .map_err(|e| format!("Failed to write update helper script: {e}"))?;
-    let _ = offer;
-    Command::new("cmd")
-        .args(["/C", &script_path.to_string_lossy()])
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .spawn()
-        .map_err(|e| format!("Failed to launch update helper: {e}"))?;
+    swap_when_closed(
+        &current_exe,
+        &new_exe,
+        &temp_dir,
+        std::process::id(),
+        relaunch,
+    )
+    .map_err(|e| format!("Failed to launch update helper: {e}"))?;
     Ok(ApplyOutcome::Restarting)
 }
 
@@ -605,12 +685,22 @@ fn find_enclosing_app_bundle(exe: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
+fn bundle_is_writable(app: &Path) -> bool {
+    // Apps installed by the .pkg belong to root, even inside a writable folder.
+    dir_is_writable(app) && app.parent().is_some_and(dir_is_writable)
+}
+
+#[cfg(target_os = "macos")]
 fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\"'\"'"))
 }
 
 #[cfg(target_os = "macos")]
-fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<ApplyOutcome, String> {
+fn apply_platform_update(
+    offer: &UpdateOffer,
+    archive_path: &Path,
+    relaunch: bool,
+) -> Result<ApplyOutcome, String> {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
@@ -657,7 +747,7 @@ fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<App
             return Err("Update archive does not contain FreeInk.app".into());
         }
         let bak_app = parent.join(".FreeInk.app.bak");
-        let script = if dir_is_writable(parent) {
+        let script = if bundle_is_writable(&app_bundle) {
             format!(
                 "#!/bin/sh\n\
 PID={pid}\n\
@@ -674,12 +764,13 @@ rm -rf \"$BAK\"\n\
 mv \"$APP\" \"$BAK\" || exit 1\n\
 if mv \"$NEW\" \"$APP\"; then\n\
   rm -rf \"$BAK\"\n\
-  open \"$APP\" &\n\
+  [ {run} = 1 ] && open \"$APP\" &\n\
 else\n\
   mv \"$BAK\" \"$APP\"\n\
 fi\n\
 rm -rf \"$TMP\"\n",
                 pid = pid,
+                run = u8::from(relaunch),
                 app = sh_quote(&app_bundle.to_string_lossy()),
                 bak = sh_quote(&bak_app.to_string_lossy()),
                 new = sh_quote(&new_app.to_string_lossy()),
@@ -772,12 +863,13 @@ rm -f \"$BAK\"\n\
 mv \"$CUR\" \"$BAK\" || exit 1\n\
 if mv \"$NEW\" \"$CUR\"; then\n\
   rm -f \"$BAK\"\n\
-  \"$CUR\" >/dev/null 2>&1 &\n\
+  [ {run} = 1 ] && \"$CUR\" >/dev/null 2>&1 &\n\
 else\n\
   mv \"$BAK\" \"$CUR\"\n\
 fi\n\
 rm -rf \"$TMP\"\n",
             pid = pid,
+            run = u8::from(relaunch),
             cur = sh_quote(&current_exe.to_string_lossy()),
             bak = sh_quote(&bak_bin.to_string_lossy()),
             new = sh_quote(&new_bin.to_string_lossy()),
@@ -794,7 +886,11 @@ rm -rf \"$TMP\"\n",
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn apply_platform_update(offer: &UpdateOffer, archive_path: &Path) -> Result<ApplyOutcome, String> {
+fn apply_platform_update(
+    offer: &UpdateOffer,
+    archive_path: &Path,
+    _relaunch: bool,
+) -> Result<ApplyOutcome, String> {
     if archive_path.exists() {
         let _ = opener::reveal(archive_path);
         Ok(ApplyOutcome::OpenedExternally(archive_path.to_path_buf()))
@@ -847,6 +943,7 @@ mod tests {
                     name: "FreeInk-1.3.0-rust-macos-arm64.zip".into(),
                     browser_download_url: "https://example/draft.zip".into(),
                     size: 100,
+                    digest: None,
                 }],
             },
             GhRelease {
@@ -858,6 +955,7 @@ mod tests {
                     name: "FreeInk-1.2.0-x64.exe".into(),
                     browser_download_url: "https://example/e.exe".into(),
                     size: 100,
+                    digest: None,
                 }],
             },
             GhRelease {
@@ -870,21 +968,25 @@ mod tests {
                         name: "FreeInk-1.0.2-rust-macos-arm64.pkg".into(),
                         browser_download_url: "https://example/mac.pkg".into(),
                         size: 200,
+                        digest: None,
                     },
                     GhAsset {
                         name: "FreeInk-1.0.2-rust-macos-arm64.zip".into(),
                         browser_download_url: "https://example/mac.zip".into(),
                         size: 180,
+                        digest: None,
                     },
                     GhAsset {
                         name: "FreeInk-1.0.2-rust-windows-x64.zip".into(),
                         browser_download_url: "https://example/win.zip".into(),
                         size: 190,
+                        digest: None,
                     },
                     GhAsset {
                         name: "FreeInk-1.0.2-rust-windows-x64.exe".into(),
                         browser_download_url: "https://example/win.exe".into(),
                         size: 210,
+                        digest: None,
                     },
                 ],
             },
@@ -909,11 +1011,13 @@ mod tests {
                     name: "FreeInk-1.1.0-rust-macos-arm64.pkg".into(),
                     browser_download_url: "https://example/mac.pkg".into(),
                     size: 200,
+                    digest: None,
                 },
                 GhAsset {
                     name: "FreeInk-1.1.0-rust-windows-x64.zip".into(),
                     browser_download_url: "https://example/win.zip".into(),
                     size: 190,
+                    digest: None,
                 },
             ],
         }];
@@ -952,6 +1056,29 @@ mod tests {
                 .unwrap();
         assert!(found);
         assert_eq!(fs::read(&dest).unwrap(), b"binary-bytes");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_swaps_the_program_after_it_ends() {
+        let dir = std::env::temp_dir().join(format!("cập nhật & thử {}", uuid::Uuid::new_v4()));
+        let temp = dir.join("tải về (1)");
+        fs::create_dir_all(&temp).unwrap();
+        let (cur, new) = (dir.join("FreeInk.exe"), temp.join("mới.exe"));
+        fs::write(&cur, "old").unwrap();
+        fs::write(&new, "new").unwrap();
+        let mut app = std::process::Command::new("ping")
+            .args(["-n", "3", "127.0.0.1"])
+            .spawn()
+            .unwrap();
+        let mut swap = swap_when_closed(&cur, &new, &temp, app.id(), false).unwrap();
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(fs::read(&cur).unwrap(), b"old", "swapped while running");
+        app.wait().unwrap();
+        swap.wait().unwrap();
+        assert_eq!(fs::read(&cur).unwrap(), b"new");
+        assert!(!temp.exists() && !cur.with_extension("exe.bak").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

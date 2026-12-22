@@ -18,6 +18,7 @@ use freeink_render::{
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -76,7 +77,28 @@ pub struct ToastItem {
     pub message: String,
     pub reveal_path: Option<PathBuf>,
     pub open_path: Option<PathBuf>,
+    /// Offer to restart into the downloaded update.
+    pub update: bool,
     pub expires_at: Instant,
+}
+
+/// Names the notes in a folder that the old Electron app wrote for this one.
+pub const OLD_LIBRARY: &str = "library.json";
+
+#[derive(Deserialize)]
+struct OldLibrary {
+    notes: Vec<OldNote>,
+    current: Option<String>,
+    lang: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OldNote {
+    file: String,
+    id: String,
+    title: String,
+    created: i64,
+    modified: i64,
 }
 
 pub struct TextEditSession {
@@ -292,6 +314,12 @@ pub struct FreeInkApp {
     pub save_error: Option<String>,
     pub toast: Option<ToastItem>,
 
+    /// Files that later starts of the app were asked to open.
+    pub open_requests: Option<Receiver<Vec<PathBuf>>>,
+    pub instance: Option<crate::instance::Instance>,
+    /// Where and what to tell the old app about its notes.
+    pub old_notes_report: Option<(PathBuf, String)>,
+
     pub updater: crate::updater::UpdaterController,
     pub should_close_for_update: bool,
 
@@ -492,6 +520,9 @@ impl FreeInkApp {
             save_due: None,
             save_error: None,
             toast: None,
+            open_requests: None,
+            instance: None,
+            old_notes_report: None,
             updater: crate::updater::UpdaterController::new(),
             should_close_for_update: false,
             command_at: None,
@@ -585,6 +616,7 @@ impl FreeInkApp {
             message,
             reveal_path: reveal,
             open_path: open,
+            update: false,
             expires_at: Instant::now() + Duration::from_secs(dur),
         });
     }
@@ -592,7 +624,6 @@ impl FreeInkApp {
     pub fn snapshot(&self) -> HistorySnapshot {
         let n = self.current_note();
         HistorySnapshot {
-            title: n.title.clone(),
             pages: n
                 .pages
                 .iter()
@@ -628,7 +659,6 @@ impl FreeInkApp {
 
     fn restore_snapshot(&mut self, snap: HistorySnapshot) {
         let n = self.current_note_mut();
-        n.title = snap.title;
         n.pages = snap
             .pages
             .into_iter()
@@ -1003,13 +1033,21 @@ impl FreeInkApp {
             return;
         }
         self.finish_edits();
-        let removed = self.notes.remove(idx);
-        if let Some(id) = removed.id {
+        if let (Ok(st), Some(id)) = (&self.store, &self.notes[idx].id) {
+            if let Err(e) = st.delete_note(id) {
+                self.show_toast(e.to_string(), None, None);
+                return; // or it would come back at the next start
+            }
+        }
+        if let Some(id) = self.notes.remove(idx).id {
             self.linked_files.remove(&id);
             self.unsaved.remove(&id);
-            if let Ok(st) = &self.store {
-                let _ = st.delete_note(&id);
-            }
+        }
+        if idx != self.current_note_idx {
+            // Another note stays open where it was.
+            self.current_note_idx -= usize::from(idx < self.current_note_idx);
+            self.show_toast(self.t("Note deleted"), None, None);
+            return;
         }
         if self.notes.is_empty() {
             self.notes.push(Note::new(
@@ -1212,6 +1250,13 @@ impl FreeInkApp {
             return;
         };
         let trimmed = sess.text.trim();
+        let same = |it: &Arc<Item>| {
+            it.id() == sess.item_id.as_deref()
+                && matches!(&**it, Item::Text { text, .. } if *text == sess.text)
+        };
+        if sess.item_id.is_some() && self.current_page().items.iter().any(same) {
+            return; // opened and closed without a change
+        }
         if let Some(existing_id) = sess.item_id {
             self.push_history();
             let page = self.current_page_mut();
@@ -1364,6 +1409,10 @@ impl FreeInkApp {
 
     pub fn import_path(&mut self, path: &Path) {
         self.commit_text_edit();
+        if path.join(OLD_LIBRARY).is_file() {
+            self.import_old_notes(path);
+            return;
+        }
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -1454,6 +1503,121 @@ impl FreeInkApp {
                 None,
             ),
         }
+    }
+
+    /// Take over the notes of the old Electron app. Doing it again adds only what changed since.
+    fn import_old_notes(&mut self, dir: &Path) {
+        let library = std::fs::read(dir.join(OLD_LIBRARY)).map_err(|e| e.to_string());
+        let library = library.and_then(|json| {
+            serde_json::from_slice::<OldLibrary>(&json).map_err(|e| e.to_string())
+        });
+        let mut moved = 0;
+        let mut failed = Vec::new();
+        let error = match library {
+            Ok(library) => {
+                moved = self.add_old_notes(dir, library, &mut failed);
+                self.save_error.clone()
+            }
+            Err(e) => Some(e),
+        };
+        let report = serde_json::json!({ "moved": moved, "failed": failed, "error": error });
+        self.old_notes_report = Some((dir.join("result.json"), report.to_string()));
+        if let Some(e) = error {
+            self.show_toast(format!("Save failed: {e}"), None, None);
+        } else {
+            let text = "{count} notes moved from the old FreeInk";
+            self.show_toast(self.tf(text, "count", moved), None, None);
+        }
+    }
+
+    fn add_old_notes(
+        &mut self,
+        dir: &Path,
+        library: OldLibrary,
+        failed: &mut Vec<String>,
+    ) -> usize {
+        self.finish_edits();
+        let store = self.store.as_ref().ok();
+        let meta = |key: &str| store.and_then(|st| st.get_meta(key).ok()?);
+        // When each old note was last changed at the time it was taken over.
+        let mut seen: HashMap<String, i64> = meta("old_notes")
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        if meta("settings").is_none() {
+            self.lang = Language::from_code(library.lang.as_deref().unwrap_or("en"));
+        }
+        let untouched_welcome = matches!(self.notes.as_slice(),
+            [n] if n.title == "Welcome to FreeInk" && n.created == n.modified);
+        let open = self.current_note().id.clone();
+        let mut current = None;
+        let mut moved = 0;
+        for old in library.notes.into_iter().rev() {
+            if seen.get(&old.id) == Some(&old.modified) {
+                continue;
+            }
+            let name = Path::new(&old.file).file_name().unwrap_or_default();
+            let mut note = match load_freeink_file(&dir.join(name)) {
+                Ok(ValidatedBackup::Note(note)) => note,
+                Ok(_) => continue,
+                Err(e) => {
+                    failed.push(format!("{}: {e}", old.title));
+                    continue;
+                }
+            };
+            // A note that was taken over before and changed in the old app since is a second note.
+            let taken = |n: &Note| n.id.as_deref() == Some(old.id.as_str());
+            let id = if seen.contains_key(&old.id) || self.notes.iter().any(taken) {
+                new_id()
+            } else {
+                old.id.clone()
+            };
+            if library.current.as_ref() == Some(&old.id) {
+                current = Some(id.clone());
+            }
+            note.id = Some(id.clone());
+            note.created = old.created;
+            note.modified = old.modified;
+            self.unsaved.insert(id);
+            self.notes.insert(0, note);
+            seen.insert(old.id, old.modified);
+            moved += 1;
+        }
+        if moved == 0 {
+            return 0;
+        }
+        self.save_pending();
+        if self.save_error.is_none() {
+            if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&seen)) {
+                let _ = st.set_meta("old_notes", &json);
+            }
+            if untouched_welcome {
+                if let (Ok(st), Some(id)) = (&self.store, self.notes.pop().and_then(|n| n.id)) {
+                    let _ = st.delete_note(&id);
+                }
+            }
+        }
+        let show = current.or(open);
+        let idx = self.notes.iter().position(|n| n.id == show);
+        self.activate_note(idx.unwrap_or(0));
+        moved
+    }
+
+    /// Save before the window closes. If that fails, ask before anything is lost.
+    pub fn may_close(&mut self) -> bool {
+        self.commit_text_edit();
+        self.save_pending();
+        if self.save_error.is_none() {
+            return true;
+        }
+        let answer = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("FreeInk")
+            .set_description(
+                self.t("Your latest changes could not be saved. Close anyway and lose them?"),
+            )
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show();
+        answer == rfd::MessageDialogResult::Yes
     }
 
     pub fn open_export_modal(&mut self) {
@@ -1683,12 +1847,14 @@ impl FreeInkApp {
         let notices = self.updater.poll();
         for notice in notices {
             match notice {
-                crate::updater::UpdaterNotification::Available(offer) => {
-                    self.show_toast(
-                        self.tf("FreeInk {version} is available", "version", offer.version),
-                        None,
-                        None,
-                    );
+                crate::updater::UpdaterNotification::Available { offer, quiet } => {
+                    if !quiet {
+                        self.show_toast(
+                            self.tf("FreeInk {version} is available", "version", offer.version),
+                            None,
+                            None,
+                        );
+                    }
                 }
                 crate::updater::UpdaterNotification::UpToDate { quiet } => {
                     if !quiet {
@@ -1696,11 +1862,12 @@ impl FreeInkApp {
                     }
                 }
                 crate::updater::UpdaterNotification::Ready(offer) => {
-                    self.show_toast(
-                        format!("{} (v{})", self.t("Update ready to install"), offer.version),
-                        None,
-                        None,
-                    );
+                    let text = "FreeInk {version} is ready. It installs when you close the app.";
+                    self.show_toast(self.tf(text, "version", offer.version), None, None);
+                    if let Some(toast) = &mut self.toast {
+                        toast.update = true;
+                        toast.expires_at = Instant::now() + Duration::from_secs(15);
+                    }
                 }
                 crate::updater::UpdaterNotification::Error { message, quiet } => {
                     if !quiet {
@@ -1715,6 +1882,8 @@ impl FreeInkApp {
         }
         if self.updater.is_busy() {
             ctx.request_repaint_after(Duration::from_millis(120));
+        } else if let Some(wait) = self.updater.next_check_in() {
+            ctx.request_repaint_after(wait);
         }
     }
 
@@ -2507,5 +2676,126 @@ mod tests {
         app.commit_text_edit();
         assert_eq!(app.current_page().items.len(), count);
         assert!(has_text(app.current_note(), "edited"));
+    }
+
+    #[test]
+    fn undo_keeps_a_new_title_and_looking_at_text_changes_nothing() {
+        let mut app = app();
+        app.text_edit = typing(None, "words");
+        app.commit_text_edit();
+        app.current_note_mut().title = "renamed".into();
+        app.undo();
+        assert_eq!(app.current_note().title, "renamed");
+        assert!(!has_text(app.current_note(), "words"));
+
+        app.redo();
+        app.save_pending();
+        let id = app.current_page().items.last().unwrap().id();
+        let id = id.map(String::from);
+        app.text_edit = typing(id, "words");
+        app.commit_text_edit();
+        assert!(app.unsaved.is_empty());
+    }
+
+    #[test]
+    fn deleting_another_note_keeps_the_open_one() {
+        let mut app = app();
+        for title in ["c", "b", "a"] {
+            app.create_note(title.into(), PageTemplate::Blank);
+        }
+        app.switch_note(1);
+        app.delete_note(0);
+        assert_eq!(app.current_note().title, "b");
+        app.delete_note(1);
+        assert_eq!(app.current_note().title, "b");
+        app.delete_note(0);
+        assert_eq!(app.notes.len(), 1);
+        let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+        assert_eq!(saved.len(), 1);
+    }
+
+    #[test]
+    fn text_boxes_near_the_right_edge_are_wide_enough() {
+        use egui::{Event, PointerButton, RawInput, Rect};
+        let mut app = app();
+        app.tool = ActiveTool::Text;
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1420., 920.));
+        let frame = |app: &mut FreeInkApp, events| {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        // The page is 816 wide in the middle of the canvas, right of the sidebar.
+        let canvas = Rect::from_min_max(egui::pos2(1420. - app.view_size.x, 136.), screen.max);
+        let pos = canvas.center() + Vec2::new(PAGE_W as f32 / 2. * app.zoom - 6., 0.);
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            frame(&mut app, vec![Event::PointerMoved(pos), click]);
+        }
+        let text = app.text_edit.as_ref().expect("a click starts a text box");
+        assert!(text.w >= 180. && text.x + text.w <= PAGE_W);
+    }
+
+    #[test]
+    fn notes_of_the_old_app_move_over_once() {
+        let dir = std::env::temp_dir().join(format!("freeink-old-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |notes: &[(&str, i64)]| {
+            let list: Vec<_> = notes
+                .iter()
+                .map(|(title, modified)| {
+                    let mut note = Note::new("x".into(), *title, PageTemplate::Dots, 5);
+                    note.pages.push(Page::new(PageTemplate::Music));
+                    save_note_file(&dir.join(format!("{title}.freeink")), &note).unwrap();
+                    serde_json::json!({ "file": format!("{title}.freeink"), "id": format!("id-{title}"),
+                        "title": title, "created": 5, "modified": modified })
+                })
+                .collect();
+            let json = serde_json::json!({ "notes": list, "current": "id-hai", "lang": "vi" });
+            std::fs::write(dir.join(OLD_LIBRARY), json.to_string()).unwrap();
+        };
+        write(&[("một", 10), ("hai", 20)]);
+        let mut app = app();
+        app.import_path(&dir);
+        let titles = |app: &FreeInkApp| -> Vec<String> {
+            app.notes.iter().map(|n| n.title.clone()).collect()
+        };
+        assert_eq!(titles(&app), ["một", "hai"], "the welcome note is replaced");
+        assert_eq!(app.current_note().title, "hai");
+        assert_eq!((app.lang, app.current_note().modified), (Language::Vi, 20));
+        let report = &app.old_notes_report.as_ref().unwrap().1;
+        assert!(report.contains("\"moved\":2") && report.contains("\"error\":null"));
+        let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+        assert_eq!(saved.len(), 2);
+        assert!(saved.iter().all(|(n, _)| n.pages.len() == 2));
+
+        // Again: nothing twice, not even a note deleted here, but a later change is kept.
+        app.delete_note(0);
+        app.import_path(&dir);
+        assert_eq!(titles(&app), ["hai"]);
+        write(&[("một", 10), ("hai", 30)]);
+        app.import_path(&dir);
+        assert_eq!(titles(&app), ["hai", "hai"]);
+        assert_ne!(app.notes[0].id, app.notes[1].id);
+
+        // A damaged file is reported and does not stop the others.
+        write(&[("ba", 1), ("tư", 1)]);
+        std::fs::write(dir.join("ba.freeink"), "{").unwrap();
+        app.import_path(&dir);
+        assert_eq!(titles(&app), ["tư", "hai", "hai"]);
+        assert!(app.old_notes_report.as_ref().unwrap().1.contains("ba: "));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

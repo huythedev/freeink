@@ -5,6 +5,7 @@ const path=require('node:path');
 const {makeServer}=require('./server');
 const {setupUpdater}=require('./updater');
 const desktopFiles=require('./desktop-files');
+const {createBridge}=require('./bridge');
 const {createDocumentQueue,createFileRegistry,sanitizeFileName}=desktopFiles;
 const MAX_BYTES=desktopFiles.MAX_BYTES||75*1024*1024;
 const PORT=17873; // Stable origin preserves existing IndexedDB notes across upgrades.
@@ -12,6 +13,45 @@ const ORIGIN=`http://127.0.0.1:${PORT}`;
 let server=null,win=null,rendererReady=false,allowClose=false,closeRequest=0,closeTimer=null;
 const files=typeof createFileRegistry==='function'?createFileRegistry():null;
 const documents=createDocumentQueue({registry:files,notify:()=>{if(rendererReady&&!win?.isDestroyed())win.webContents.send('freeink:open-document')}});
+// Only packaged Windows builds contain the native app; without it this stays the old editor.
+const nativeName=process.platform==='win32'?'FreeInk.exe':'FreeInk';
+const bridge=createBridge({
+  bundled:path.join(app.isPackaged?process.resourcesPath:__dirname,'native',nativeName),
+  // Not beside this app: its installer closes every program whose path starts like its own.
+  home:path.join(process.env.LOCALAPPDATA||app.getPath('userData'),'FreeInk Native'),
+  userData:app.getPath('userData'),version:app.getVersion()});
+const documentPaths=(argv,cwd=process.cwd())=>argv.filter(arg=>!arg.startsWith('-')&&path.extname(arg).toLowerCase()==='.freeink').map(arg=>path.resolve(cwd,arg));
+let handingOver=false;
+const BRIDGE_TEXT={
+  en:{ok:'OK',open:'Open the new FreeInk',stay:'Keep using the old one',
+    failed:'Your notes could not be moved to the new FreeInk',failedMore:'Nothing is lost. The old FreeInk opens with all your notes, as before.',
+    some:'Some notes could not be moved to the new FreeInk',someMore:'They are safe in the old FreeInk. All other notes were moved.',
+    start:'The new FreeInk did not start',startMore:'The old FreeInk opens instead. It does not show notes you made in the new one.'},
+  vi:{ok:'OK',open:'Mở FreeInk mới',stay:'Tiếp tục dùng bản cũ',
+    failed:'Không thể chuyển ghi chú sang FreeInk mới',failedMore:'Không có gì bị mất. FreeInk cũ sẽ mở với đầy đủ ghi chú như trước.',
+    some:'Một số ghi chú không thể chuyển sang FreeInk mới',someMore:'Chúng vẫn an toàn trong FreeInk cũ. Các ghi chú khác đã được chuyển.',
+    start:'FreeInk mới không khởi động được',startMore:'FreeInk cũ sẽ mở thay thế. Bản này không hiển thị ghi chú bạn đã tạo trong bản mới.'}
+};
+/** True when the native app took over and this one can end. */
+async function moveToNative(){
+  let text=BRIDGE_TEXT.en;
+  const page=async code=>{const value=await win.webContents.executeJavaScript(code);if(value?.lang==='vi')text=BRIDGE_TEXT.vi;return value};
+  try{
+    await win.loadURL(ORIGIN+'/bridge.html');
+    const {failed}=await bridge.move(page);
+    if(failed.length){
+      const answer=await dialog.showMessageBox(win,{type:'warning',buttons:[text.stay,text.open],defaultId:0,cancelId:0,title:'FreeInk',message:text.some,detail:text.someMore+'\n\n'+failed.slice(0,10).join('\n')});
+      if(answer.response!==1){bridge.giveUp();return false}
+    }
+    bridge.finish();return true;
+  }catch(error){
+    console.error('Moving to the native app failed',error);
+    if(win.isDestroyed())return true; // closed by the user: try again next time
+    try{bridge.giveUp()}catch(more){console.error(more)}
+    await dialog.showMessageBox(win,{type:'warning',buttons:[text.ok],title:'FreeInk',message:text.failed,detail:text.failedMore+'\n\n'+error.message});
+    return false;
+  }
+}
 const trusted=event=>win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame?.url?.startsWith(ORIGIN+'/');
 const SAVE_FILTERS={
   pdf:[{name:'PDF Document',extensions:['pdf']}],
@@ -33,7 +73,7 @@ function armCloseTimeout(requestId){
 if(!app.requestSingleInstanceLock())app.quit();
 else{
   documents.enqueue(process.argv.slice(1));
-  app.on('second-instance',(_event,argv,cwd)=>{documents.enqueue(argv,cwd);focusWindow()});
+  app.on('second-instance',(_event,argv,cwd)=>{if(handingOver){bridge.start(documentPaths(argv.slice(1),cwd));return}documents.enqueue(argv,cwd);focusWindow()});
   app.on('open-file',(event,file)=>{event.preventDefault();documents.enqueue([file]);focusWindow()});
   ipcMain.handle('freeink:version',event=>{if(trusted(event))return {version:app.getVersion(),packaged:app.isPackaged}});
   ipcMain.handle('freeink:renderer-ready',event=>{if(trusted(event))rendererReady=true});
@@ -109,6 +149,13 @@ else{
     else await dialog.showMessageBox(win,{type:'error',buttons:['Keep FreeInk open'],title:'Your changes could not be saved',message:'FreeInk will stay open. Export a .freeink backup before closing.',detail:String(result.error||'Local storage is unavailable').slice(0,1000)});
   });
   app.whenReady().then(async()=>{
+    if(bridge.moved){
+      handingOver=true;
+      if(await bridge.start(documentPaths(process.argv.slice(1)))){app.quit();return}
+      handingOver=false;
+      const text=BRIDGE_TEXT[app.getLocale().startsWith('vi')?'vi':'en'];
+      await dialog.showMessageBox({type:'warning',buttons:[text.ok],title:'FreeInk',message:text.start,detail:text.startMore});
+    }
     try{server=makeServer();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(PORT,'127.0.0.1',resolve)})}
     catch(error){dialog.showErrorBox('FreeInk cannot start',`The local editor could not start on port ${PORT}.\n${error.message}`);app.quit();return}
     win=new BrowserWindow({width:1450,height:950,minWidth:760,minHeight:530,backgroundColor:'#f0f2f6',autoHideMenuBar:true,show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
@@ -122,6 +169,7 @@ else{
       closeRequest=Date.now();win.webContents.send('freeink:prepare-close',closeRequest);armCloseTimeout(closeRequest);
     });
     win.on('closed',clearCloseRequest);
+    if(bridge.shouldMove&&await moveToNative()){app.quit();return}
     setupUpdater(win,{beforeInstall:()=>{allowClose=true;clearCloseRequest()},trusted});
     await win.loadURL(ORIGIN+'/');
   }).catch(error=>{dialog.showErrorBox('FreeInk cannot start',error.message);app.quit()});

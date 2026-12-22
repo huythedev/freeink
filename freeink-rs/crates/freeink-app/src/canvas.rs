@@ -3,7 +3,8 @@ use crate::state::{
 };
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
-    hit_item, item_bounds, point_in_polygon, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W,
+    hit_item, item_bounds, parse_rgba8, point_in_polygon, BoxRect, Item, Page, ResizeHandle,
+    ShapeKind, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
@@ -648,11 +649,12 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             });
                         }
                     } else {
+                        let x = px.min(PAGE_W - 180.0);
                         app.text_edit = Some(TextEditSession {
                             item_id: None,
-                            x: px.min(PAGE_W - 180.0),
+                            x,
                             y: py.min((height - 60.0).max(0.0)),
-                            w: 280.0_f64.min(PAGE_W - px),
+                            w: 280.0_f64.min(PAGE_W - x),
                             size: 22.0,
                             weight: 400,
                             color: app.color.clone(),
@@ -721,22 +723,55 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 );
             }
 
+            // What the pixel eraser will take away
+            if let Some(last) = app.live_erase_pts.last() {
+                let at = |p: &RawSample| {
+                    page_rect.left_top() + Vec2::new(p.x as f32, p.y as f32) * app.zoom
+                };
+                let size = app.eraser_width as f32 * app.zoom;
+                let path: Vec<Pos2> = app.live_erase_pts.iter().map(at).collect();
+                let shade = Color32::from_rgba_unmultiplied(150, 165, 190, 110);
+                painter.add(egui::Shape::line(path, Stroke::new(size, shade)));
+                let edge = Stroke::new(1.5_f32, Color32::from_rgb(91, 108, 134));
+                painter.circle_stroke(at(last), size / 2.0, edge);
+            }
+
             // Live shape preview
             if let Some(((x, y), (x2, y2))) = app.live_shape {
-                let a = page_rect.left_top() + Vec2::new(x as f32, y as f32) * app.zoom;
-                let b = page_rect.left_top() + Vec2::new(x2 as f32, y2 as f32) * app.zoom;
-                let stroke = Stroke::new(
-                    app.width as f32 * app.zoom,
-                    Color32::from_rgb(0x31, 0x79, 0xdb),
-                );
+                let at = |x: f64, y: f64| {
+                    page_rect.left_top() + Vec2::new(x as f32, y as f32) * app.zoom
+                };
+                let (a, b) = (at(x, y), at(x2, y2));
+                let [red, green, blue, _] = parse_rgba8(&app.color);
+                let color = Color32::from_rgb(red, green, blue);
+                let stroke = Stroke::new(app.width as f32 * app.zoom, color);
+                let frame = Rect::from_two_pos(a, b);
                 match app.shape_kind {
-                    ShapeKind::Rect => painter.rect_stroke(
-                        Rect::from_two_pos(a, b),
-                        0.0,
-                        stroke,
-                        egui::StrokeKind::Middle,
-                    ),
-                    _ => painter.line_segment([a, b], stroke),
+                    ShapeKind::Rect => {
+                        painter.rect_stroke(frame, 0.0, stroke, egui::StrokeKind::Middle);
+                    }
+                    ShapeKind::Ellipse => {
+                        painter.add(egui::Shape::ellipse_stroke(
+                            frame.center(),
+                            frame.size() / 2.0,
+                            stroke,
+                        ));
+                    }
+                    ShapeKind::Triangle => {
+                        let corners = vec![at((x + x2) / 2.0, y), b, at(x, y2)];
+                        painter.add(egui::Shape::closed_line(corners, stroke));
+                    }
+                    ShapeKind::Line | ShapeKind::Arrow => {
+                        painter.line_segment([a, b], stroke);
+                        if app.shape_kind == ShapeKind::Arrow {
+                            let angle = (y2 - y).atan2(x2 - x);
+                            let r = (app.width * 5.0).max(12.0);
+                            let end = |turn: f64| {
+                                at(x2 - r * (angle + turn).cos(), y2 - r * (angle + turn).sin())
+                            };
+                            painter.add(egui::Shape::line(vec![end(-0.45), b, end(0.45)], stroke));
+                        }
+                    }
                 };
             }
 

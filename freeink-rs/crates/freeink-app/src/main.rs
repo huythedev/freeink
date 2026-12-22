@@ -1,6 +1,10 @@
 //! FreeInk — Native Rust Desktop Handwriting Application.
 
+// No console window beside the app.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod canvas;
+mod instance;
 mod state;
 mod ui;
 mod ui_modals;
@@ -43,10 +47,27 @@ impl eframe::App for FreeInkApp {
             self.import_path(&path);
         }
 
+        let requests = self.open_requests.as_ref();
+        let requests: Vec<_> = requests.map_or(Vec::new(), |r| r.try_iter().collect());
+        for files in requests {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            for file in files {
+                self.import_path(&file);
+            }
+        }
+        // By now the first frame was shown, so the old app knows that this one works.
+        if let Some((path, report)) = self.old_notes_report.take_if(|_| !self.views.is_empty()) {
+            let _ = freeink_io::write_atomic(&path, report.as_bytes());
+        }
+
         self.poll_updater(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.may_close() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
 
         self.draw_workspace(ctx);
@@ -60,6 +81,9 @@ impl eframe::App for FreeInkApp {
         self.save_settings();
         self.commit_text_edit();
         self.persist_current_note();
+        if self.save_error.is_none() {
+            self.updater.apply_on_exit();
+        }
     }
 }
 
@@ -227,17 +251,27 @@ fn main() -> eframe::Result<()> {
         .skip(1)
         .map(PathBuf::from)
         .filter(|p| {
-            p.extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("freeink") || e.eq_ignore_ascii_case("pdf"))
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+            ext.eq_ignore_ascii_case("freeink")
+                || ext.eq_ignore_ascii_case("pdf")
+                || p.join(state::OLD_LIBRARY).is_file()
         })
         .collect();
+
+    let data_dir = freeink_io::NotebookStore::default_dir().ok();
+    let instance = match data_dir.map(|dir| instance::claim(&dir, &startup_files)) {
+        Some(None) => return Ok(()),
+        claimed => claimed.flatten(),
+    };
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../../assets/app.png"))
+        .expect("bundled FreeInk logo");
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(concat!("FreeInk ", env!("CARGO_PKG_VERSION")))
             .with_inner_size([1420.0, 920.0])
-            .with_min_inner_size([760.0, 530.0]),
+            .with_min_inner_size([760.0, 530.0])
+            .with_icon(icon),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
@@ -245,7 +279,15 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "FreeInk",
         options,
-        Box::new(|cc| Ok(Box::new(FreeInkApp::new(cc, startup_files)))),
+        Box::new(move |cc| {
+            let mut app = FreeInkApp::new(cc, startup_files);
+            let ctx = cc.egui_ctx.clone();
+            app.open_requests = instance
+                .as_ref()
+                .map(|i| i.listen(move || ctx.request_repaint()));
+            app.instance = instance;
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -340,6 +382,7 @@ mod tests {
         let sources = [
             include_str!("canvas.rs"),
             include_str!("main.rs"),
+            include_str!("updater.rs"),
             include_str!("state.rs"),
             include_str!("ui.rs"),
             include_str!("ui_modals.rs"),

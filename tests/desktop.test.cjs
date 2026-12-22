@@ -20,7 +20,7 @@ const {createDocumentQueue,createFileRegistry,sanitizeFileName,MAX_BYTES}=requir
   const source=await fs.readFile(path.join(__dirname,'../electron.js'),'utf8');
   async function boot(lock){
    const app=new EventEmitter();let quit=0,serverClosed=0,servers=0,window,updaterOptions;
-   Object.assign(app,{isPackaged:true,requestSingleInstanceLock:()=>lock,quit:()=>quit++,getVersion:()=> '0.2.6',whenReady:()=>Promise.resolve()});
+   Object.assign(app,{isPackaged:true,getPath:()=>dir,requestSingleInstanceLock:()=>lock,quit:()=>quit++,getVersion:()=> '0.2.6',whenReady:()=>Promise.resolve()});
    const handlers=new Map(),ipcMain=new EventEmitter();ipcMain.handle=(channel,fn)=>handlers.set(channel,fn);
    const messages=[],dialogs=[],revealed=[],openedPaths=[];
    let nextSavePath=path.join(dir,'exported.pdf'),nextOpenPaths=[file];
@@ -40,7 +40,7 @@ const {createDocumentQueue,createFileRegistry,sanitizeFileName,MAX_BYTES}=requir
      async showOpenDialog(_win,options){dialogs.push(options);return {canceled:false,filePaths:nextOpenPaths}}
     }
    };
-   const context={require:name=>name==='electron'?electron:name==='./server'?{makeServer(){servers++;const server=new EventEmitter();server.listen=(_port,_host,cb)=>cb();server.close=()=>serverClosed++;return server}}:name==='./desktop-files'?{createDocumentQueue,createFileRegistry,sanitizeFileName,MAX_BYTES}:name==='./updater'?{setupUpdater(_window,options){updaterOptions=options}}:require(name),__dirname:path.join(__dirname,'..'),process:{argv:['FreeInk.exe',file],cwd:()=>dir},setTimeout:()=>({unref(){}}),clearTimeout,Date,console};
+   const context={require:name=>name==='electron'?electron:name==='./server'?{makeServer(){servers++;const server=new EventEmitter();server.listen=(_port,_host,cb)=>cb();server.close=()=>serverClosed++;return server}}:name==='./desktop-files'?{createDocumentQueue,createFileRegistry,sanitizeFileName,MAX_BYTES}:name==='./bridge'?{createBridge:()=>({moved:false,shouldMove:false})}:name==='./updater'?{setupUpdater(_window,options){updaterOptions=options}}:require(name),__dirname:path.join(__dirname,'..'),process:{argv:['FreeInk.exe',file],cwd:()=>dir,env:{},platform:'win32',resourcesPath:dir},setTimeout:()=>({unref(){}}),clearTimeout,Date,console};
    vm.runInNewContext(source,context);await new Promise(resolve=>setImmediate(resolve));
    return {app,handlers,ipcMain,messages,dialogs,revealed,openedPaths,setNextSavePath:p=>nextSavePath=p,setNextOpenPaths:p=>nextOpenPaths=p,get window(){return window},get servers(){return servers},get quit(){return quit},get serverClosed(){return serverClosed},get updaterOptions(){return updaterOptions}};
   }

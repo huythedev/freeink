@@ -41,11 +41,9 @@ Do not disable Gatekeeper to work around an unsigned build. Apple Developer guid
 
 ## CI layout
 
-- `.github/workflows/ci.yml`: JavaScript and vector-PDF tests.
-- `.github/workflows/windows-build.yml`: test Windows EXE/MSI (unsigned) on each push.
-- `.github/workflows/windows-release.yml`: manual production Windows release, optionally signed if certificate secrets are set.
-- `.github/workflows/macos-build.yml`: universal unsigned Mac smoke build on each push, uploaded only as an expiring Actions artifact.
-- `.github/workflows/macos-release.yml`: **manual** signed/notarized Mac attachment to an already published matching Windows release.
+- `.github/workflows/ci.yml`: tests of the old Electron app.
+- `.github/workflows/rust-ci.yml`: tests of the native app on Windows, Mac and Linux.
+- `.github/workflows/rust-release.yml`: builds, tests and publishes a release. See [GITHUB-RELEASES.md](GITHUB-RELEASES.md).
 
 Users receive only the versions you explicitly publish. The app's source code is shared across both platforms, but Windows and macOS have distinct installers and signing requirements.
 
@@ -55,6 +53,5 @@ Users receive only the versions you explicitly publish. The app's source code is
 - **Windows / SignPath Foundation (potentially free):** https://signpath.org offers certificate-based signing to **approved, qualifying open-source projects**. FreeInk uses MIT licensing, but acceptance is not automatic. Follow SignPath's policies, then separately integrate its signing service into GitHub Actions; the current WIN_CSC_LINK flow is not a SignPath integration. Code signing does not guarantee instant SmartScreen reputation. See https://signpath.org/terms.html.
 - **Windows / self-signed certificate (free):** useful only on developer-managed or enterprise devices where the certificate is explicitly trusted; it **will not solve SmartScreen** for arbitrary GitHub downloads.
 - **macOS / ad-hoc or no Developer ID signing (free):** a DMG can be created, downloaded and copied into Applications without paid signing, but Apple Gatekeeper may block launching it. Free ad-hoc signing **does not** substitute for trusted Developer ID signing and Apple notarization. Most individuals need a paid Apple Developer Program membership (currently US$99/year) for public Developer ID distribution. See https://developer.apple.com/developer-id/.
-- **Unsigned macOS test release (no Apple membership required):** after the Windows version has been published and its version tag exists, open [Publish unsigned macOS test DMG](https://github.com/huythedev/freeink/actions/workflows/macos-unsigned-release.yml), select `main`, enter an existing published version (e.g. `0.2.1`), explicitly acknowledge Gatekeeper limitations, then click **Run workflow**. It attaches the DMG, ZIP, hashes, and a warning notice to that same GitHub Release. **It does not publish `latest-mac.yml` and does not enable Mac auto-updates.** The signed workflow remains available separately.
 
 For unsigned macOS testing, users should validate the source and checksum and follow Apple's per-app **Open Anyway** guidance only if they trust the file (https://support.apple.com/102445). Do not recommend disabling Gatekeeper globally, bypassing malware scanning or removing quarantine flags.

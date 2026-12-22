@@ -27,6 +27,8 @@ const config = {
   publish: { provider: 'github', owner: match[1], repo: match[2], releaseType: 'release' },
 };
 async function main() {
+  // Without the native app inside, updating would leave people on the old one.
+  await fs.access(path.join(__dirname, '..', 'native', 'FreeInk.exe'));
   const output = path.join(__dirname, '..', 'dist');
   await fs.rm(output, { recursive: true, force: true });
   await fs.mkdir(output, { recursive: true });

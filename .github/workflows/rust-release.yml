@@ -1,5 +1,8 @@
 name: Publish FreeInk Release (Windows + macOS)
-run-name: Release FreeInk v${{ inputs.version }}
+run-name: ${{ inputs.publish && 'Release' || 'Test' }} FreeInk v${{ inputs.version }}
+
+# Builds the app, puts it inside the last Electron version so that old installations can update
+# to it, and tests both updates on a clean Windows. Only then is anything published.
 
 on:
   workflow_dispatch:
@@ -8,10 +11,17 @@ on:
         description: 'Release version (e.g. 1.0.2)'
         required: true
         type: string
-        default: '1.0.2'
+        default: '1.1.0'
+      publish:
+        description: 'Publish after the tests (off: only build and test)'
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: freeink-release
 
 jobs:
   build:
@@ -50,6 +60,20 @@ jobs:
           grep -q "^version = \"${VERSION}\"" Cargo.toml
       - name: Test workspace
         run: cargo test --workspace
+      - name: Build an older app for the update test
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          FREEINK_TEST_UPDATE_API: http://127.0.0.1:8124
+        run: |
+          cargo build --release -p freeink-app
+          mkdir -p test-app && cp target/release/freeink-app.exe test-app/FreeInk-older.exe
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: update-test-app
+          path: freeink-rs/test-app/*
+          retention-days: 7
       - name: Build release binary
         run: cargo build --release -p freeink-app
       - name: Package Windows standalone EXE
@@ -126,32 +150,119 @@ jobs:
             freeink-rs/dist/*.pkg
             freeink-rs/dist/*.zip
 
-  publish:
+  # What the Update button of the old Electron app downloads.
+  bridge:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      FREEINK_RELEASE_VERSION: ${{ inputs.version }}
+      FREEINK_GITHUB_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
+          node-version: '22'
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x64
+          path: native
+      - run: Move-Item native/*.exe native/FreeInk.exe
+      - run: node scripts/prepare-release.cjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run release:win
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-bridge
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.msi
+            dist/*.blockmap
+            dist/latest.yml
+
+  test-update:
+    needs: [build, bridge]
+    name: Update test (${{ matrix.from }})
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [electron, msi, native]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
-      - name: Create tag and publish or attach to GitHub Release
+      - name: Update the released v1.0.1 with its own Update button
+        if: matrix.from == 'electron'
+        shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.1 --pattern 'FreeInk-1.0.1-x64.exe' --dir old
+          node scripts/test-update.mjs windows old/FreeInk-1.0.1-x64.exe artifacts
+      - name: Install the new MSI over the released one
+        if: matrix.from == 'msi'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.1 --pattern 'FreeInk-1.0.1-x64.msi' --dir old
+          node scripts/test-update.mjs msi old/FreeInk-1.0.1-x64.msi artifacts/FreeInk-*-x64.msi
+      - name: Let the native app update itself
+        if: matrix.from == 'native'
+        shell: bash
+        run: node scripts/test-update.mjs native artifacts/FreeInk-older.exe artifacts/FreeInk-*-rust-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-test-pictures-${{ matrix.from }}
+          path: dist-test
+          retention-days: 7
+
+  publish:
+    if: inputs.publish
+    needs: test-update
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish once every file is there
+        env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git tag -a "$TAG" -m "FreeInk $TAG (Native Rust)"
-            git push origin "$TAG"
-          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" artifacts/* --clobber
-          else
-            gh release create "$TAG" artifacts/* --title "FreeInk $TAG" --generate-notes --latest
+            echo "::error::$TAG is already published. Use a new version."; exit 1
           fi
+          # Without latest.yml and the setup it names, the old app's Update button breaks.
+          cd artifacts
+          for file in latest.yml "FreeInk-$VERSION-x64.exe" "FreeInk-$VERSION-x64.exe.blockmap" "FreeInk-$VERSION-x64.msi" \
+            "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.pkg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
+            test -s "$file" || { echo "::error::Missing $file"; exit 1; }
+          done
+          tr -d '\r' < latest.yml > yml
+          grep -qx "version: $VERSION" yml && grep -qx "path: FreeInk-$VERSION-x64.exe" yml
+          grep -qx "sha512: $(openssl dgst -sha512 -binary "FreeInk-$VERSION-x64.exe" | base64 -w0)" yml
+          rm yml
+          gh release create "$TAG" ./* --draft --target "$GITHUB_SHA" --title "FreeInk $TAG" --notes-file ../RELEASE-NOTES.md
+          gh release edit "$TAG" --draft=false --latest

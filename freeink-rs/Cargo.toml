@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.1.0"
 edition = "2021"
 license = "MIT"
 
@@ -34,6 +34,7 @@ rfd = "0.15"
 arboard = "3.4"
 opener = { version = "0.7", features = ["reveal"] }
 directories = "5.0"
+sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 windows = { version = "0.58", features = [

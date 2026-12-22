@@ -3,7 +3,7 @@ name = "freeink-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "FreeInk v1.0.0 native Rust desktop handwriting app (eframe + egui + wgpu + tiny-skia)"
+description = "FreeInk native Rust desktop handwriting app (eframe + egui + wgpu + tiny-skia)"
 
 [dependencies]
 eframe.workspace = true
@@ -22,6 +22,10 @@ ureq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 zip.workspace = true
+sha2.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [dev-dependencies]
 lopdf.workspace = true

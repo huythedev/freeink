@@ -262,6 +262,15 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Downloaded file is empty" => "Tệp tải về bị trống",
         "Downloaded archive is corrupted" => "Tệp tải về bị hỏng",
         "Downloaded file is not a valid Windows executable" => "Tệp tải về không phải là ứng dụng Windows hợp lệ",
+        "{count} notes moved from the old FreeInk" => "Đã chuyển {count} ghi chú từ FreeInk cũ",
+        "FreeInk {version} is ready. It installs when you close the app." => {
+            "FreeInk {version} đã sẵn sàng. Bản mới sẽ được cài khi bạn đóng ứng dụng."
+        }
+        "Your latest changes could not be saved. Close anyway and lose them?" => {
+            "Không thể lưu các thay đổi mới nhất. Vẫn đóng và mất chúng?"
+        }
+        "The download is incomplete" => "Tệp tải về chưa đầy đủ",
+        "The download does not match the release" => "Tệp tải về không khớp với bản phát hành",
         "Update failed" => "Cập nhật thất bại",
         other => other,
     };
