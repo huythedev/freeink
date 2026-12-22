@@ -177,9 +177,43 @@ impl Monkey {
         }
     }
 
+    /// Move something, or resize it by a handle, a few times and also far beyond the page.
+    fn take(&mut self) {
+        self.app.commit_text_edit();
+        let items = &self.app.current_page().items;
+        if items.is_empty() {
+            return;
+        }
+        let item = &items[self.random.next(items.len())];
+        if self.app.selection.is_empty() && !item.is_locked() {
+            self.app.selection = item.id().map(String::from).into_iter().collect();
+        }
+        for _ in 0..3 {
+            let Some(b) = self.app.selection_bounds() else {
+                return;
+            };
+            let (_, x, y) = handles(b)[self.random.next(8)];
+            let inside = (b.x + b.w / 2., b.y + b.h / 2.);
+            let from = [(x, y), inside][self.random.next(2)];
+            let far = [30., 3000.][self.random.next(2)];
+            let (dx, dy) = (self.random.within(-far, far), self.random.within(-far, far));
+            let keep_aspect = self.random.next(2) == 0;
+            let how = format!("take {from:?} of {b:?} by {dx}, {dy}, {keep_aspect}");
+            self.log.push(how);
+            if self.app.start_drag(from, 1.) {
+                let drag = self.app.drag.as_mut().unwrap();
+                drag.to = (from.0 + f64::from(dx), from.1 + f64::from(dy));
+                (drag.keep_aspect, drag.moved) = (keep_aspect, true);
+                self.app.finish_drag();
+            }
+        }
+        let page = serde_json::to_value(self.app.current_page()).unwrap();
+        freeink_core::validate_page(&page).expect("a page that opens again");
+    }
+
     fn step(&mut self) {
         use Modifiers as M;
-        match self.random.next(32) {
+        match self.random.next(34) {
             0..=8 => self.draw(),
             9 => self.pinch(),
             10..=12 => {
@@ -263,10 +297,12 @@ impl Monkey {
             }
             25 => {
                 let size = self.random.next(300) + 1;
-                self.log.push(format!("picture {size}"));
-                let pixels = vec![90; size * 40 * 4];
-                let picture = import_image_rgba(size, 40, pixels).unwrap();
+                let height = [1, 40, 40, 2000][self.random.next(4)];
+                self.log.push(format!("picture {size} x {height}"));
+                let pixels = vec![90; size * height * 4];
+                let picture = import_image_rgba(size, height, pixels).unwrap();
                 self.app.insert_image(picture);
+                self.take();
             }
             26 => {
                 self.size = vec2(
@@ -313,6 +349,21 @@ impl Monkey {
                 self.app.width = f64::from(self.random.within(1., 24.));
                 self.app.eraser_width = f64::from(self.random.within(2., 100.));
                 self.app.pressure = !self.app.pressure;
+            }
+            31 => self.take(),
+            32 => {
+                self.log.push("long text".into());
+                self.press(Key::T, M::NONE);
+                self.app.width = 96.;
+                let pos = self.place();
+                self.button(pos, true, PointerButton::Primary);
+                self.button(pos, false, PointerButton::Primary);
+                self.show(vec![Event::Paste("một dòng\n".repeat(170))], M::NONE);
+                self.press(Key::Enter, M::COMMAND);
+                let last = self.app.current_page().items.last();
+                let id = last.and_then(|it| it.id()).map(String::from);
+                self.app.selection = id.into_iter().collect();
+                self.take();
             }
             _ => {
                 self.log.push("layers".into());

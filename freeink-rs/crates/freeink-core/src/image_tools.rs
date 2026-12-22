@@ -95,7 +95,9 @@ pub fn resize_box(
         } else {
             2.0 * cy.min(height - cy) / b.h
         };
-        let scale = clamp(desired, (min_w / b.w).max(min_h / b.h), max_x.min(max_y));
+        // A picture that is partly off the page may keep its size.
+        let max = max_x.min(max_y).max(1.0);
+        let scale = clamp(desired, (min_w / b.w).max(min_h / b.h), max);
         let w = b.w * scale;
         let h = b.h * scale;
         return BoxRect {
@@ -119,22 +121,22 @@ pub fn resize_box(
     }
 
     let x = if west {
-        clamp(b.x + dx, 0.0, right - min_w)
+        clamp(b.x + dx, b.x.min(0.0), right - min_w)
     } else {
         b.x
     };
     let y = if north {
-        clamp(b.y + dy, 0.0, bottom - min_h)
+        clamp(b.y + dy, b.y.min(0.0), bottom - min_h)
     } else {
         b.y
     };
     let new_right = if east {
-        clamp(right + dx, x + min_w, width)
+        clamp(right + dx, x + min_w, width.max(right))
     } else {
         right
     };
     let new_bottom = if south {
-        clamp(bottom + dy, y + min_h, height)
+        clamp(bottom + dy, y + min_h, height.max(bottom))
     } else {
         bottom
     };

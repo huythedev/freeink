@@ -210,8 +210,8 @@ impl Pages {
     fn add_picture(&mut self, picture: &ImportedImage, width: Option<f64>) -> Result<(), IoError> {
         let shape = f64::from(picture.h) / f64::from(picture.w);
         let width = width.unwrap_or(picture.w.into());
-        let w = width.clamp(1.0, WIDTH.min((BOTTOM - TOP) / shape));
-        let h = w * shape;
+        let w = width.min(WIDTH).min((BOTTOM - TOP) / shape).max(1.0);
+        let h = (w * shape).clamp(1.0, BOTTOM - TOP);
         self.add(h, |y| Item::Image {
             id: Some(Uuid::new_v4().to_string()),
             src: picture.data_url.as_str().into(),

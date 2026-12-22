@@ -420,10 +420,13 @@ fn docx_importer_extracts_paragraphs_and_headings() {
 fn docx_pictures_stay_between_their_paragraphs() {
     let path = temp_file("pictures.docx");
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::new_rgb8(200, 100)
-        .write_to(&mut png, image::ImageFormat::Png)
-        .unwrap();
+    let png = |w, h| {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(w, h)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        png.into_inner()
+    };
     let relation = |id: &str, kind: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="http://x/{kind}" Target="{target}"/>"#)
     };
@@ -440,12 +443,15 @@ fn docx_pictures_stay_between_their_paragraphs() {
         <w:p><w:r><mc:AlternateContent><mc:Choice>{}</mc:Choice><mc:Fallback>{}</mc:Fallback>
           </mc:AlternateContent></w:r></w:p>
         <w:p><w:r><w:pict><v:imagedata r:id="p1"/></w:pict>{}{}</w:r></w:p>
+        <w:p><w:r>{}{}</w:r></w:p>
         </w:body></w:document>"#,
         picture("p1", 400),
         picture("p2", 9000),
         picture("p2", 9000),
         picture("emf", 100),
-        picture("gone", 100)
+        picture("gone", 100),
+        picture("thin", 1),
+        picture("flat", 400),
     );
     let main = relation("a", "officeDocument", "/word/document2.xml");
     let parts = [
@@ -453,6 +459,8 @@ fn docx_pictures_stay_between_their_paragraphs() {
         relation("p1", "image", "media/1.png"),
         relation("p2", "image", "/word/media/1.png"),
         relation("emf", "image", "media/2.emf"),
+        relation("thin", "image", "media/3.png"),
+        relation("flat", "image", "media/4.png"),
     ];
     let styles = r#"<w:styles><w:style w:styleId="Binhthng"><w:name w:val="Normal"/></w:style>
         <w:style w:styleId="u1"><w:name w:val="heading 1"/></w:style></w:styles>"#;
@@ -461,8 +469,10 @@ fn docx_pictures_stay_between_their_paragraphs() {
         ("word/_rels/document2.xml.rels", parts.concat().as_bytes()),
         ("word/document2.xml", document.as_bytes()),
         ("word/styles.xml", styles.as_bytes()),
-        ("word/media/1.png", png.get_ref()),
+        ("word/media/1.png", &png(200, 100)),
         ("word/media/2.emf", b"not a picture"),
+        ("word/media/3.png", &png(1, 4000)),
+        ("word/media/4.png", &png(4000, 1)),
     ] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
         zip.write_all(content).unwrap();
@@ -486,6 +496,8 @@ fn docx_pictures_stay_between_their_paragraphs() {
         "after 400",
         "706 x 353", // never wider than the page
         "200 x 100",
+        "1 x 926", // a line as a picture is never thinner than a saved note may have it
+        "400 x 1",
     ];
     assert_eq!(seen, expected);
 }

@@ -52,14 +52,20 @@ impl Drag {
                 self.keep_aspect,
                 24.0,
             ),
-            // Its middle stays on the page, so it can always be grabbed again.
             None => BoxRect {
-                x: (b.x + dx).clamp(-b.w / 2.0, PAGE_W - b.w / 2.0),
-                y: (b.y + dy).clamp(-b.h / 2.0, self.page_height - b.h / 2.0),
+                x: keep_near(b.x + dx, b.w, PAGE_W),
+                y: keep_near(b.y + dy, b.h, self.page_height),
                 ..b
             },
         }
     }
+}
+
+/// Half of a moved box, or of the page when the box is larger, stays on the page. So it can
+/// always be grabbed again.
+fn keep_near(start: f64, size: f64, page: f64) -> f64 {
+    let stays = size.min(page) / 2.0;
+    start.clamp(stays - size, page - stays)
 }
 
 pub fn is_selected(selection: &[String], item: &Item) -> bool {
@@ -618,6 +624,69 @@ mod tests {
         assert!(items[0].erasures().is_empty(), "the paper cannot be erased");
         assert!(items.iter().any(|it| !it.erasures().is_empty()));
     }
+    #[test]
+    fn a_text_longer_than_the_page_moves_with_the_pen_and_still_opens() {
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "long", PageTemplate::Blank, 1));
+        let text = Item::Text {
+            id: Some("long".into()),
+            text: "word\n".repeat(1500),
+            x: 100.0,
+            y: 20.0,
+            w: 280.0,
+            size: 22.0,
+            weight: 400,
+            color: "#000000".into(),
+            erasures: Vec::new(),
+        };
+        app.current_page_mut().items = vec![text.into()];
+        app.selection = vec!["long".into()];
+        let mut drag = |by: f64| {
+            assert!(app.start_drag((120.0, 500.0), 1.0));
+            let drag = app.drag.as_mut().unwrap();
+            (drag.to.1, drag.moved) = (500.0 + by, true);
+            app.finish_drag();
+            let y = app.selection_bounds().unwrap().y;
+            let note = serde_json::to_value(app.current_page()).unwrap();
+            assert!(freeink_core::validate_page(&note).is_ok(), "opens at {y}");
+            y
+        };
+        let (start, next) = (drag(10.0), drag(10.0));
+        assert_eq!(next, start + 10.0);
+        let end = drag(-1e6);
+        assert!(
+            end < -20_000.0,
+            "its end can be brought into the page: {end}"
+        );
+    }
+
+    #[test]
+    fn a_picture_at_the_edge_of_the_page_keeps_its_size_when_it_is_taken_by_a_handle() {
+        for (x, y) in [(-200.0, 500.0), (616.0, 500.0), (100.0, -100.0)] {
+            let picture = BoxRect {
+                x,
+                y,
+                w: 400.0,
+                h: 200.0,
+            };
+            for (handle, ..) in handles(picture) {
+                for keep_aspect in [true, false] {
+                    let drag = Drag {
+                        handle: Some(handle),
+                        start: picture,
+                        from: (0.0, 0.0),
+                        to: (0.0, 0.0),
+                        keep_aspect,
+                        page_height: 1056.0,
+                        moved: true,
+                        picture: None,
+                    };
+                    assert_eq!(drag.target(), picture, "{handle:?} {keep_aspect}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_picture_lands_where_the_eyes_are_on_a_page_of_any_height() {
         for height in [459.0, 3000.0] {

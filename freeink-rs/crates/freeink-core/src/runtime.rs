@@ -176,6 +176,9 @@ where
     (result, changed)
 }
 
+/// How far from its page an item may be. A long text reaches far above it when its end is on it.
+const FAR: f64 = 1e6;
+
 fn check_number(
     v: Option<&Value>,
     fallback: Option<f64>,
@@ -255,8 +258,8 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                 let mut points = Vec::with_capacity(pts.len());
                 for p in pts {
                     points.push(RawSample {
-                        x: check_number(p.get("x"), None, -10000.0, 10000.0)?,
-                        y: check_number(p.get("y"), None, -10000.0, 10000.0)?,
+                        x: check_number(p.get("x"), None, -FAR, FAR)?,
+                        y: check_number(p.get("y"), None, -FAR, FAR)?,
                         p: check_number(p.get("p"), Some(0.5), 0.0, 1.0)?,
                         tx: check_number(p.get("tx"), Some(0.0), -90.0, 90.0)?,
                         ty: check_number(p.get("ty"), Some(0.0), -90.0, 90.0)?,
@@ -302,10 +305,10 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                 Item::Shape {
                     id: None,
                     shape,
-                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
-                    x2: check_number(raw_item.get("x2"), None, -10000.0, 10000.0)?,
-                    y2: check_number(raw_item.get("y2"), None, -10000.0, 10000.0)?,
+                    x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
+                    y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
+                    x2: check_number(raw_item.get("x2"), None, -FAR, FAR)?,
+                    y2: check_number(raw_item.get("y2"), None, -FAR, FAR)?,
                     width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
                     color: check_color(raw_item.get("color")),
                     erasures: Vec::new(),
@@ -320,8 +323,8 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                 Item::Text {
                     id: None,
                     text: value,
-                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
+                    x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
+                    y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
                     w: check_number(raw_item.get("w"), Some(500.0), 1.0, 10000.0)?,
                     size: check_number(raw_item.get("size"), Some(22.0), 1.0, 200.0)?,
                     weight: if raw_item.get("weight").and_then(Value::as_u64) == Some(600) {
@@ -346,8 +349,8 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                 Item::Image {
                     id: None,
                     src: src.into(),
-                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
+                    x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
+                    y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
                     w: check_number(raw_item.get("w"), Some(1.0), 1.0, 10000.0)?,
                     h: check_number(raw_item.get("h"), Some(1.0), 1.0, 10000.0)?,
                     locked: raw_item
