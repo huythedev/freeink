@@ -46,7 +46,9 @@ Hướng dẫn cho **FreeInk 1.3.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk ưu tiên bản trên máy. Hãy lưu một bản sao riêng để giữ cả hai.
 
-FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ ba bản mới nhất. Bấm **Lưu ▸ Bản sao lưu tự động ngày …** để mở thư mục chứa chúng. Nếu thư viện bị hỏng, FreeInk tự mở bản mới nhất và giữ lại tệp hỏng. Các bản này nằm trên cùng máy, nên hãy tự sao lưu thêm ra nơi khác để phòng khi hỏng ổ đĩa.
+FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ tối đa ba bản. Nếu các bản sao chiếm tổng cộng hơn 1 GB, FreeInk chỉ giữ hai bản. Nếu thư viện bị hỏng, FreeInk tự mở bản tốt mới nhất và giữ lại tệp hỏng.
+
+Các bản này nằm trên cùng máy. Để ghi chú vẫn còn khi ổ đĩa hỏng, bấm **Lưu ▸ Sao lưu tự động…**, rồi **Chọn thư mục…** trên ổ USB hoặc trong thư mục đám mây. FreeInk sẽ chép thêm mỗi bản sao vào đó. Nếu ổ USB chưa cắm, FreeInk báo một lần rồi thử lại mỗi giờ.
 
 Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện hoặc một bản sao lưu tự động (`.db`). FreeInk thêm các ghi chú vào danh sách hiện có. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
 
@@ -118,7 +120,9 @@ This guide covers **FreeInk 1.3.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps those edits. Save a separate copy to keep both versions.
 
-FreeInk copies all notes once a day while it is open and keeps the newest three copies. Choose **Save ▸ Automatic backup of …** to show their folder. If the library is damaged, FreeInk opens the newest copy by itself and keeps the damaged file. The copies are on the same computer, so keep a backup of your own elsewhere in case the disk fails.
+FreeInk copies all notes once a day while it is open and keeps up to three copies, or two if they take more than 1 GB together. If the library is damaged, FreeInk opens the newest good copy by itself and keeps the damaged file.
+
+These copies are on the same computer. To keep your notes when its disk breaks, choose **Save ▸ Automatic backup…** and then **Choose folder…** on a USB drive or in a cloud folder. FreeInk also puts each copy there. If the drive is not connected, FreeInk tells you once and tries again every hour.
 
 To restore a library, choose **Import** and open the backup or an automatic copy (`.db`). FreeInk adds the notes to your existing list. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
 

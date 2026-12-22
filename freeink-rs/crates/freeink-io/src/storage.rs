@@ -102,6 +102,13 @@ impl NotebookStore {
         Ok(self.conn.query_row(today, [], |row| row.get(0))?)
     }
 
+    /// Read the whole file, also the PDFs that `load_all` leaves out.
+    pub(crate) fn is_intact(&self) -> bool {
+        let check = "PRAGMA quick_check(1)";
+        let answer = self.conn.query_row(check, [], |r| r.get::<_, String>(0));
+        answer.is_ok_and(|answer| answer == "ok")
+    }
+
     pub(crate) fn copy_to(&self, path: &Path) -> Result<(), IoError> {
         self.conn
             .execute("VACUUM INTO ?1", [path.to_string_lossy()])?;

@@ -408,11 +408,9 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.backup_all_notes();
             ui.memory_mut(|m| m.close_popup());
         }
-        if let Some((copy, day)) = app.newest_backup() {
-            if entry(ui, app.tf("Automatic backup of {day}", "day", day), "") {
-                let _ = opener::reveal(copy);
-                ui.memory_mut(|m| m.close_popup());
-            }
+        if app.library_path().is_some() && entry(ui, app.t("Automatic backup…"), "") {
+            app.open_backup_dialog();
+            ui.memory_mut(|m| m.close_popup());
         }
         ui.separator();
         if entry(ui, app.t("Print…"), "P") {

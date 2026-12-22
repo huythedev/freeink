@@ -92,7 +92,7 @@ fn a_damaged_library_is_replaced_by_its_newest_copy() {
         assert!(back_up_daily(&library).is_err() || backups(&library)[0] == copy);
         let opened = open_library(&library).unwrap();
         let (from, damaged) = opened.replaced.unwrap();
-        assert_eq!(from, copy);
+        assert!(copy.ends_with(format!("freeink-{from}.db")));
         assert_eq!(std::fs::read(damaged.clone()).unwrap(), bytes, "it is kept");
         assert_eq!(opened.library.notes.len(), 1);
         std::fs::remove_file(damaged).unwrap();

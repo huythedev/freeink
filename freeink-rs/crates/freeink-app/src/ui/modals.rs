@@ -4,7 +4,7 @@ use egui::{Color32, RichText};
 use freeink_core::tr;
 use freeink_render::{ExportBackground, ExportImageFormat};
 
-fn dialog(
+pub fn dialog(
     ctx: &egui::Context,
     title: String,
     width: f32,
@@ -313,6 +313,8 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
             app.rename_modal.open = false;
         }
     }
+
+    crate::ui::backup::draw_backup(app, ctx);
 
     // Shortcuts Modal
     if app.show_shortcuts {

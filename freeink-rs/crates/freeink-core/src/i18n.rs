@@ -58,7 +58,26 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Unlink file" => "Hủy liên kết tệp",
         "Open .freeink file…" => "Mở tệp .freeink…",
         "Back up all notes…" => "Sao lưu tất cả ghi chú…",
-        "Automatic backup of {day}" => "Bản sao lưu tự động ngày {day}",
+        "Automatic backup…" => "Sao lưu tự động…",
+        "Automatic backup" => "Sao lưu tự động",
+        "FreeInk copies all notes once a day and keeps up to three copies. If your notes are damaged, it opens the newest good copy." => {
+            "FreeInk sao lưu mọi ghi chú mỗi ngày một lần và giữ tối đa ba bản. Nếu ghi chú bị hỏng, FreeInk mở bản tốt mới nhất."
+        }
+        "On this computer" => "Trên máy này",
+        "In a second folder" => "Ở thư mục thứ hai",
+        "Newest copy: {day}" => "Bản mới nhất: {day}",
+        "No copy yet" => "Chưa có bản nào",
+        "Choose a USB drive or a cloud folder, so that your notes survive a broken disk." => {
+            "Chọn ổ USB hoặc thư mục đám mây để ghi chú vẫn còn khi ổ đĩa hỏng."
+        }
+        "Choose folder…" => "Chọn thư mục…",
+        "Change folder…" => "Đổi thư mục…",
+        "Stop using it" => "Ngừng dùng",
+        "Could not use this folder" => "Không dùng được thư mục này",
+        "The automatic backup failed" => "Sao lưu tự động thất bại",
+        "The backup to the second folder failed" => "Sao lưu vào thư mục thứ hai thất bại",
+        "The folder cannot be reached" => "Không mở được thư mục",
+        "Unsupported folder name" => "Tên thư mục không được hỗ trợ",
         "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept." => {
             "Kho ghi chú bị hỏng nên FreeInk đã mở bản sao lưu ngày {day}. Tệp hỏng vẫn được giữ lại."
         }

@@ -4,6 +4,7 @@ use egui::{
 };
 use freeink_core::PageTemplate;
 
+pub mod backup;
 pub mod modals;
 pub mod ribbon;
 pub mod sidebar;

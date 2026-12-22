@@ -1,35 +1,106 @@
 //! A copy of the whole library once a day, for when it is damaged or something was deleted.
 
-use crate::{IoError, LoadedLibrary, NotebookStore};
+use crate::{write_atomic, IoError, LoadedLibrary, NotebookStore};
 use freeink_core::{check_pdfs, validate_page, Note};
 use rusqlite::ErrorCode;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Copies hold the PDFs, too, so more of them could fill the disk.
+/// Copies in one folder. They hold the PDFs, too, so the third one goes when all of them together
+/// take more than `SPACE`. Two always stay, in case one is damaged.
 const KEPT: usize = 3;
+const SPACE: u64 = 1_000_000_000;
+/// Beside the copies and not among the settings: those are lost with a damaged library.
+const SECOND_FOLDER: &str = "second-folder.txt";
+const UNFINISHED: &str = "unfinished.tmp";
+const RESTORE: &str = "restore-";
 
 /// The library as it was opened.
 pub struct OpenedLibrary {
     pub store: NotebookStore,
     pub library: LoadedLibrary,
-    /// The copy that had to replace a damaged library, and where that one is now.
-    pub replaced: Option<(PathBuf, PathBuf)>,
+    /// The day of the copy that had to replace a damaged library, and where that one is now.
+    pub replaced: Option<(String, PathBuf)>,
 }
 
 fn folder(library: &Path) -> PathBuf {
     library.with_file_name("backups")
 }
 
-/// The copies of a library, newest first.
-pub fn backups(library: &Path) -> Vec<PathBuf> {
-    let files = fs::read_dir(folder(library)).into_iter().flatten();
+/// The copies in a folder, newest first. Files with other names belong to the user.
+fn copies(folder: &Path) -> Vec<PathBuf> {
+    let files = fs::read_dir(folder).into_iter().flatten();
     let mut copies: Vec<_> = files.flatten().map(|f| f.path()).collect();
-    copies.retain(|p| p.extension().is_some_and(|e| e == "db"));
+    copies.retain(|p| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        name.starts_with("freeink-") && name.ends_with(".db") && name.len() == 21
+    });
     copies.sort();
     copies.reverse();
     copies
+}
+
+/// The day in a name such as `freeink-2026-12-23.db`.
+fn day(copy: &Path) -> String {
+    let name = copy.file_stem().unwrap_or_default().to_string_lossy();
+    name.trim_start_matches("freeink-").into()
+}
+
+/// The copies of a library on this computer, newest first.
+pub fn backups(library: &Path) -> Vec<PathBuf> {
+    copies(&folder(library))
+}
+
+/// What the user can know about a folder with copies.
+pub struct BackupFolder {
+    pub path: PathBuf,
+    /// The newest copy and its day.
+    pub newest: Option<(PathBuf, String)>,
+    pub bytes: u64,
+}
+
+/// The folder on this computer, then the second one.
+pub fn backup_folders(library: &Path) -> Vec<BackupFolder> {
+    let folders = [Some(folder(library)), second_folder(library)];
+    let describe = |path: PathBuf| {
+        let copies = copies(&path);
+        let sizes = copies.iter().filter_map(|c| fs::metadata(c).ok());
+        BackupFolder {
+            bytes: sizes.map(|m| m.len()).sum(),
+            newest: copies.first().map(|c| (c.clone(), day(c))),
+            path,
+        }
+    };
+    folders.into_iter().flatten().map(describe).collect()
+}
+
+fn second_folder(library: &Path) -> Option<PathBuf> {
+    let path = fs::read_to_string(folder(library).join(SECOND_FOLDER)).ok()?;
+    Some(PathBuf::from(path))
+}
+
+/// Keep copies in a folder inside `parent`, too, such as a USB drive. `None` ends that.
+pub fn set_second_folder(library: &Path, parent: Option<&Path>) -> Result<(), IoError> {
+    let setting = folder(library).join(SECOND_FOLDER);
+    let Some(parent) = parent else {
+        fs::remove_file(setting)?;
+        return Ok(());
+    };
+    // A new one: another computer may keep its copies in the same cloud folder.
+    let mut own = parent.join("FreeInk backup");
+    for n in 2.. {
+        if !own.exists() {
+            break;
+        }
+        own = parent.join(format!("FreeInk backup {n}"));
+    }
+    let text = own
+        .to_str()
+        .ok_or_else(|| IoError::Invalid("Unsupported folder name".into()))?;
+    fs::create_dir_all(&own)?;
+    fs::create_dir_all(folder(library))?;
+    write_atomic(&setting, text.as_bytes())
 }
 
 /// Copy a library that may be in use, unless there is a copy of today.
@@ -41,46 +112,90 @@ pub fn back_up_daily(library: &Path) -> Result<(), IoError> {
         return Ok(());
     }
     fs::create_dir_all(&folder)?;
-    let unfinished = folder.join("unfinished.tmp");
+    let unfinished = folder.join(UNFINISHED);
     let _ = fs::remove_file(&unfinished);
     // This reads everything, so a damaged library never replaces a good copy.
     store.copy_to(&unfinished)?;
-    let file = fs::OpenOptions::new().write(true).open(&unfinished)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&unfinished, copy)?;
-    for old in backups(library).iter().skip(KEPT) {
-        fs::remove_file(old)?;
+    finish(&unfinished, &copy)?;
+    remove_old(&folder, SPACE)
+}
+
+/// Bring the newest copy to the second folder, if there is one.
+pub fn copy_to_second_folder(library: &Path) -> Result<(), IoError> {
+    let newest = backups(library).into_iter().next();
+    let (Some(second), Some(newest)) = (second_folder(library), newest) else {
+        return Ok(());
+    };
+    if !second.is_dir() {
+        return Err(std::io::Error::other("The folder cannot be reached").into());
+    }
+    let copy = second.join(newest.file_name().unwrap_or_default());
+    if copy.exists() {
+        return Ok(());
+    }
+    copy_file(&newest, &copy)?;
+    remove_old(&second, SPACE)
+}
+
+fn remove_old(folder: &Path, space: u64) -> Result<(), IoError> {
+    let mut bytes = 0;
+    for (i, copy) in copies(folder).iter().enumerate() {
+        bytes += fs::metadata(copy)?.len();
+        if i >= KEPT || (i >= 2 && bytes > space) {
+            fs::remove_file(copy)?;
+        }
     }
     Ok(())
 }
 
-/// Open a library. The newest copy replaces a damaged one, which is kept.
+/// Give a file its name only when all of it is on the disk.
+fn finish(unfinished: &Path, name: &Path) -> std::io::Result<()> {
+    let file = fs::OpenOptions::new().write(true).open(unfinished)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(unfinished, name)
+}
+
+fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    let unfinished = to.with_file_name(UNFINISHED);
+    let copied = fs::copy(from, &unfinished).and_then(|_| finish(&unfinished, to));
+    if copied.is_err() {
+        let _ = fs::remove_file(&unfinished);
+    }
+    copied
+}
+
+/// Open a library. The newest good copy replaces a damaged one, which is kept.
 pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
-    let open = |replaced| {
-        let store = NotebookStore::open_path(path)?;
-        let library = store.load_all()?;
-        Ok(OpenedLibrary {
-            store,
-            library,
-            replaced,
-        })
-    };
-    let error = match open(None) {
+    // The computer stopped while a copy took the place of the library.
+    let files = fs::read_dir(path.with_file_name("")).into_iter().flatten();
+    for file in files.flatten() {
+        if let Some(rest) = file.file_name().to_string_lossy().strip_prefix(RESTORE) {
+            return restore(path, &file.path(), rest);
+        }
+    }
+    let error = match open(path, None) {
         Err(e) if is_damaged(&e) => e,
         opened => return opened,
     };
-    let Some(copy) = backups(path).into_iter().next() else {
+    let mut copies_everywhere = backups(path);
+    copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
+    copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
+    let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
         return Err(error);
     };
-    // Complete before the damaged one moves: without a library the app would begin a new one.
-    let new = path.with_extension("new");
-    fs::copy(&copy, &new)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let damaged = path.with_file_name(format!(
-        "damaged-{}.db",
-        now.map(|d| d.as_secs()).unwrap_or(0)
-    ));
+    let rest = format!("{}-{}", now.map_or(0, |d| d.as_secs()), day(&copy));
+    let new = path.with_file_name(format!("{RESTORE}{rest}"));
+    copy_file(&copy, &new)?;
+    restore(path, &new, &rest)
+}
+
+/// Put a complete copy in the place of a damaged library. Its name is `restore-<time>-<day>`, so
+/// that the next start can go on from any step: without a library the app would begin a new one.
+fn restore(path: &Path, new: &Path, name: &str) -> Result<OpenedLibrary, IoError> {
+    let (time, day) = name.split_once('-').unwrap_or((name, ""));
+    let damaged = path.with_file_name(format!("damaged-{time}.db"));
     // The other two files belong to the damaged one, and may hold its last notes.
     for end in ["-wal", "-shm", ""] {
         let with_end = |p: &Path| PathBuf::from(format!("{}{end}", p.display()));
@@ -88,8 +203,24 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
             fs::rename(with_end(path), with_end(&damaged))?;
         }
     }
-    fs::rename(&new, path)?;
-    open(Some((copy, damaged)))
+    fs::rename(new, path)?;
+    open(path, Some((day.into(), damaged)))
+}
+
+fn open(path: &Path, replaced: Option<(String, PathBuf)>) -> Result<OpenedLibrary, IoError> {
+    let store = NotebookStore::open_path(path)?;
+    let library = store.load_all()?;
+    Ok(OpenedLibrary {
+        store,
+        library,
+        replaced,
+    })
+}
+
+/// Whether every byte of a copy can be read and the app can open it.
+fn is_good(copy: &Path) -> bool {
+    let store = NotebookStore::open_read_only(copy);
+    store.is_ok_and(|store| store.is_intact() && store.load_all().is_ok())
 }
 
 fn is_damaged(error: &IoError) -> bool {
@@ -116,4 +247,129 @@ pub fn load_backup(path: &Path) -> Result<Vec<Note>, IoError> {
         return Err(IoError::Invalid("Backup contains no notes".into()));
     }
     Ok(notes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder with a library that holds one note, and its copy of today.
+    fn library() -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("freeink-backup-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let library = dir.join("freeink.db");
+        let store = open_library(&library).unwrap().store;
+        let note = Note::welcome("good".into(), 1);
+        store.save_note(&note, None).unwrap();
+        back_up_daily(&library).unwrap();
+        (dir, library)
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let files = fs::read_dir(dir).unwrap();
+        let mut names: Vec<_> = files
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn damaged_copies_are_passed_over() {
+        let (dir, library) = library();
+        let copy = |day: &str| dir.join("backups").join(format!("freeink-{day}.db"));
+        fs::rename(&backups(&library)[0], copy("2020-01-01")).unwrap();
+        // Damaged at the start, only inside, and empty.
+        let good = fs::read(copy("2020-01-01")).unwrap();
+        let mut inside = good.clone();
+        inside[4096..].fill(7);
+        fs::write(copy("2020-01-02"), inside).unwrap();
+        fs::write(copy("2020-01-03"), vec![7; 9000]).unwrap();
+        fs::write(copy("2020-01-04"), "").unwrap();
+        fs::write(&library, vec![7; 9000]).unwrap();
+        let opened = open_library(&library).unwrap();
+        assert_eq!(opened.replaced.unwrap().0, "2020-01-01");
+        assert_eq!(opened.library.notes.len(), 1);
+        drop(opened.store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_restore_goes_on_after_the_computer_stopped() {
+        for step in 0..=3 {
+            let (dir, library) = library();
+            let day = day(&backups(&library)[0]);
+            fs::copy(&backups(&library)[0], dir.join(format!("restore-5-{day}"))).unwrap();
+            for (i, end) in ["-wal", "-shm", ""].iter().enumerate() {
+                let damaged = if i < step { "damaged-5" } else { "freeink" };
+                let _ = fs::remove_file(dir.join(format!("freeink.db{end}")));
+                fs::write(dir.join(format!("{damaged}.db{end}")), format!("old{end}")).unwrap();
+            }
+            let opened = open_library(&library).unwrap();
+            assert_eq!(opened.library.notes.len(), 1, "after {step} steps");
+            assert_eq!(opened.replaced, Some((day, dir.join("damaged-5.db"))));
+            drop(opened.store);
+            let kept = ["damaged-5.db", "damaged-5.db-shm", "damaged-5.db-wal"];
+            assert_eq!(names(&dir)[1..4], kept);
+            assert_eq!(names(&dir)[4..], ["freeink.db"]);
+            assert_eq!(fs::read(dir.join(kept[2])).unwrap(), b"old-wal");
+            assert!(open_library(&library).unwrap().replaced.is_none());
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_second_folder_gets_every_copy_and_can_replace_the_library() {
+        let (dir, library) = library();
+        let drive = dir.join("USB ễ");
+        fs::create_dir_all(drive.join("FreeInk backup")).unwrap();
+        copy_to_second_folder(&library).unwrap();
+        set_second_folder(&library, Some(&drive)).unwrap();
+        // The other folder was there before, perhaps from another computer.
+        let second = drive.join("FreeInk backup 2");
+        copy_to_second_folder(&library).unwrap();
+        assert_eq!(names(&second), names(&dir.join("backups"))[..1]);
+        assert!(names(&drive.join("FreeInk backup")).is_empty());
+        let folders = backup_folders(&library);
+        assert_eq!(folders[1].path, second);
+        assert!(folders[1].bytes > 0 && folders[1].newest.is_some());
+
+        // Both the library and the copies beside it are damaged.
+        fs::write(&backups(&library)[0], "damaged").unwrap();
+        fs::write(&library, vec![7; 9000]).unwrap();
+        let opened = open_library(&library).unwrap();
+        assert_eq!(opened.library.notes.len(), 1);
+        assert!(opened.replaced.is_some());
+
+        // A drive that is gone is an error, and never gets a new folder in its place.
+        fs::remove_dir_all(&drive).unwrap();
+        assert!(copy_to_second_folder(&library).is_err());
+        assert!(!drive.exists());
+        set_second_folder(&library, None).unwrap();
+        copy_to_second_folder(&library).unwrap();
+        assert_eq!(backup_folders(&library).len(), 1);
+        drop(opened.store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn large_copies_leave_two_and_other_files_stay() {
+        let dir = std::env::temp_dir().join(format!("freeink-old-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("freeink-2020-01-01 keep.db"), "mine").unwrap();
+        for day in 1..=5 {
+            fs::write(dir.join(format!("freeink-2020-02-0{day}.db")), [0; 10]).unwrap();
+        }
+        remove_old(&dir, 30).unwrap();
+        assert_eq!(copies(&dir).len(), 3);
+        remove_old(&dir, 29).unwrap();
+        remove_old(&dir, 1).unwrap();
+        let left = [
+            "freeink-2020-01-01 keep.db",
+            "freeink-2020-02-04.db",
+            "freeink-2020-02-05.db",
+        ];
+        assert_eq!(names(&dir), left);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

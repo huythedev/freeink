@@ -156,8 +156,7 @@ pub struct FreeInkApp {
     pub unsaved: HashSet<String>,
     /// When the oldest unsaved change was made.
     pub unsaved_since: Option<Instant>,
-    /// When `back_up_daily` looks again whether today has a copy.
-    next_backup: Instant,
+    pub backup: backup::Backup,
     /// When `autosave` writes next.
     pub save_due: Option<Instant>,
     pub save_error: Option<String>,
@@ -374,8 +373,7 @@ impl FreeInkApp {
             printing: None,
             unsaved: HashSet::new(),
             unsaved_since: None,
-            // Not while the app still opens.
-            next_backup: now + Duration::from_secs(10),
+            backup: backup::Backup::new(),
             save_due: None,
             save_error: None,
             toast: None,
@@ -414,8 +412,8 @@ impl FreeInkApp {
         } else {
             None
         };
-        if let Some((copy, damaged)) = replaced {
-            app.tell_replaced(&copy, damaged);
+        if let Some((day, damaged)) = replaced {
+            app.tell_replaced(day, damaged);
         }
         if let Some(message) = warning {
             app.show_toast(message, None, None);

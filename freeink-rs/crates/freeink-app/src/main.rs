@@ -33,7 +33,8 @@ impl eframe::App for FreeInkApp {
         let dialog_open = self.new_note_modal.open
             || self.rename_modal.open
             || self.export_modal.open
-            || self.show_shortcuts;
+            || self.show_shortcuts
+            || self.backup.dialog_open;
         let wants_kb = typing(ctx);
         if !dialog_open && self.drawing.is_none() {
             // A copy: opening a file dialog here must not hold on to egui's input.
