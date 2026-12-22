@@ -188,14 +188,15 @@ async function native([older,newer]){
     }else{console.log('Served the newer app');res.writeHead(200,{'Content-Length':fs.statSync(newer).size});fs.createReadStream(newer).pipe(res).on('finish',()=>downloaded=true)}
   });
   let downloaded=false;
-  const app=spawn(program,[],{stdio:'ignore'});let ended=false;app.once('exit',()=>ended=true);
+  const env={...process.env,FREEINK_FROM_OLD_APP:'1'}; // no message box when it fails
+  const app=spawn(program,[],{stdio:'inherit',env});let ended=false;app.once('exit',()=>ended=true);
   await until('the app downloads the update by itself',()=>downloaded||assert(!ended,'the app ended'),90);
   await wait(4000);picture('7-native-update');
   assert.equal(sha(program),sha(older),'not replaced while it is open');
   powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await until('the app closes',()=>ended,30);
   await until('the newer app is in place',()=>sha(program)===sha(newer),60);
-  const again=spawn(program,[],{stdio:'ignore'});let stopped=false;again.once('exit',()=>stopped=true);
+  const again=spawn(program,[],{stdio:'inherit',env});let stopped=false;again.once('exit',()=>stopped=true);
   await wait(6000);assert(!stopped,'the updated app runs');picture('8-native-updated');again.kill();
   console.log('The native app updated itself.');server.close();
 }

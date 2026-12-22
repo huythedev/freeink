@@ -30,7 +30,7 @@ function createBridge({bundled,home,userData,version}){
     fs.copyFileSync(bundled,program+'.tmp');fs.renameSync(program+'.tmp',program);
   }
   function launch(args){
-    const child=spawn(program,args,{detached:true,stdio:'ignore',cwd:home});
+    const child=spawn(program,args,{detached:true,stdio:'ignore',cwd:home,env:{...process.env,FREEINK_FROM_OLD_APP:'1'}});
     const ended=new Promise(resolve=>{child.once('error',()=>resolve(1));child.once('exit',code=>resolve(code??1))});
     child.unref();return {child,ended};
   }

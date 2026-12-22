@@ -276,7 +276,7 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    eframe::run_native(
+    let result = eframe::run_native(
         "FreeInk",
         options,
         Box::new(move |cc| {
@@ -288,7 +288,16 @@ fn main() -> eframe::Result<()> {
             app.instance = instance;
             Ok(Box::new(app))
         }),
-    )
+    );
+    // Without a console nobody would see why. The old app shows its own message.
+    if let (Err(e), None) = (&result, std::env::var_os("FREEINK_FROM_OLD_APP")) {
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("FreeInk")
+            .set_description(format!("FreeInk could not start: {e}"))
+            .show();
+    }
+    result
 }
 
 #[cfg(test)]
