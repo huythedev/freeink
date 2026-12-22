@@ -13,7 +13,7 @@
     "test": "node scripts/test.cjs",
     "release:win": "node scripts/build-windows.cjs",
     "dist:portable": "electron-builder --win portable --publish never",
-    "dist:mac": "node scripts/build-macos.cjs",
+    "dist:mac": "bash scripts/make-macos-icon.sh && node scripts/build-macos.cjs",
     "build:standalone": "node scripts/build-standalone.cjs"
   },
   "dependencies": {

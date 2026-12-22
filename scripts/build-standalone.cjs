@@ -5,6 +5,7 @@ const root=path.resolve(__dirname,'..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
 const escapeScript=source=>source.replace(/<\/script/gi,'<\\/script');
 let html=read('index.html').replace(/<link rel="stylesheet" href="style.css"\s*\/?>/,()=>`<style>\n${read('style.css')}\n</style>`);
+html=html.replaceAll('assets/app.svg','data:image/svg+xml;base64,'+Buffer.from(read('assets/app.svg')).toString('base64'));
 const scripts=[];
 html=html.replace(/<script src="([a-z0-9-]+\.js)"[^>]*><\/script>/g,(_tag,file)=>{scripts.push(`<script>\n${escapeScript(read(file))}\n</script>`);return ''});
 html=html.replace('</body>',()=>scripts.join('\n')+'\n</body>');

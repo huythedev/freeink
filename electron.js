@@ -158,7 +158,7 @@ else{
     }
     try{server=makeServer();await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(PORT,'127.0.0.1',resolve)})}
     catch(error){dialog.showErrorBox('FreeInk cannot start',`The local editor could not start on port ${PORT}.\n${error.message}`);app.quit();return}
-    win=new BrowserWindow({width:1450,height:950,minWidth:760,minHeight:530,backgroundColor:'#f0f2f6',autoHideMenuBar:true,show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+    win=new BrowserWindow({icon:path.join(__dirname,'assets','app.png'),width:1450,height:950,minWidth:760,minHeight:530,backgroundColor:'#f0f2f6',autoHideMenuBar:true,show:false,webPreferences:{preload:path.join(__dirname,'preload.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
     win.once('ready-to-show',()=>win.show());
     win.webContents.on('did-start-loading',()=>{rendererReady=false});
     win.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(ORIGIN+'/'))event.preventDefault()});
