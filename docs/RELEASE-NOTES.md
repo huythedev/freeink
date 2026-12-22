@@ -20,6 +20,7 @@
 
 ## Fixes
 
+- Undo and redo go to the page they change. Before, a stroke could go away on another page without you seeing it.
 - On a long PDF page, a new picture could land out of sight.
 - Exporting all pages as pictures replaced older pictures with the same names. The new ones now get other names.
 - Saving a second note to the same `.freeink` file left both notes connected to it.
@@ -47,6 +48,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - **Cập nhật an toàn hơn.** Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.
 - **Trên Mac, bấm đúp vào tệp `.freeink`** để mở.
 - **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Xuất mọi trang thành ảnh cũng nhanh hơn.
+- **Sửa lỗi:** Hoàn tác và Làm lại nay chuyển tới trang vừa thay đổi. Trước đây một nét ở trang khác có thể mất mà bạn không thấy.
 - **Sửa lỗi:** trên trang PDF dài, ảnh mới chèn có thể nằm ngoài màn hình.
 - **Sửa lỗi:** xuất mọi trang thành ảnh ghi đè ảnh cũ trùng tên. Nay ảnh mới có tên khác.
 - **Sửa lỗi:** lưu ghi chú thứ hai vào cùng một tệp `.freeink` khiến cả hai cùng liên kết với tệp đó.

@@ -27,16 +27,6 @@ pub struct NotebookStore {
     on_disk: RefCell<HashMap<String, Vec<Page>>>,
 }
 
-/// Whether a page is still the one that was saved. Edits replace items, never change them.
-fn same_page(a: &Page, b: &Page) -> bool {
-    let pdf = |p: &Page| p.pdf.as_ref().map(|p| (p.file.clone(), p.page, p.height));
-    a.id == b.id
-        && a.template == b.template
-        && pdf(a) == pdf(b)
-        && a.items.len() == b.items.len()
-        && a.items.iter().zip(&b.items).all(|(a, b)| Arc::ptr_eq(a, b))
-}
-
 /// The pages without their PDFs, which would stay in memory.
 fn without_pdfs(pages: &[Page]) -> Vec<Page> {
     let mut pages = pages.to_vec();
@@ -350,7 +340,8 @@ impl NotebookStore {
         // If this save fails, the next one writes every page.
         let before = self.on_disk.borrow_mut().remove(id).unwrap_or_default();
         for (n, page) in note.pages.iter().enumerate() {
-            if !before.get(n).is_some_and(|old| same_page(old, page)) {
+            let saved = |old: &Page| old.id == page.id && old.same_content(page);
+            if !before.get(n).is_some_and(saved) {
                 tx.execute(
                     "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
                     params![id, n as i64, serde_json::to_string(page)?],

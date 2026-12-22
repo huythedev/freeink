@@ -257,6 +257,15 @@ pub struct Page {
 }
 
 impl Page {
+    /// Whether nothing on the page changed. Edits replace items, never change them.
+    pub fn same_content(&self, other: &Self) -> bool {
+        let pdf = |p: &Self| p.pdf.as_ref().map(|p| (p.file.clone(), p.page, p.height));
+        self.template == other.template
+            && pdf(self) == pdf(other)
+            && self.items.len() == other.items.len()
+            && (self.items.iter().zip(&other.items)).all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+
     pub fn new(template: PageTemplate) -> Self {
         Self {
             id: None,

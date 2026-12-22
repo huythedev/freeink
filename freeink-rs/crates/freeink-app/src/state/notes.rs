@@ -45,23 +45,32 @@ impl FreeInkApp {
     }
 
     fn restore_snapshot(&mut self, snap: HistorySnapshot) {
-        let n = self.current_note_mut();
-        n.pages = snap
-            .pages
-            .into_iter()
-            .map(|p| Page {
-                id: None,
-                template: p.template,
-                items: p.items,
-                pdf: p.pdf,
-            })
-            .collect();
-        if self.current_page_idx >= self.current_note().pages.len() {
-            self.current_page_idx = self.current_note().pages.len().saturating_sub(1);
-        }
+        let restored = snap.pages.into_iter().map(|p| Page {
+            id: None,
+            template: p.template,
+            items: p.items,
+            pdf: p.pdf,
+        });
+        let before = std::mem::replace(
+            &mut self.current_note_mut().pages,
+            restored.collect::<Vec<_>>(),
+        );
+        let now = &self.current_note().pages;
+        let mut changed = (0..now.len()).filter(|&i| {
+            let old = before.get(i);
+            !old.is_some_and(|old| old.same_content(&now[i]))
+        });
+        let here = self.current_page_idx.min(now.len() - 1);
+        // Nothing would seem to happen while a stroke goes away on another page.
+        let in_view = now.len() == before.len() && changed.clone().any(|i| i == here);
+        let show = changed.next().filter(|_| !in_view);
+        self.current_page_idx = here;
         self.selection.clear();
         self.mark_changed();
         self.rebuild_all_pages();
+        if let Some(page) = show {
+            self.go_to_page(page);
+        }
     }
 
     /// Record an edit. `autosave` writes it 1 s after the last one, or 10 s after the first.
@@ -382,6 +391,42 @@ mod tests {
         app.text_edit = typing(id, "words");
         app.commit_text_edit();
         assert!(app.unsaved.is_empty());
+    }
+
+    #[test]
+    fn undo_shows_the_page_it_changes() {
+        let mut app = app();
+        app.push_history();
+        let pages = &mut app.current_note_mut().pages;
+        pages.resize(6, Page::new(PageTemplate::Ruled));
+        app.undo();
+        app.redo();
+        assert_eq!(app.current_page_idx, 1, "the first new page");
+        app.go_to_page(4);
+        app.text_edit = typing(None, "words");
+        app.commit_text_edit();
+        app.go_to_page(2);
+        app.undo();
+        assert_eq!(app.current_page_idx, 4);
+        app.redo();
+        assert!(has_text(app.current_note(), "words"));
+        assert_eq!(app.current_page_idx, 4);
+
+        // Also a deleted page, but not when every page changes.
+        app.delete_page();
+        app.go_to_page(0);
+        app.undo();
+        assert_eq!(app.current_page_idx, 4);
+        app.push_history();
+        for page in &mut app.current_note_mut().pages {
+            page.template = PageTemplate::Dots;
+        }
+        app.go_to_page(2);
+        app.undo();
+        assert_eq!(app.current_page_idx, 2);
+        app.push_history();
+        app.undo();
+        assert_eq!(app.current_page_idx, 2, "nothing changed");
     }
 
     #[test]
