@@ -2,7 +2,7 @@
 
 [Home](https://huythedev.com/freeink/) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
 
-GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/GITHUB-RELEASES.md) live on `main`.
+GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/docs/GITHUB-RELEASES.md) live on `main`.
 
 ## Preview
 
