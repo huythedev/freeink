@@ -65,6 +65,11 @@ function Until($what, $check, $seconds = 60) {
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 function Window($check) { $root.FindAll('Children', $all) | Where-Object $check | Select-Object -First 1 }
+# These computers offer to install Linux in a window of its own, which takes the keys.
+function Front {
+  Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
+  [Desk]::Click(500, 10); Start-Sleep 1
+}
 function Print-Window { Window { $_.Current.Name -eq 'Print test - Print' } }
 
 # The first start of Windows covers everything with questions, then with the start menu.
@@ -87,15 +92,13 @@ $json = @{ app = 'FreeInk'; version = 2; note = @{ title = 'Print test'; pages =
 [Desk]::StartAsNormalUser("`"$Program`" `"$note`"")
 [void](Until 'the app opens' { Get-Process $name -ErrorAction SilentlyContinue | Where-Object MainWindowTitle })
 Start-Sleep 6
-[Desk]::Click(500, 10); Start-Sleep 1
-Keys '{PGDN}'; Start-Sleep 1; Picture '1-app'
+Front; Keys '{PGDN}'; Start-Sleep 1; Picture '1-app'
 
-Keys '^p'
+Front; Keys '^p'
 [void](Until 'the print window opens' { Print-Window })
 Start-Sleep 3; Keys '{ESC}'
 [void](Until 'the print window closes' { -not (Print-Window) })
-[Desk]::Click(500, 10); Start-Sleep 1
-Keys '^p'
+Front; Keys '^p'
 $window = Until 'the print window opens again' { Print-Window }
 Start-Sleep 5; Picture '2-print-window'
 
