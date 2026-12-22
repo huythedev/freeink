@@ -1,6 +1,6 @@
 # Rules for AI agents and contributors
 
-Read [docs/DEVELOPING.md](docs/DEVELOPING.md) before changing code: it says what belongs where, how to test, and how notes are stored. These rules apply to every change.
+Read [docs/DEVELOPING.md](docs/DEVELOPING.md) before changing code: it says what belongs where, how to test, and how notes are stored. Releases follow [docs/GITHUB-RELEASES.md](docs/GITHUB-RELEASES.md). Update these documents instead of adding new ones. These rules apply to every change.
 
 ## Codebase Maintainability Rules
 

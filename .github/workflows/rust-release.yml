@@ -321,3 +321,9 @@ jobs:
           cd artifacts
           gh release create "$TAG" ./* --draft --target "$GITHUB_SHA" --title "FreeInk $TAG" --notes-file ../docs/RELEASE-NOTES.md
           gh release edit "$TAG" --draft=false --latest
+      - name: Show how much the app has grown
+        if: inputs.publish
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash freeink-rs/scripts/size-report.sh >> "$GITHUB_STEP_SUMMARY"

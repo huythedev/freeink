@@ -38,4 +38,6 @@ Only one EXE may have `rust-windows` in its name, because installed apps replace
 
 ## After publishing
 
+The summary of the workflow run shows [how much the app has grown](../freeink-rs/scripts/size-report.sh): lines of code, libraries and the size of the Windows program. It warns when one of them grew by more than 10%. Then look for code or libraries that could go, or explain the growth in the commit.
+
 Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both native downloads. Update the versioned links in [README.md](../README.md), then follow the [website checklist](https://github.com/huythedev/freeink/blob/gh-pages/README.md) to refresh the bilingual changelog, download fallbacks and screenshots. If a published version needs a fix, release a higher version.
