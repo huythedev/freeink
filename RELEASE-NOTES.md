@@ -38,6 +38,7 @@ The files are not signed yet, so Windows and macOS warn you on the first start.
 - If your changes cannot be saved, FreeInk asks before it closes.
 - Opening FreeInk twice shows the open window. Two windows could overwrite each other's notes.
 - Shapes and the pixel eraser show what they will do while you draw.
+- The window fits small laptop screens: on Windows it opens maximized.
 - No black console window on Windows, and no Visual C++ package needed.
 
 ## Not possible yet

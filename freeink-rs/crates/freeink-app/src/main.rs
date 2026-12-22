@@ -284,6 +284,9 @@ fn main() -> eframe::Result<()> {
             .with_title(concat!("FreeInk ", env!("CARGO_PKG_VERSION")))
             .with_inner_size([1420.0, 920.0])
             .with_min_inner_size([760.0, 530.0])
+            // Windows puts a new window a little off the corner: on a laptop screen its right
+            // and bottom edges, with the Export button, would be hidden.
+            .with_maximized(cfg!(windows))
             .with_icon(icon),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
