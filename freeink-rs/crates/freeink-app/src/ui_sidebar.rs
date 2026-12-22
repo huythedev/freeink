@@ -90,6 +90,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.open_export_modal();
                     }
                     SidebarAction::Duplicate(i) => {
+                        app.commit_text_edit();
                         let mut clone = app.notes[i].clone();
                         clone.id = Some(new_id());
                         clone.title = format!("{} (copy)", clone.title);
@@ -100,9 +101,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                             .iter()
                             .map(|p| duplicate_page(p, new_id))
                             .collect();
-                        app.notes.insert(0, clone);
-                        app.switch_note(0);
-                        app.persist_current_note();
+                        app.add_note(clone);
                         app.show_toast(app.t("Note duplicated"), None, None);
                     }
                     SidebarAction::Rename(i) => {

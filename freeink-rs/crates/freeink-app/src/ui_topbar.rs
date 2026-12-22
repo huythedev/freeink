@@ -110,14 +110,15 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     ui.add(egui::TextEdit::singleline(&mut title).desired_width(190.0));
                 if title_resp.changed() {
                     app.current_note_mut().title = title;
+                    app.touch_current();
                     app.export_modal.filename = doc_stem(&app.current_note().title);
                 }
                 if title_resp.lost_focus() {
-                    app.mark_changed();
+                    app.save_pending();
                 }
 
                 // Status indicator pill
-                let (dot_col, status_label, clickable) = if app.save_failed {
+                let (dot_col, status_label, clickable) = if app.save_error.is_some() {
                     (
                         Color32::from_rgb(0xd9, 0x4b, 0x54),
                         app.t("Save failed"),
@@ -142,10 +143,12 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                             false,
                         )
                     }
+                } else if !app.unsaved.is_empty() {
+                    (Color32::GRAY, app.t("Saving…"), false)
                 } else {
                     (Color32::from_rgb(0x4c, 0xbb, 0x9b), app.t("Saved"), false)
                 };
-                let pill_resp = ui.add(
+                let mut pill_resp = ui.add(
                     egui::Button::new(
                         RichText::new(format!("● {status_label}"))
                             .size(11.5)
@@ -154,6 +157,9 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .fill(Color32::TRANSPARENT)
                     .stroke(Stroke::NONE),
                 );
+                if let Some(e) = &app.save_error {
+                    pill_resp = pill_resp.on_hover_text(e);
+                }
                 if clickable && pill_resp.clicked() {
                     app.smart_save();
                 }
@@ -181,6 +187,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         }
                         ui.separator();
                         if ui.button(app.t("Duplicate page")).clicked() {
+                            app.commit_text_edit();
                             app.push_history();
                             let copy = duplicate_page(app.current_page(), new_id);
                             let ins = app.current_page_idx + 1;
@@ -191,6 +198,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ui.close_menu();
                         }
                         if ui.button(app.t("Clear page")).clicked() {
+                            app.commit_text_edit();
                             app.push_history();
                             app.current_page_mut().items.clear();
                             app.selection.clear();
@@ -199,6 +207,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ui.close_menu();
                         }
                         if ui.button(app.t("Delete page")).clicked() {
+                            app.commit_text_edit();
                             if app.current_note().pages.len() > 1 {
                                 app.push_history();
                                 let idx = app.current_page_idx;
@@ -313,6 +322,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         });
 
                     if ui.button(app.t("Add page")).clicked() {
+                        app.commit_text_edit();
                         app.push_history();
                         let tpl = app.current_page().template;
                         let n = app.current_note_mut();

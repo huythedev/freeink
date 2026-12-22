@@ -1,19 +1,20 @@
 use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
-    hex_to_hsv, hsv_to_hex, parse_page_range, tr, ErasureMask, HistorySnapshot, HistoryStack, Item,
-    Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind, ValidatedBackup, PAGE_H, PAGE_W,
+    hex_to_hsv, hsv_to_hex, parse_page_range, tr, tr_fmt, ErasureMask, HistorySnapshot,
+    HistoryStack, Item, Language, Note, Page, PageSnapshot, PageTemplate, ShapeKind,
+    ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::LiveStrokeBuffer;
 use freeink_io::{
     create_vector_pdf, import_docx_file, import_image_file, load_freeink_file, sanitize_file_name,
-    save_library_backup, save_note_file, write_atomic, NotebookStore, PdfExportOptions,
+    save_library_backup, save_note_file, write_atomic, IoError, NotebookStore, PdfExportOptions,
 };
 use freeink_render::{
     render_page_export, DirtyRect, ExportBackground, ExportImageFormat, RenderResources,
     WetDrySurface,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -123,7 +124,8 @@ pub struct RenameModalState {
 }
 
 pub struct FreeInkApp {
-    pub store: Option<NotebookStore>,
+    /// `Err` holds why the database cannot be used; nothing is saved then.
+    pub store: Result<NotebookStore, String>,
     pub notes: Vec<Note>,
     pub current_note_idx: usize,
     pub current_page_idx: usize,
@@ -165,8 +167,9 @@ pub struct FreeInkApp {
     pub new_note_modal: NewNoteModalState,
     pub rename_modal: RenameModalState,
     pub show_shortcuts: bool,
-    pub save_status: String,
-    pub save_failed: bool,
+    /// Ids of notes with changes not yet in the database.
+    pub unsaved: HashSet<String>,
+    pub save_error: Option<String>,
     pub toast: Option<ToastItem>,
 
     pub updater: crate::updater::UpdaterController,
@@ -198,29 +201,33 @@ pub fn doc_stem(title: &str) -> String {
 
 impl FreeInkApp {
     pub fn new(_cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
-        let store = NotebookStore::open_default().ok();
+        Self::with_store(NotebookStore::open_default(), startup_files)
+    }
+
+    fn with_store(store: Result<NotebookStore, IoError>, startup_files: Vec<PathBuf>) -> Self {
+        let (store, library) = match store.and_then(|st| st.load_all().map(|lib| (st, lib))) {
+            Ok((st, lib)) => (Ok(st), Some(lib)),
+            Err(e) => (Err(e.to_string()), None),
+        };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
         let mut initial_current_id: Option<String> = None;
 
-        if let Some(st) = &store {
-            if let Ok((loaded, cur)) = st.load_all() {
-                initial_current_id = cur;
-                for (note, linked) in loaded {
-                    if let (Some(id), Some(path)) = (&note.id, linked) {
-                        linked_files.insert(id.clone(), LinkedFile { path, dirty: false });
-                    }
-                    notes.push(note);
+        let mut skipped = 0;
+        if let Some(library) = library {
+            initial_current_id = library.current_id;
+            skipped = library.skipped;
+            for (note, linked) in library.notes {
+                if let (Some(id), Some(path)) = (&note.id, linked) {
+                    linked_files.insert(id.clone(), LinkedFile { path, dirty: false });
                 }
+                notes.push(note);
             }
         }
 
-        if notes.is_empty() {
-            let n = Note::welcome(new_id(), now_ms());
-            if let Some(st) = &store {
-                let _ = st.save_note(&n, None);
-            }
-            notes.push(n);
+        let is_new_library = notes.is_empty();
+        if is_new_library {
+            notes.push(Note::welcome(new_id(), now_ms()));
         }
 
         let current_note_idx = initial_current_id
@@ -301,8 +308,8 @@ impl FreeInkApp {
                 title: String::new(),
             },
             show_shortcuts: false,
-            save_status: "Saved".into(),
-            save_failed: false,
+            unsaved: HashSet::new(),
+            save_error: None,
             toast: None,
             updater: crate::updater::UpdaterController::new(),
             should_close_for_update: false,
@@ -315,8 +322,28 @@ impl FreeInkApp {
             input_window_start: now,
         };
 
+        if is_new_library {
+            app.persist_current_note();
+        }
         for file in startup_files {
             app.import_path(&file);
+        }
+        let warning = if app.store.is_err() {
+            Some(app.t("Could not open your saved notes. Changes are not being saved; use Save to .freeink file to keep them."))
+        } else if skipped > 0 {
+            Some(tr_fmt(
+                app.lang,
+                "{count} damaged notes could not be opened. They were left untouched in the database.",
+                &[("count", &skipped.to_string())],
+            ))
+        } else {
+            None
+        };
+        if let Some(message) = warning {
+            app.show_toast(message, None, None);
+            if let Some(toast) = &mut app.toast {
+                toast.expires_at = Instant::now() + std::time::Duration::from_secs(20);
+            }
         }
         app.rebuild_page();
         app
@@ -392,6 +419,7 @@ impl FreeInkApp {
     }
 
     pub fn undo(&mut self) {
+        self.commit_text_edit();
         let cur = self.snapshot();
         if let Some(prev) = self.history.undo(cur) {
             self.restore_snapshot(prev);
@@ -399,6 +427,7 @@ impl FreeInkApp {
     }
 
     pub fn redo(&mut self) {
+        self.commit_text_edit();
         let cur = self.snapshot();
         if let Some(next) = self.history.redo(cur) {
             self.restore_snapshot(next);
@@ -425,43 +454,68 @@ impl FreeInkApp {
         self.rebuild_page();
     }
 
-    pub fn mark_changed(&mut self) {
-        let ts = now_ms();
-        let note_id = {
-            let n = self.current_note_mut();
-            n.modified = ts;
-            n.id.clone()
-        };
-        if let Some(id) = note_id {
-            if let Some(link) = self.linked_files.get_mut(&id) {
-                link.dirty = true;
-            }
+    /// Record an edit without writing it yet; `save_pending` writes it.
+    pub fn touch_note(&mut self, id: &str) {
+        if let Some(n) = self.notes.iter_mut().find(|n| n.id.as_deref() == Some(id)) {
+            n.modified = now_ms();
         }
-        self.persist_current_note();
+        if let Some(link) = self.linked_files.get_mut(id) {
+            link.dirty = true;
+        }
+        self.unsaved.insert(id.to_string());
+    }
+
+    pub fn touch_current(&mut self) {
+        if let Some(id) = self.current_note().id.clone() {
+            self.touch_note(&id);
+        }
+    }
+
+    pub fn mark_changed(&mut self) {
+        self.touch_current();
+        self.save_pending();
     }
 
     pub fn persist_current_note(&mut self) {
-        let note = self.current_note().clone();
-        let link_path = note
-            .id
-            .as_deref()
-            .and_then(|id| self.linked_files.get(id))
-            .map(|l| l.path.as_path());
-        if let Some(st) = &self.store {
-            match st.save_note(&note, link_path) {
+        self.unsaved.extend(self.current_note().id.clone());
+        self.save_pending();
+    }
+
+    /// Write every unsaved note, including ones whose earlier save failed.
+    pub fn save_pending(&mut self) {
+        let mut error = None;
+        for note in &self.notes {
+            let Some(id) = note.id.as_deref().filter(|id| self.unsaved.contains(*id)) else {
+                continue;
+            };
+            let link = self.linked_files.get(id).map(|l| l.path.as_path());
+            let result = match &self.store {
+                Ok(st) => st.save_note(note, link).map_err(|e| e.to_string()),
+                Err(e) => Err(e.clone()),
+            };
+            match result {
                 Ok(()) => {
-                    if let Some(id) = &note.id {
-                        let _ = st.set_meta("current_note_id", id);
-                    }
-                    self.save_failed = false;
-                    self.save_status = "Saved".into();
+                    self.unsaved.remove(id);
                 }
-                Err(e) => {
-                    self.save_failed = true;
-                    self.save_status = format!("Save failed: {e}");
-                }
+                Err(e) => error = Some(e),
             }
         }
+        self.save_error = error;
+    }
+
+    /// Finish typing and save while the current indices still point at the edited note.
+    /// Call before adding, removing or switching notes.
+    fn finish_edits(&mut self) {
+        self.commit_text_edit();
+        self.save_pending();
+    }
+
+    /// Insert a note at the top, open it and save it.
+    pub fn add_note(&mut self, note: Note) {
+        self.finish_edits();
+        self.notes.insert(0, note);
+        self.activate_note(0);
+        self.persist_current_note();
     }
 
     pub fn rebuild_page(&mut self) {
@@ -506,14 +560,18 @@ impl FreeInkApp {
         if idx >= self.notes.len() {
             return;
         }
-        self.commit_text_edit();
+        self.finish_edits();
+        self.activate_note(idx);
+    }
+
+    fn activate_note(&mut self, idx: usize) {
         self.current_note_idx = idx;
         self.current_page_idx = 0;
         self.history.clear();
         self.selection.clear();
         self.resources.images.clear();
         self.pan = Vec2::ZERO;
-        if let (Some(st), Some(id)) = (&self.store, &self.notes[idx].id) {
+        if let (Ok(st), Some(id)) = (&self.store, &self.notes[idx].id) {
             let _ = st.set_meta("current_note_id", id);
         }
         self.rebuild_page();
@@ -530,9 +588,7 @@ impl FreeInkApp {
             template,
             now_ms(),
         );
-        self.notes.insert(0, note);
-        self.switch_note(0);
-        self.persist_current_note();
+        self.add_note(note);
         self.show_toast(self.t("New note created"), None, None);
     }
 
@@ -540,10 +596,12 @@ impl FreeInkApp {
         if idx >= self.notes.len() {
             return;
         }
+        self.finish_edits();
         let removed = self.notes.remove(idx);
         if let Some(id) = removed.id {
             self.linked_files.remove(&id);
-            if let Some(st) = &self.store {
+            self.unsaved.remove(&id);
+            if let Ok(st) = &self.store {
                 let _ = st.delete_note(&id);
             }
         }
@@ -555,7 +613,7 @@ impl FreeInkApp {
                 now_ms(),
             ));
         }
-        self.switch_note(0);
+        self.activate_note(0);
         self.persist_current_note();
         self.show_toast(self.t("Note deleted"), None, None);
     }
@@ -621,6 +679,11 @@ impl FreeInkApp {
                 }
                 return;
             }
+        }
+        if let Some(e) = &self.save_error {
+            let message = format!("{}: {e}", self.t("Save failed"));
+            self.show_toast(message, None, None);
+            return;
         }
         self.show_toast(
             "Saved in FreeInk · Ctrl+Shift+S to save as .freeink",
@@ -699,6 +762,7 @@ impl FreeInkApp {
     }
 
     pub fn import_path(&mut self, path: &Path) {
+        self.commit_text_edit();
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -731,23 +795,21 @@ impl FreeInkApp {
                                 },
                             );
                         }
-                        self.notes.insert(0, note);
-                        self.switch_note(0);
-                        self.persist_current_note();
+                        self.add_note(note);
                         self.show_toast(self.t("Editable note imported"), None, None);
                     }
                     Ok(ValidatedBackup::LibraryBackup(restored)) => {
                         let count = restored.len();
+                        self.finish_edits();
                         for mut n in restored.into_iter().rev() {
                             n.id = Some(new_id());
                             n.created = now_ms();
                             n.modified = now_ms();
-                            if let Some(st) = &self.store {
-                                let _ = st.save_note(&n, None);
-                            }
+                            self.unsaved.extend(n.id.clone());
                             self.notes.insert(0, n);
                         }
-                        self.switch_note(0);
+                        self.activate_note(0);
+                        self.save_pending();
                         self.show_toast(format!("Restored {count} notes from backup"), None, None);
                     }
                     Err(e) => self.show_toast(e.to_string(), None, None),
@@ -755,9 +817,7 @@ impl FreeInkApp {
             }
             "docx" => match import_docx_file(path) {
                 Ok(note) => {
-                    self.notes.insert(0, note);
-                    self.switch_note(0);
-                    self.persist_current_note();
+                    self.add_note(note);
                     self.show_toast("DOCX imported", None, None);
                 }
                 Err(e) => self.show_toast(e.to_string(), None, None),
@@ -1095,7 +1155,7 @@ impl FreeInkApp {
             crate::updater::UpdateStage::ReadyToInstall { .. } => {
                 self.commit_text_edit();
                 self.persist_current_note();
-                if self.save_failed {
+                if self.save_error.is_some() {
                     self.show_toast(self.t("Could not save notes before updating"), None, None);
                     return;
                 }
@@ -1116,5 +1176,95 @@ impl FreeInkApp {
             | crate::updater::UpdateStage::Downloading { .. }
             | crate::updater::UpdateStage::Installing => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> FreeInkApp {
+        FreeInkApp::with_store(NotebookStore::open_in_memory(), Vec::new())
+    }
+
+    fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {
+        Some(TextEditSession {
+            item_id,
+            x: 10.0,
+            y: 10.0,
+            w: 200.0,
+            size: 22.0,
+            weight: 400,
+            color: "#000000".into(),
+            text: text.into(),
+        })
+    }
+
+    fn has_text(note: &Note, wanted: &str) -> bool {
+        note.pages
+            .iter()
+            .flat_map(|p| &p.items)
+            .any(|i| matches!(i, Item::Text { text, .. } if text == wanted))
+    }
+
+    #[test]
+    fn unusable_database_is_never_reported_as_saved() {
+        let mut app = FreeInkApp::with_store(Err(IoError::Invalid("locked".into())), Vec::new());
+        assert!(app.save_error.is_some() && app.toast.is_some());
+        app.mark_changed();
+        assert!(app.save_error.is_some() && !app.unsaved.is_empty());
+    }
+
+    #[test]
+    fn earlier_failed_note_is_retried() {
+        let mut app = app();
+        let store = std::mem::replace(&mut app.store, Err("disk full".into()));
+        app.mark_changed();
+        let first = app.current_note().id.clone().unwrap();
+        app.create_note("second".into(), PageTemplate::Blank);
+        assert!(app.save_error.is_some());
+        app.store = store;
+        app.mark_changed();
+        assert!(app.save_error.is_none() && app.unsaved.is_empty());
+        let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+        assert!(saved.iter().any(|(n, _)| n.id.as_ref() == Some(&first)));
+        assert_eq!(saved.len(), 2);
+    }
+
+    #[test]
+    fn typed_text_stays_in_its_note() {
+        let mut app = app();
+        app.text_edit = typing(None, "from create");
+        app.create_note("second".into(), PageTemplate::Blank);
+        assert!(!has_text(&app.notes[0], "from create"));
+        assert!(has_text(&app.notes[1], "from create"));
+
+        // Deleting another note shifts indices; the text must still land in "second".
+        app.text_edit = typing(None, "from delete");
+        app.delete_note(1);
+        assert!(has_text(&app.notes[0], "from delete"));
+
+        app.text_edit = typing(None, "from switch");
+        app.add_note(Note::new(new_id(), "third", PageTemplate::Blank, 1));
+        assert!(has_text(&app.notes[1], "from switch"));
+        let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+        assert!(saved.iter().any(|(n, _)| has_text(n, "from switch")));
+    }
+
+    #[test]
+    fn imported_text_is_edited_in_place() {
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
+        save_note_file(&path, &Note::welcome("w".into(), 1)).unwrap();
+        let mut app = app();
+        app.import_path(&path);
+        let _ = std::fs::remove_file(&path);
+
+        let count = app.current_page().items.len();
+        let id = app.current_page().items[0].id().map(String::from);
+        assert!(id.is_some());
+        app.text_edit = typing(id, "edited");
+        app.commit_text_edit();
+        assert_eq!(app.current_page().items.len(), count);
+        assert!(has_text(app.current_note(), "edited"));
     }
 }

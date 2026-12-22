@@ -3,8 +3,15 @@ use directories::ProjectDirs;
 use freeink_core::Note;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
+use uuid::Uuid;
 
-pub type LoadedLibrary = (Vec<(Note, Option<PathBuf>)>, Option<String>);
+#[derive(Debug)]
+pub struct LoadedLibrary {
+    pub notes: Vec<(Note, Option<PathBuf>)>,
+    pub current_id: Option<String>,
+    /// Rows that could not be read. They stay in the database.
+    pub skipped: usize,
+}
 
 /// Per-note atomic SQLite store running in WAL mode.
 /// Preserves exact `.freeink` v2 JSON per row for zero-loss interoperability.
@@ -63,16 +70,34 @@ impl NotebookStore {
             Ok((id, json, linked))
         })?;
         let mut notes = Vec::new();
+        let mut skipped = 0;
         for row in rows {
-            let (id, json, linked) = row?;
-            let mut note: Note = serde_json::from_str(&json)?;
-            if note.id.is_none() {
-                note.id = Some(id);
+            let (id, json, linked) = match row {
+                Ok(row) => row,
+                Err(
+                    rusqlite::Error::InvalidColumnType(..)
+                    | rusqlite::Error::FromSqlConversionFailure(..),
+                ) => {
+                    skipped += 1;
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
+            match serde_json::from_str::<Note>(&json) {
+                Ok(mut note) if !note.pages.is_empty() => {
+                    // The row id is the key every save and delete uses.
+                    note.id = Some(id);
+                    note.ensure_item_ids(|| Uuid::new_v4().to_string());
+                    notes.push((note, linked.map(PathBuf::from)));
+                }
+                _ => skipped += 1,
             }
-            notes.push((note, linked.map(PathBuf::from)));
         }
-        let current_id = self.get_meta("current_note_id")?;
-        Ok((notes, current_id))
+        Ok(LoadedLibrary {
+            notes,
+            current_id: self.get_meta("current_note_id")?,
+            skipped,
+        })
     }
 
     pub fn save_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {

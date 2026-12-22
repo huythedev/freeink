@@ -10,6 +10,7 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 75 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 100_000_000;
@@ -105,7 +106,15 @@ pub fn load_freeink_file(path: &Path) -> Result<ValidatedBackup, IoError> {
     }
     let bytes = fs::read(path)?;
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
-    Ok(validate_backup(&value)?)
+    let mut backup = validate_backup(&value)?;
+    let notes = match &mut backup {
+        ValidatedBackup::Note(note) => std::slice::from_mut(note),
+        ValidatedBackup::LibraryBackup(notes) => notes.as_mut_slice(),
+    };
+    for note in notes {
+        note.ensure_item_ids(|| Uuid::new_v4().to_string());
+    }
+    Ok(backup)
 }
 
 pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {

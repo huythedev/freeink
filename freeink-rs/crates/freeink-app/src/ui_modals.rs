@@ -195,15 +195,8 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 .find(|n| n.id.as_deref() == Some(target_id.as_str()))
                             {
                                 n.title = new_title;
-                                let clone = n.clone();
-                                if let Some(st) = &app.store {
-                                    let link = clone
-                                        .id
-                                        .as_deref()
-                                        .and_then(|id| app.linked_files.get(id))
-                                        .map(|l| l.path.as_path());
-                                    let _ = st.save_note(&clone, link);
-                                }
+                                app.touch_note(&target_id);
+                                app.save_pending();
                             }
                         }
                         app.rename_modal.open = false;

@@ -143,6 +143,12 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Restart to update" => "Khởi động lại để cập nhật",
         "You have the latest FreeInk version." => "Bạn đang dùng phiên bản FreeInk mới nhất.",
         "Update ready to install" => "Bản cập nhật đã sẵn sàng cài đặt",
+        "Could not open your saved notes. Changes are not being saved; use Save to .freeink file to keep them." => {
+            "Không thể mở ghi chú đã lưu. Thay đổi chưa được lưu; hãy dùng Lưu thành tệp .freeink để giữ lại."
+        }
+        "{count} damaged notes could not be opened. They were left untouched in the database." => {
+            "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trong cơ sở dữ liệu."
+        }
         "Could not save notes before updating" => "Không thể lưu ghi chú trước khi cập nhật",
         "Update failed" => "Cập nhật thất bại",
         other => other,

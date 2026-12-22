@@ -235,6 +235,15 @@ impl Note {
         }
     }
 
+    /// Selection, moving and text editing find items by id, but `.freeink` files carry none.
+    pub fn ensure_item_ids(&mut self, mut next_id: impl FnMut() -> String) {
+        for item in self.pages.iter_mut().flat_map(|p| &mut p.items) {
+            if item.id().is_none() {
+                item.set_id(Some(next_id()));
+            }
+        }
+    }
+
     pub fn welcome(id: String, now_ms: i64) -> Self {
         let mut note = Self::new(id, "Welcome to FreeInk", PageTemplate::Ruled, now_ms);
         note.pages[0].items = vec![

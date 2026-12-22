@@ -241,6 +241,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     }
                     ActiveTool::Text => {
                         if resp.clicked() && in_page {
+                            app.commit_text_edit();
                             if let Some(existing) =
                                 app.current_page().items.iter().rev().find(|it| {
                                     matches!(it, Item::Text { .. }) && hit_item(it, px, py)
@@ -270,7 +271,6 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                                     });
                                 }
                             } else {
-                                app.commit_text_edit();
                                 app.text_edit = Some(TextEditSession {
                                     item_id: None,
                                     x: px.min(PAGE_W - 180.0),

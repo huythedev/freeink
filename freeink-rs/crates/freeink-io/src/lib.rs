@@ -27,4 +27,4 @@ pub use files::{
     save_library_backup, save_note_file, write_atomic, ImportedImage, MAX_BYTES,
 };
 pub use pdf::{create_vector_pdf, PdfExportOptions};
-pub use storage::NotebookStore;
+pub use storage::{LoadedLibrary, NotebookStore};

@@ -28,13 +28,49 @@ fn sqlite_store_round_trip() {
         .unwrap();
     store.set_meta("current_note_id", "n1").unwrap();
 
-    let (loaded, current) = store.load_all().unwrap();
-    assert_eq!(loaded.len(), 1);
-    assert_eq!(loaded[0].0.title, "Welcome to FreeInk");
-    assert_eq!(current.as_deref(), Some("n1"));
+    let loaded = store.load_all().unwrap();
+    assert_eq!(loaded.notes.len(), 1);
+    assert_eq!(loaded.notes[0].0.title, "Welcome to FreeInk");
+    assert_eq!(loaded.current_id.as_deref(), Some("n1"));
+    assert_eq!(loaded.skipped, 0);
 
     store.delete_note("n1").unwrap();
-    assert!(store.load_all().unwrap().0.is_empty());
+    assert!(store.load_all().unwrap().notes.is_empty());
+}
+
+#[test]
+fn damaged_rows_are_skipped_and_kept() {
+    let path = std::env::temp_dir().join(format!("freeink-db-{}.db", uuid::Uuid::new_v4()));
+    let store = NotebookStore::open_path(&path).unwrap();
+    let mut good = Note::welcome("good".into(), 1);
+    good.pages[0].items[0].set_id(None);
+    store.save_note(&good, None).unwrap();
+    let raw = rusqlite::Connection::open(&path).unwrap();
+    for (id, json) in [("broken", "{broken"), ("no-pages", r#"{"pages":[]}"#)] {
+        raw.execute(
+            "INSERT INTO notes VALUES (?1, 't', 1, 1, ?2, NULL)",
+            [id, json],
+        )
+        .unwrap();
+    }
+    raw.execute(
+        "INSERT INTO notes VALUES ('blob', 't', 1, 1, x'ff', NULL)",
+        [],
+    )
+    .unwrap();
+
+    let loaded = store.load_all().unwrap();
+    assert_eq!((loaded.notes.len(), loaded.skipped), (1, 3));
+    assert!(loaded.notes[0].0.pages[0]
+        .items
+        .iter()
+        .all(|i| i.id().is_some()));
+    let rows: i64 = raw
+        .query_row("SELECT count(*) FROM notes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 4);
+    drop((raw, store));
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
@@ -47,14 +83,20 @@ fn freeink_single_and_library_backup_round_trip() {
     let single_path = dir.join("single.freeink");
     save_note_file(&single_path, &n1).unwrap();
     match load_freeink_file(&single_path).unwrap() {
-        ValidatedBackup::Note(n) => assert_eq!(n.title, "Welcome to FreeInk"),
+        ValidatedBackup::Note(n) => {
+            assert_eq!(n.title, "Welcome to FreeInk");
+            assert!(n.pages[0].items.iter().all(|i| i.id().is_some()));
+        }
         _ => panic!("expected single note"),
     }
 
     let backup_path = dir.join("backup.freeink");
     save_library_backup(&backup_path, &[n1, n2]).unwrap();
     match load_freeink_file(&backup_path).unwrap() {
-        ValidatedBackup::LibraryBackup(notes) => assert_eq!(notes.len(), 2),
+        ValidatedBackup::LibraryBackup(notes) => {
+            assert_eq!(notes.len(), 2);
+            assert!(notes[0].pages[0].items.iter().all(|i| i.id().is_some()));
+        }
         _ => panic!("expected library backup"),
     }
     let _ = std::fs::remove_dir_all(&dir);
