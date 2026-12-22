@@ -14,6 +14,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: rust-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Smaller and faster builds. The same in rust-release.yml, or it cannot use this cache.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
   check-and-test:
     name: ${{ matrix.os }}
@@ -33,6 +41,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: freeink-rs
+          # Every branch and the release read the cache of main.
+          shared-key: build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Linux GUI dev dependencies
         if: runner.os == 'Linux'
         run: |
@@ -79,6 +90,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: freeink-rs
+          # Every branch and the release read the cache of main.
+          shared-key: build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build -p freeink-app
         working-directory: freeink-rs
       - run: powershell -File scripts/test-print.ps1 freeink-rs/target/debug/freeink-app.exe print-window

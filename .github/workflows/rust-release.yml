@@ -23,6 +23,9 @@ permissions:
 concurrency:
   group: freeink-release
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
   build:
     name: Build ${{ matrix.label }}
@@ -46,6 +49,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: freeink-rs
+          # Compiled by rust-ci.yml on main.
+          shared-key: build
+          save-if: false
       - name: Validate and stamp workspace version
         shell: bash
         env:
