@@ -8,7 +8,7 @@ Measured on 23 December 2026 on an Apple M5 with 24 GB and macOS, with release b
 
 | | Electron 1.0.1 editor | Native 1.3.0 |
 | --- | ---: | ---: |
-| Windows download | 91.9 MB | 10.4 MB |
+| Windows download | 91.9 MB | 10.6 MB |
 | Memory with the note open | 509 MB in 4 processes | 154 MB in 1 process |
 | Start until the note is ready | 673 ms | 475 ms |
 | Processor while idle | 0.0 % | 0.4 % |
