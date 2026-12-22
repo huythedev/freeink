@@ -5,8 +5,223 @@ use freeink_core::{
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use freeink_input::{InputSource, LiveStrokeBuffer, PointerEvent, PointerPhase};
-use freeink_render::{DirtyRect, PageRenderer};
+use freeink_render::PageRenderer;
 use std::time::Instant;
+
+/// Primary-button events of this frame in order, with times in ms spread over the frame.
+/// egui's drag and click states are not used for drawing: a drag only starts after 6 points
+/// or 0.8 s, which loses dots and slow strokes, and they merge everything within a frame.
+fn pointer_events(ctx: &egui::Context) -> Vec<(PointerPhase, Pos2, f64)> {
+    ctx.input(|i| {
+        let mut events: Vec<_> = i
+            .events
+            .iter()
+            .filter_map(|e| match *e {
+                egui::Event::PointerMoved(pos) => Some((PointerPhase::Move, pos, 0.0)),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    ..
+                } => Some((
+                    if pressed {
+                        PointerPhase::Down
+                    } else {
+                        PointerPhase::Up
+                    },
+                    pos,
+                    0.0,
+                )),
+                _ => None,
+            })
+            .collect();
+        let n = events.len() as f64;
+        let span = f64::from(i.unstable_dt.min(0.05));
+        for (k, e) in events.iter_mut().enumerate() {
+            e.2 = (i.time - span * (n - 1.0 - k as f64) / n) * 1000.0;
+        }
+        events
+    })
+}
+
+impl FreeInkApp {
+    /// Feed one pointer sample, in page coordinates, to the active tool.
+    fn tool_sample(&mut self, phase: PointerPhase, px: f64, py: f64, time_ms: f64) {
+        let p = (px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H));
+        let down = phase == PointerPhase::Down;
+        match self.tool {
+            ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
+                if down && p == (px, py) {
+                    self.live_tool = match self.tool {
+                        ActiveTool::Pencil => InkTool::Pencil,
+                        ActiveTool::Highlighter => InkTool::Highlighter,
+                        _ => InkTool::Pen,
+                    };
+                    self.live_stroke = Some(LiveStrokeBuffer::start(self.live_tool));
+                }
+                if let Some(buf) = &mut self.live_stroke {
+                    buf.push(&PointerEvent {
+                        pointer_id: 0,
+                        source: InputSource::Mouse,
+                        phase,
+                        x: p.0,
+                        y: p.1,
+                        pressure: 0.5,
+                        tilt_x: 0.0,
+                        tilt_y: 0.0,
+                        twist: 0.0,
+                        eraser_tip: false,
+                        time_ms,
+                    });
+                    self.input_count_window += 1;
+                }
+            }
+            // Not on lift: one tap must not take two stacked items.
+            ActiveTool::ObjectEraser if phase == PointerPhase::Up => {}
+            ActiveTool::ObjectEraser => {
+                let hit = |it: &Item| hit_item(it, px, py);
+                if let Some(idx) = self.current_page().items.iter().rposition(hit) {
+                    self.push_history();
+                    self.current_page_mut().items.remove(idx);
+                    self.mark_changed();
+                    self.rebuild_page();
+                }
+            }
+            ActiveTool::PixelEraser => {
+                if down || !self.live_erase_pts.is_empty() {
+                    self.live_erase_pts.push(RawSample::new(p.0, p.1, 0.5));
+                }
+            }
+            ActiveTool::Shape => {
+                if down {
+                    self.live_shape = Some((p, p));
+                } else if let Some((_, end)) = &mut self.live_shape {
+                    *end = p;
+                }
+            }
+            ActiveTool::Lasso if down => {
+                let on_selection = self.current_page().items.iter().any(|it| {
+                    it.id()
+                        .is_some_and(|id| self.selection.iter().any(|s| s == id))
+                        && hit_item(it, px, py)
+                });
+                if on_selection {
+                    self.drag_move_last = Some(p);
+                    self.drag_move_recorded = false;
+                } else {
+                    self.selection.clear();
+                    self.live_lasso = vec![p];
+                }
+            }
+            ActiveTool::Lasso => {
+                if let Some((lx, ly)) = self.drag_move_last {
+                    let (dx, dy) = (p.0 - lx, p.1 - ly);
+                    if dx.abs() > 0.1 || dy.abs() > 0.1 {
+                        if !self.drag_move_recorded {
+                            self.push_history();
+                            self.drag_move_recorded = true;
+                        }
+                        let sel = self.selection.clone();
+                        for it in &mut self.current_page_mut().items {
+                            if it.id().is_some_and(|id| sel.iter().any(|s| s == id)) {
+                                move_item(it, dx, dy);
+                            }
+                        }
+                        self.drag_move_last = Some(p);
+                        self.rebuild_page();
+                    }
+                } else if !self.live_lasso.is_empty() {
+                    self.live_lasso.push(p);
+                }
+            }
+            ActiveTool::Text | ActiveTool::Hand => {}
+        }
+    }
+
+    /// The pointer was lifted: turn the live gesture into page content.
+    fn finish_gesture(&mut self, ctx: &egui::Context) {
+        self.drawing = false;
+        if let Some(mut buf) = self.live_stroke.take() {
+            let pts = buf.finalize();
+            if !pts.is_empty() {
+                self.push_history();
+                let item = Item::Stroke {
+                    id: Some(new_id()),
+                    ink_version: 2,
+                    tool: self.live_tool,
+                    color: self.color.clone(),
+                    width: self.width,
+                    smoothing: Some(self.smoothing),
+                    points: pts,
+                    erasures: Vec::new(),
+                };
+                let tpl = self.current_page().template;
+                if let Some(view) = self.views.get_mut(&self.current_page_idx) {
+                    if let Some(rect) = view.surface.commit_stroke(&item, tpl) {
+                        view.upload(ctx, rect);
+                    }
+                }
+                self.current_page_mut().items.push(item);
+                self.mark_changed();
+            }
+        }
+        if !self.live_erase_pts.is_empty() {
+            let pts = std::mem::take(&mut self.live_erase_pts);
+            self.apply_pixel_eraser(pts);
+        }
+        if let Some(((x, y), (x2, y2))) = self.live_shape.take() {
+            if (x2 - x).hypot(y2 - y) > 4.0 {
+                self.push_history();
+                let shape_kind = self.shape_kind;
+                let width = self.width;
+                let color = self.color.clone();
+                self.current_page_mut().items.push(Item::Shape {
+                    id: Some(new_id()),
+                    shape: shape_kind,
+                    x,
+                    y,
+                    x2,
+                    y2,
+                    width,
+                    color,
+                    erasures: Vec::new(),
+                });
+                self.mark_changed();
+                self.rebuild_page();
+            }
+        }
+        if self.drag_move_last.take().is_some() {
+            if self.drag_move_recorded {
+                self.mark_changed();
+            }
+            self.drag_move_recorded = false;
+        }
+        if !self.live_lasso.is_empty() {
+            let poly = std::mem::take(&mut self.live_lasso);
+            let mut picked = Vec::new();
+            for it in &self.current_page().items {
+                if it.is_locked() {
+                    continue;
+                }
+                let hit = match it {
+                    Item::Stroke { points, .. } => {
+                        points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
+                    }
+                    _ => {
+                        let b = item_bounds(it);
+                        point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
+                    }
+                };
+                if hit {
+                    if let Some(id) = it.id() {
+                        picked.push(id.to_string());
+                    }
+                }
+            }
+            self.selection = picked;
+        }
+    }
+}
 
 pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
     let mut fit = false;
@@ -135,16 +350,15 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let resp = ui.allocate_rect(avail, Sense::click_and_drag());
 
             // Scroll / Ctrl+Scroll zoom
-            let (scroll, ctrl, space, pointer, press) = ctx.input(|i| {
+            let (scroll, ctrl, space, pointer) = ctx.input(|i| {
                 (
                     i.raw_scroll_delta,
                     i.modifiers.command,
                     i.key_down(egui::Key::Space),
                     i.pointer.hover_pos(),
-                    i.pointer.press_origin(),
                 )
             });
-            let panning = app.tool == ActiveTool::Hand || space;
+            let panning = (app.tool == ActiveTool::Hand || space) && !app.drawing;
             let before = (app.pan, app.zoom);
             if resp.hovered() && ctrl && scroll.y != 0.0 {
                 let anchor = pointer.unwrap_or(avail.center()) - avail.min;
@@ -159,18 +373,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let moved = before != (app.pan, app.zoom);
             app.clamp_pan();
             // The current page follows scrolling, but never while something is in progress on it.
-            if moved && (panning || !resp.dragged()) && app.text_edit.is_none() {
+            if moved && !app.drawing && app.text_edit.is_none() {
                 app.select_page(app.page_at(avail.height() / 2.0));
                 ctx.request_repaint();
             }
-            // Drawing goes to the page that was pressed.
-            if !panning && (resp.drag_started() || resp.clicked()) {
-                if let Some(pos) = press.or(resp.interact_pointer_pos()) {
-                    app.select_page(app.page_at(pos.y - avail.top()));
-                }
-            }
-            app.prepare_page(ctx, app.current_page_idx);
-
             let page_size = Vec2::new(PAGE_W as f32, PAGE_H as f32) * app.zoom;
             let origin = Pos2::new(
                 avail.center().x - page_size.x * 0.5 + app.pan.x,
@@ -180,6 +386,63 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let rect_of = |idx: usize| {
                 Rect::from_min_size(origin + Vec2::new(0., idx as f32 * step), page_size)
             };
+
+            // Pointer handling. A press that closes a menu or dialog must not draw.
+            let popup_open = ctx.memory(|m| {
+                m.areas()
+                    .visible_layer_ids()
+                    .iter()
+                    .any(|l| l.order == egui::Order::Foreground)
+            });
+            let mut sampled = false;
+            for (phase, pos, time_ms) in pointer_events(ctx) {
+                if phase == PointerPhase::Down {
+                    if app.drawing {
+                        app.finish_gesture(ctx); // its release never arrived
+                    }
+                    let on_canvas = avail.contains(pos)
+                        && ctx
+                            .layer_id_at(pos)
+                            .is_none_or(|layer| layer == ui.layer_id());
+                    if panning || popup_open || !on_canvas {
+                        continue;
+                    }
+                    // Drawing goes to the page that was pressed.
+                    app.select_page(app.page_at(pos.y - avail.top()));
+                    if app.tool == ActiveTool::Text {
+                        continue;
+                    }
+                    app.commit_text_edit();
+                    app.drawing = true;
+                }
+                if !app.drawing {
+                    continue;
+                }
+                app.prepare_page(ctx, app.current_page_idx);
+                let at = (pos - rect_of(app.current_page_idx).min) / app.zoom;
+                app.tool_sample(phase, at.x as f64, at.y as f64, time_ms);
+                sampled = true;
+                if phase == PointerPhase::Up {
+                    app.finish_gesture(ctx);
+                }
+            }
+            app.prepare_page(ctx, app.current_page_idx);
+            if let Some(buf) = app.live_stroke.as_ref().filter(|_| sampled) {
+                let w_start = Instant::now();
+                let pts = buf.wet_points();
+                let style = StrokeStyle {
+                    tool: app.live_tool,
+                    width: app.width,
+                    smoothing: app.smoothing,
+                };
+                let tpl = app.current_page().template;
+                if let Some(view) = app.views.get_mut(&app.current_page_idx) {
+                    if let Some(rect) = view.surface.paint_wet(&pts, style, &app.color, tpl) {
+                        view.upload(ctx, rect);
+                    }
+                }
+                app.wet_draw_us = w_start.elapsed().as_micros();
+            }
             let page_rect = rect_of(app.current_page_idx);
 
             if resp.hovered() {
@@ -189,289 +452,58 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     _ => egui::CursorIcon::Crosshair,
                 });
             }
-            let mut dirty: Option<DirtyRect> = None;
 
-            // Pointer handling
-            if let Some(pos) = resp.interact_pointer_pos().filter(|_| !panning) {
+            if let Some(pos) = resp
+                .interact_pointer_pos()
+                .filter(|_| app.tool == ActiveTool::Text && !panning && resp.clicked())
+            {
                 let px = ((pos.x - page_rect.left()) / app.zoom) as f64;
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
-                let in_page = (0.0..=PAGE_W).contains(&px) && (0.0..=PAGE_H).contains(&py);
-
-                match app.tool {
-                    ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
-                        if in_page || app.live_stroke.is_some() {
-                            let cx = px.clamp(0.0, PAGE_W);
-                            let cy = py.clamp(0.0, PAGE_H);
-                            let t_ms = app.stroke_started.elapsed().as_secs_f64() * 1000.0;
-                            let ink_tool = match app.tool {
-                                ActiveTool::Pencil => InkTool::Pencil,
-                                ActiveTool::Highlighter => InkTool::Highlighter,
-                                _ => InkTool::Pen,
-                            };
-                            if resp.drag_started() {
-                                app.commit_text_edit();
-                                app.stroke_started = Instant::now();
-                                app.live_tool = ink_tool;
-                                let mut buf = LiveStrokeBuffer::start(ink_tool);
-                                buf.push(&PointerEvent {
-                                    pointer_id: 0,
-                                    source: InputSource::Mouse,
-                                    phase: PointerPhase::Down,
-                                    x: cx,
-                                    y: cy,
-                                    pressure: 0.5,
-                                    tilt_x: 0.0,
-                                    tilt_y: 0.0,
-                                    twist: 0.0,
-                                    eraser_tip: false,
-                                    time_ms: 0.0,
-                                });
-                                app.live_stroke = Some(buf);
-                                app.input_count_window += 1;
-                            } else if resp.dragged() {
-                                if let Some(buf) = &mut app.live_stroke {
-                                    buf.push(&PointerEvent {
-                                        pointer_id: 0,
-                                        source: InputSource::Mouse,
-                                        phase: PointerPhase::Move,
-                                        x: cx,
-                                        y: cy,
-                                        pressure: 0.5,
-                                        tilt_x: 0.0,
-                                        tilt_y: 0.0,
-                                        twist: 0.0,
-                                        eraser_tip: false,
-                                        time_ms: t_ms,
-                                    });
-                                    app.input_count_window += 1;
-                                }
-                            }
-                            if let Some(buf) = &app.live_stroke {
-                                let w_start = Instant::now();
-                                let pts = buf.wet_points();
-                                let style = StrokeStyle {
-                                    tool: app.live_tool,
-                                    width: app.width,
-                                    smoothing: app.smoothing,
-                                };
-                                let tpl = app.current_page().template;
-                                if let Some(view) = app.views.get_mut(&app.current_page_idx) {
-                                    dirty = view.surface.paint_wet(&pts, style, &app.color, tpl);
-                                }
-                                app.wet_draw_us = w_start.elapsed().as_micros();
-                            }
-                        }
-                    }
-                    ActiveTool::ObjectEraser => {
-                        if resp.drag_started() || resp.dragged() || resp.clicked() {
-                            if let Some(idx) = app
-                                .current_page()
-                                .items
-                                .iter()
-                                .rposition(|it| hit_item(it, px, py))
-                            {
-                                app.push_history();
-                                app.current_page_mut().items.remove(idx);
-                                app.mark_changed();
-                                app.rebuild_page();
-                            }
-                        }
-                    }
-                    ActiveTool::PixelEraser => {
-                        if resp.drag_started() {
-                            app.live_erase_pts = vec![RawSample::new(
-                                px.clamp(0.0, PAGE_W),
-                                py.clamp(0.0, PAGE_H),
-                                0.5,
-                            )];
-                        } else if resp.dragged() {
-                            app.live_erase_pts.push(RawSample::new(
-                                px.clamp(0.0, PAGE_W),
-                                py.clamp(0.0, PAGE_H),
-                                0.5,
-                            ));
-                        }
-                    }
-                    ActiveTool::Shape => {
-                        let p = (px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H));
-                        if resp.drag_started() {
-                            app.live_shape = Some((p, p));
-                        } else if resp.dragged() {
-                            if let Some((start, _)) = app.live_shape {
-                                app.live_shape = Some((start, p));
-                            }
-                        }
-                    }
-                    ActiveTool::Lasso => {
-                        let p = (px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H));
-                        if resp.drag_started() {
-                            if !app.selection.is_empty()
-                                && app.current_page().items.iter().any(|it| {
-                                    it.id()
-                                        .is_some_and(|id| app.selection.iter().any(|s| s == id))
-                                        && hit_item(it, px, py)
-                                })
-                            {
-                                app.drag_move_last = Some(p);
-                                app.drag_move_recorded = false;
-                            } else {
-                                app.selection.clear();
-                                app.live_lasso = vec![p];
-                            }
-                        } else if resp.dragged() {
-                            if let Some((lx, ly)) = app.drag_move_last {
-                                let (dx, dy) = (p.0 - lx, p.1 - ly);
-                                if dx.abs() > 0.1 || dy.abs() > 0.1 {
-                                    if !app.drag_move_recorded {
-                                        app.push_history();
-                                        app.drag_move_recorded = true;
-                                    }
-                                    let sel = app.selection.clone();
-                                    for it in &mut app.current_page_mut().items {
-                                        if it.id().is_some_and(|id| sel.iter().any(|s| s == id)) {
-                                            move_item(it, dx, dy);
-                                        }
-                                    }
-                                    app.drag_move_last = Some(p);
-                                    app.rebuild_page();
-                                }
-                            } else {
-                                app.live_lasso.push(p);
-                            }
-                        }
-                    }
-                    ActiveTool::Text => {
-                        if resp.clicked() && in_page {
-                            app.commit_text_edit();
-                            if let Some(existing) =
-                                app.current_page().items.iter().rev().find(|it| {
-                                    matches!(it, Item::Text { .. }) && hit_item(it, px, py)
-                                })
-                            {
-                                if let Item::Text {
-                                    id,
-                                    x,
-                                    y,
-                                    w,
-                                    size,
-                                    weight,
-                                    color,
-                                    text,
-                                    ..
-                                } = existing
-                                {
-                                    app.text_edit = Some(TextEditSession {
-                                        item_id: id.clone(),
-                                        x: *x,
-                                        y: *y,
-                                        w: *w,
-                                        size: *size,
-                                        weight: *weight,
-                                        color: color.clone(),
-                                        text: text.clone(),
-                                    });
-                                }
-                            } else {
-                                app.text_edit = Some(TextEditSession {
-                                    item_id: None,
-                                    x: px.min(PAGE_W - 180.0),
-                                    y: py.min(PAGE_H - 60.0),
-                                    w: 280.0_f64.min(PAGE_W - px),
-                                    size: 22.0,
-                                    weight: 400,
-                                    color: app.color.clone(),
-                                    text: String::new(),
-                                });
-                            }
-                        }
-                    }
-                    ActiveTool::Hand => {}
-                }
-            }
-
-            // Finish gestures
-            if resp.drag_stopped() {
-                if let Some(mut buf) = app.live_stroke.take() {
-                    let pts = buf.finalize();
-                    if !pts.is_empty() {
-                        app.push_history();
-                        let item = Item::Stroke {
-                            id: Some(new_id()),
-                            ink_version: 2,
-                            tool: app.live_tool,
-                            color: app.color.clone(),
-                            width: app.width,
-                            smoothing: Some(app.smoothing),
-                            points: pts,
-                            erasures: Vec::new(),
-                        };
-                        let tpl = app.current_page().template;
-                        if let Some(view) = app.views.get_mut(&app.current_page_idx) {
-                            dirty = view.surface.commit_stroke(&item, tpl);
-                        }
-                        app.current_page_mut().items.push(item);
-                        app.mark_changed();
-                    }
-                }
-                if !app.live_erase_pts.is_empty() {
-                    let pts = std::mem::take(&mut app.live_erase_pts);
-                    app.apply_pixel_eraser(pts);
-                }
-                if let Some(((x, y), (x2, y2))) = app.live_shape.take() {
-                    if (x2 - x).hypot(y2 - y) > 4.0 {
-                        app.push_history();
-                        let shape_kind = app.shape_kind;
-                        let width = app.width;
-                        let color = app.color.clone();
-                        app.current_page_mut().items.push(Item::Shape {
-                            id: Some(new_id()),
-                            shape: shape_kind,
+                if (0.0..=PAGE_W).contains(&px) && (0.0..=PAGE_H).contains(&py) {
+                    app.commit_text_edit();
+                    if let Some(existing) = app
+                        .current_page()
+                        .items
+                        .iter()
+                        .rev()
+                        .find(|it| matches!(it, Item::Text { .. }) && hit_item(it, px, py))
+                    {
+                        if let Item::Text {
+                            id,
                             x,
                             y,
-                            x2,
-                            y2,
-                            width,
+                            w,
+                            size,
+                            weight,
                             color,
-                            erasures: Vec::new(),
+                            text,
+                            ..
+                        } = existing
+                        {
+                            app.text_edit = Some(TextEditSession {
+                                item_id: id.clone(),
+                                x: *x,
+                                y: *y,
+                                w: *w,
+                                size: *size,
+                                weight: *weight,
+                                color: color.clone(),
+                                text: text.clone(),
+                            });
+                        }
+                    } else {
+                        app.text_edit = Some(TextEditSession {
+                            item_id: None,
+                            x: px.min(PAGE_W - 180.0),
+                            y: py.min(PAGE_H - 60.0),
+                            w: 280.0_f64.min(PAGE_W - px),
+                            size: 22.0,
+                            weight: 400,
+                            color: app.color.clone(),
+                            text: String::new(),
                         });
-                        app.mark_changed();
-                        app.rebuild_page();
                     }
                 }
-                if app.drag_move_last.take().is_some() {
-                    if app.drag_move_recorded {
-                        app.mark_changed();
-                    }
-                    app.drag_move_recorded = false;
-                }
-                if !app.live_lasso.is_empty() {
-                    let poly = std::mem::take(&mut app.live_lasso);
-                    let mut picked = Vec::new();
-                    for it in &app.current_page().items {
-                        if it.is_locked() {
-                            continue;
-                        }
-                        let hit = match it {
-                            Item::Stroke { points, .. } => {
-                                points.iter().any(|p| point_in_polygon(p.x, p.y, &poly))
-                            }
-                            _ => {
-                                let b = item_bounds(it);
-                                point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
-                            }
-                        };
-                        if hit {
-                            if let Some(id) = it.id() {
-                                picked.push(id.to_string());
-                            }
-                        }
-                    }
-                    app.selection = picked;
-                }
-            }
-
-            if let (Some(rect), Some(view)) = (dirty, app.views.get_mut(&app.current_page_idx)) {
-                view.upload(ctx, rect);
             }
 
             // Render the pages in view, keep one more ready on each side, free the rest

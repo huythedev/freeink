@@ -193,7 +193,8 @@ pub struct FreeInkApp {
     pub live_lasso: Vec<(f64, f64)>,
     pub drag_move_last: Option<(f64, f64)>,
     pub drag_move_recorded: bool,
-    pub stroke_started: Instant,
+    /// The pointer went down on the canvas and has not been lifted.
+    pub drawing: bool,
     pub text_edit: Option<TextEditSession>,
 
     pub export_modal: ExportModalState,
@@ -310,7 +311,7 @@ impl FreeInkApp {
             live_lasso: Vec::new(),
             drag_move_last: None,
             drag_move_recorded: false,
-            stroke_started: now,
+            drawing: false,
             text_edit: None,
             export_modal: ExportModalState {
                 open: false,
@@ -1399,6 +1400,89 @@ mod tests {
             .filter(|&i| !app.current_note().pages[i].items.is_empty())
             .collect();
         assert_eq!(inked, [4]);
+    }
+
+    #[test]
+    fn dots_slow_strokes_and_fast_taps_are_all_drawn() {
+        use egui::{pos2, Event, PointerButton, Pos2, RawInput, Rect};
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "ink", PageTemplate::Blank, 1));
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let frame = |app: &mut FreeInkApp, events| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1420., 920.))),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let strokes = |app: &FreeInkApp| -> Vec<Vec<(f64, f64)>> {
+            app.current_page()
+                .items
+                .iter()
+                .map(|it| match it {
+                    Item::Stroke { points, .. } => points.iter().map(|p| (p.x, p.y)).collect(),
+                    other => panic!("unexpected {other:?}"),
+                })
+                .collect()
+        };
+        let a = pos2(800., 500.);
+        frame(&mut app, vec![Event::PointerMoved(a)]);
+
+        // Ink shows while the pen creeps less than egui's 6 point drag threshold.
+        frame(&mut app, vec![button(a, true)]);
+        assert!(app.live_stroke.is_some(), "ink must start on contact");
+        for i in 1..=8 {
+            let pos = a + Vec2::new(i as f32 * 0.5, 0.);
+            frame(&mut app, vec![Event::PointerMoved(pos)]);
+        }
+        assert!(app.live_stroke.as_ref().unwrap().points.len() >= 9);
+        frame(&mut app, vec![button(a + Vec2::new(4., 0.), false)]);
+        let slow = strokes(&app).remove(0);
+        assert!((slow.last().unwrap().0 - slow[0].0 - 4.0 / app.zoom as f64).abs() < 0.01);
+
+        // A dot, a tap within one frame, and a lift plus new press within one frame.
+        frame(&mut app, vec![button(a, true)]);
+        frame(&mut app, vec![button(a, false)]);
+        assert_eq!(strokes(&app).len(), 2);
+        frame(&mut app, vec![button(a, true), button(a, false)]);
+        assert_eq!(strokes(&app).len(), 3);
+        frame(&mut app, vec![button(a, true)]);
+        frame(&mut app, vec![button(a, false), button(a, true)]);
+        assert_eq!(strokes(&app).len(), 4);
+        frame(&mut app, vec![button(a, false)]);
+        assert_eq!(strokes(&app).len(), 5);
+
+        // One eraser tap removes one of the stacked dots.
+        app.tool = ActiveTool::ObjectEraser;
+        frame(&mut app, vec![button(a, true)]);
+        frame(&mut app, vec![button(a, false)]);
+        assert_eq!(strokes(&app).len(), 4);
+        app.tool = ActiveTool::Pen;
+
+        // Hovering, or pressing outside the canvas, draws nothing.
+        let toolbar = pos2(800., 30.);
+        frame(&mut app, vec![Event::PointerMoved(toolbar)]);
+        frame(&mut app, vec![button(toolbar, true)]);
+        frame(&mut app, vec![Event::PointerMoved(a)]);
+        frame(&mut app, vec![button(a, false)]);
+        // Neither does the click that closes a dialog.
+        app.new_note_modal.open = true;
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        let outside = pos2(500., 800.);
+        frame(&mut app, vec![Event::PointerMoved(outside)]);
+        frame(&mut app, vec![button(outside, true)]);
+        frame(&mut app, vec![button(outside, false)]);
+        assert!(app.live_stroke.is_none());
+        assert_eq!(strokes(&app).len(), 4);
     }
 
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {
