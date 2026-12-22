@@ -98,7 +98,12 @@ $json = @{ app = 'FreeInk'; version = 2; note = @{ title = 'Print test'; pages =
 [Desk]::StartAsNormalUser("`"$Program`" `"$note`"")
 [void](Until 'the app opens' { Get-Process $name -ErrorAction SilentlyContinue | Where-Object MainWindowTitle })
 Start-Sleep 6
-Front; Keys '{PGDN}'; Start-Sleep 1; Picture '1-app'
+[void](Until 'the app shows the dark page' {
+  Front; Keys '{PGDN}'; Start-Sleep 1
+  $dot = (Screen).GetPixel(500, 500)
+  $dot.R -lt 60 -and $dot.B -gt 50
+})
+Picture '1-app'
 
 $window = Open-Print-Window 'the print window opens'
 Start-Sleep 3; $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
