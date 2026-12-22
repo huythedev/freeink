@@ -2,8 +2,8 @@
 
 use freeink_core::{Item, Note, Page, ValidatedBackup};
 use freeink_io::{
-    import_docx_file, import_image_file, import_pdf_file, load_freeink_file, save_library_backup,
-    save_note_file,
+    import_docx_file, import_image_file, import_pdf_file, load_backup, load_freeink_file,
+    save_library_backup, save_note_file,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -116,7 +116,7 @@ impl FreeInkApp {
             .add_filter(
                 self.t("FreeInk / PDF / DOCX / Image"),
                 &[
-                    "freeink", "json", "pdf", "docx", "png", "jpg", "jpeg", "webp", "gif",
+                    "freeink", "json", "db", "pdf", "docx", "png", "jpg", "jpeg", "webp", "gif",
                 ],
             )
             .pick_file()
@@ -138,7 +138,7 @@ impl FreeInkApp {
             .unwrap_or("")
             .to_ascii_lowercase();
         match ext.as_str() {
-            "freeink" | "json" => {
+            "freeink" | "json" | "db" => {
                 if let Some((idx, _)) = self.notes.iter().enumerate().find(|(_, n)| {
                     n.id.as_deref()
                         .and_then(|id| self.linked_files.get(id))
@@ -154,7 +154,13 @@ impl FreeInkApp {
                     );
                     return;
                 }
-                match load_freeink_file(path) {
+                // The app makes copies of its library by itself.
+                let loaded = if ext == "db" {
+                    load_backup(path).map(ValidatedBackup::LibraryBackup)
+                } else {
+                    load_freeink_file(path)
+                };
+                match loaded {
                     Ok(ValidatedBackup::Note(mut note)) => {
                         let id = new_id();
                         note.id = Some(id.clone());

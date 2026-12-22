@@ -78,6 +78,7 @@ impl eframe::App for FreeInkApp {
 
         self.draw_workspace(ctx);
         self.autosave(ctx);
+        self.back_up_daily(ctx);
         if !ctx.input(|i| i.pointer.any_down()) {
             self.save_settings();
         }

@@ -6,7 +6,7 @@ use freeink_core::{
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
-use freeink_io::{sanitize_file_name, IoError, NotebookStore};
+use freeink_io::{open_library, sanitize_file_name, IoError, NotebookStore, OpenedLibrary};
 use freeink_render::{ExportBackground, ExportImageFormat, RenderResources};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod backup;
 mod export;
 mod files;
 mod items;
@@ -155,6 +156,8 @@ pub struct FreeInkApp {
     pub unsaved: HashSet<String>,
     /// When the oldest unsaved change was made.
     pub unsaved_since: Option<Instant>,
+    /// When `back_up_daily` looks again whether today has a copy.
+    next_backup: Instant,
     /// When `autosave` writes next.
     pub save_due: Option<Instant>,
     pub save_error: Option<String>,
@@ -199,7 +202,8 @@ pub fn doc_stem(title: &str) -> String {
 
 impl FreeInkApp {
     pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
-        let mut app = Self::with_store(NotebookStore::open_default(), startup_files);
+        let library = NotebookStore::default_path().and_then(|path| open_library(&path));
+        let mut app = Self::with_library(library, startup_files);
         let ctx = cc.egui_ctx.clone();
         app.resources.pdfs.wake = Some(Arc::new(move || ctx.request_repaint()));
         crate::ui::configure(&cc.egui_ctx, &app.resources);
@@ -230,13 +234,25 @@ impl FreeInkApp {
         app
     }
 
+    #[cfg(test)]
     pub(crate) fn with_store(
         store: Result<NotebookStore, IoError>,
         startup_files: Vec<PathBuf>,
     ) -> Self {
-        let (store, library) = match store.and_then(|st| st.load_all().map(|lib| (st, lib))) {
-            Ok((st, lib)) => (Ok(st), Some(lib)),
-            Err(e) => (Err(e.to_string()), None),
+        let opened = store.and_then(|store| {
+            Ok(OpenedLibrary {
+                library: store.load_all()?,
+                store,
+                replaced: None,
+            })
+        });
+        Self::with_library(opened, startup_files)
+    }
+
+    fn with_library(opened: Result<OpenedLibrary, IoError>, startup_files: Vec<PathBuf>) -> Self {
+        let (store, library, replaced) = match opened {
+            Ok(opened) => (Ok(opened.store), Some(opened.library), opened.replaced),
+            Err(e) => (Err(e.to_string()), None, None),
         };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
@@ -358,6 +374,8 @@ impl FreeInkApp {
             printing: None,
             unsaved: HashSet::new(),
             unsaved_since: None,
+            // Not while the app still opens.
+            next_backup: now + Duration::from_secs(10),
             save_due: None,
             save_error: None,
             toast: None,
@@ -396,6 +414,9 @@ impl FreeInkApp {
         } else {
             None
         };
+        if let Some((copy, damaged)) = replaced {
+            app.tell_replaced(&copy, damaged);
+        }
         if let Some(message) = warning {
             app.show_toast(message, None, None);
             if let Some(toast) = &mut app.toast {

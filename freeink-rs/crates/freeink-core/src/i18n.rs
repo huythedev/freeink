@@ -58,6 +58,10 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Unlink file" => "Hủy liên kết tệp",
         "Open .freeink file…" => "Mở tệp .freeink…",
         "Back up all notes…" => "Sao lưu tất cả ghi chú…",
+        "Automatic backup of {day}" => "Bản sao lưu tự động ngày {day}",
+        "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept." => {
+            "Kho ghi chú bị hỏng nên FreeInk đã mở bản sao lưu ngày {day}. Tệp hỏng vẫn được giữ lại."
+        }
         "Import" => "Nhập tệp",
         "Export" => "Xuất tệp",
         "Export note" => "Xuất ghi chú",

@@ -3,8 +3,9 @@ use freeink_core::{
 };
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::{
-    create_vector_pdf, import_docx_file, import_pdf_file, load_freeink_file, sanitize_file_name,
-    save_library_backup, save_note_file, NotebookStore, PdfExportOptions,
+    back_up_daily, backups, create_vector_pdf, import_docx_file, import_pdf_file, load_backup,
+    load_freeink_file, open_library, sanitize_file_name, save_library_backup, save_note_file,
+    NotebookStore, PdfExportOptions,
 };
 use freeink_render::TextEngine;
 use std::io::Write;
@@ -41,6 +42,73 @@ fn sqlite_store_round_trip() {
 
     store.delete_note("n1").unwrap();
     assert!(store.load_all().unwrap().notes.is_empty());
+}
+
+#[test]
+fn a_damaged_library_is_replaced_by_its_newest_copy() {
+    let dir = temp_file("library");
+    std::fs::create_dir(&dir).unwrap();
+    let library = dir.join("freeink.db");
+    let names = |dir: &std::path::Path| {
+        let files = std::fs::read_dir(dir).unwrap();
+        let mut names: Vec<_> = files
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let pdf = temp_file("in-library.pdf");
+    std::fs::write(&pdf, sample_pdf()).unwrap();
+    let mut note = import_pdf_file(&pdf).unwrap();
+    std::fs::remove_file(pdf).unwrap();
+    note.pages[0].items.push(stroke(3.0, 9));
+    note.ensure_item_ids(|| "id".into());
+
+    // Copied while the library is open. Old copies go, but only once there is a new one.
+    let store = open_library(&library).unwrap().store;
+    store.save_note(&note, None).unwrap();
+    let copies = dir.join("backups");
+    std::fs::create_dir(&copies).unwrap();
+    for day in ["2020-01-01", "2020-01-02", "2020-01-03", "2020-01-04"] {
+        std::fs::write(copies.join(format!("freeink-{day}.db")), "old").unwrap();
+    }
+    back_up_daily(&library).unwrap();
+    assert_eq!(names(&copies).len(), 3);
+    assert_eq!(names(&copies)[1], "freeink-2020-01-04.db");
+    let copy = backups(&library).remove(0);
+    assert_eq!(load_backup(&copy).unwrap(), std::slice::from_ref(&note));
+    let written = std::fs::metadata(&copy).unwrap().modified().unwrap();
+    back_up_daily(&library).unwrap();
+    let after = std::fs::metadata(&copy).unwrap().modified().unwrap();
+    assert_eq!(after, written, "once a day");
+    drop(store);
+
+    // Damaged in its first bytes, and in the middle.
+    let size = std::fs::metadata(&library).unwrap().len() as usize;
+    for damage in [0..4096, 4096..size] {
+        let mut bytes = std::fs::read(&library).unwrap();
+        bytes[damage].fill(7);
+        std::fs::write(&library, &bytes).unwrap();
+        assert!(back_up_daily(&library).is_err() || backups(&library)[0] == copy);
+        let opened = open_library(&library).unwrap();
+        let (from, damaged) = opened.replaced.unwrap();
+        assert_eq!(from, copy);
+        assert_eq!(std::fs::read(damaged.clone()).unwrap(), bytes, "it is kept");
+        assert_eq!(opened.library.notes.len(), 1);
+        std::fs::remove_file(damaged).unwrap();
+        // Only the library itself may stand in the folder now.
+        drop(opened.store);
+        assert_eq!(names(&dir), ["backups", "freeink.db"]);
+    }
+    assert!(open_library(&library).unwrap().replaced.is_none());
+
+    // Without a copy, the damaged library stays where it is.
+    std::fs::remove_dir_all(&copies).unwrap();
+    std::fs::write(&library, "damaged beyond repair, and longer than nothing").unwrap();
+    assert!(open_library(&library).is_err());
+    assert!(load_backup(&library).is_err());
+    assert_eq!(names(&dir), ["freeink.db"]);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// The test starts itself a second time, as the program that gets killed while it saves.

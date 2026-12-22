@@ -1,7 +1,7 @@
 use crate::IoError;
 use directories::ProjectDirs;
 use freeink_core::{Note, Page};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -63,8 +63,9 @@ impl NotebookStore {
         Ok(dirs.data_local_dir().to_path_buf())
     }
 
-    pub fn open_default() -> Result<Self, IoError> {
-        Self::open_path(Self::default_dir()?.join("freeink.db"))
+    /// The file with the notes of this user.
+    pub fn default_path() -> Result<PathBuf, IoError> {
+        Ok(Self::default_dir()?.join("freeink.db"))
     }
 
     pub fn open_path(path: impl AsRef<Path>) -> Result<Self, IoError> {
@@ -79,6 +80,32 @@ impl NotebookStore {
     pub fn open_in_memory() -> Result<Self, IoError> {
         let conn = Connection::open_in_memory()?;
         Self::init(conn)
+    }
+
+    /// For copies, and to copy a library that is in use.
+    pub(crate) fn open_read_only(path: &Path) -> Result<Self, IoError> {
+        Ok(Self {
+            conn: Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
+            on_disk: RefCell::default(),
+        })
+    }
+
+    /// The file of this store, unless it is only in memory.
+    pub fn path(&self) -> Option<PathBuf> {
+        let path = self.conn.path().filter(|p| !p.is_empty());
+        path.map(PathBuf::from)
+    }
+
+    /// Today in the time zone of the user, such as `2026-12-23`.
+    pub(crate) fn today(&self) -> Result<String, IoError> {
+        let today = "SELECT date('now', 'localtime')";
+        Ok(self.conn.query_row(today, [], |row| row.get(0))?)
+    }
+
+    pub(crate) fn copy_to(&self, path: &Path) -> Result<(), IoError> {
+        self.conn
+            .execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
+        Ok(())
     }
 
     fn init(conn: Connection) -> Result<Self, IoError> {

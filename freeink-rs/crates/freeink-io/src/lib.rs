@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod docx;
 pub mod files;
 pub mod pdf;
@@ -24,6 +25,7 @@ pub enum IoError {
     Validation(#[from] freeink_core::RuntimeError),
 }
 
+pub use backup::{back_up_daily, backups, load_backup, open_library, OpenedLibrary};
 pub use docx::import_docx_file;
 pub use files::{
     import_image_file, import_image_rgba, load_freeink_file, sanitize_file_name,
