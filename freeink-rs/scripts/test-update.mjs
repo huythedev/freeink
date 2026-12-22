@@ -93,7 +93,10 @@ async function fill(run,notes){
 async function savedNotes(database){
   const {DatabaseSync}=await import('node:sqlite');
   const db=new DatabaseSync(database,{readOnly:true});
-  try{return {notes:db.prepare('SELECT json FROM notes').all().map(row=>JSON.parse(row.json)),
+  // Since 1.3 the pages have a table of their own.
+  const pages=id=>db.prepare('SELECT json FROM pages WHERE note_id=? ORDER BY n').all(id).map(row=>JSON.parse(row.json));
+  const read=({id,json})=>{const note=JSON.parse(json);return note.pages.length?note:{...note,pages:pages(id)}};
+  try{return {notes:db.prepare('SELECT id,json FROM notes').all().map(read),
     settings:db.prepare("SELECT value FROM meta WHERE key='settings'").get()?.value}}finally{db.close()}
 }
 async function checkArrived(database,notes){

@@ -86,6 +86,81 @@ fn a_killed_program_keeps_every_saved_note() {
 }
 
 #[test]
+fn a_save_writes_only_the_pages_that_changed() {
+    let path = temp_file("pages.db");
+    let raw = rusqlite::Connection::open(&path).unwrap();
+    let store = NotebookStore::open_path(&path).unwrap();
+    // A note of FreeInk 1.2, with its pages inside.
+    let mut note = Note::new("n".into(), "Old", PageTemplate::Ruled, 1);
+    note.pages = (0..4).map(|_| Page::new(PageTemplate::Ruled)).collect();
+    for (n, page) in note.pages.iter_mut().enumerate() {
+        page.items = vec![stroke(n as f64, 3)];
+    }
+    note.ensure_item_ids(|| uuid::Uuid::new_v4().to_string());
+    let json = serde_json::to_string(&note).unwrap();
+    raw.execute(
+        "INSERT INTO notes VALUES ('n', 'Old', 1, 1, ?1, NULL)",
+        [json],
+    )
+    .unwrap();
+    let load = |store: &NotebookStore| store.load_all().unwrap().notes.remove(0).0;
+    let mut note = {
+        let old = load(&store);
+        assert_eq!(old, note);
+        old
+    };
+    store.save_note(&note, None).unwrap();
+    let reopened = || load(&NotebookStore::open_path(&path).unwrap());
+    assert_eq!(reopened(), note);
+
+    // The marks show which pages the next saves write.
+    let marks = || -> i64 {
+        let marked = "SELECT count(*) FROM pages WHERE json LIKE '{ %'";
+        let count = raw.query_row(marked, [], |r| r.get(0)).unwrap();
+        raw.execute(
+            "UPDATE pages SET json = '{ ' || substr(ltrim(json, '{ '), 1)",
+            [],
+        )
+        .unwrap();
+        count
+    };
+    marks();
+    let Item::Stroke { width, .. } = Arc::make_mut(&mut note.pages[1].items[0]) else {
+        unreachable!()
+    };
+    *width = 9.0;
+    store.save_note(&note, None).unwrap();
+    assert_eq!(marks(), 3, "one page changed");
+    assert_eq!(reopened(), note);
+
+    note.pages[3].template = PageTemplate::Dark;
+    note.pages.swap(0, 1);
+    store.save_note(&note, None).unwrap();
+    assert_eq!(marks(), 1, "three pages changed");
+    assert_eq!(reopened(), note);
+
+    note.pages.remove(2);
+    store.save_note(&note, None).unwrap();
+    assert_eq!(reopened(), note);
+
+    // After a start, too, only the changed page is written.
+    let store = NotebookStore::open_path(&path).unwrap();
+    let mut note = load(&store);
+    marks();
+    note.pages[2].items.push(stroke(5.0, 3));
+    store.save_note(&note, None).unwrap();
+    assert_eq!(marks(), 2);
+    raw.execute("UPDATE pages SET json = 'x' WHERE n = 1", [])
+        .unwrap();
+    assert_eq!(store.load_all().unwrap().skipped, 1, "a damaged page");
+    store.delete_note("n").unwrap();
+    let left = raw.query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, i64>(0));
+    assert_eq!(left.unwrap(), 0);
+    drop((raw, store));
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn damaged_rows_are_skipped_and_kept() {
     let path = std::env::temp_dir().join(format!("freeink-db-{}.db", uuid::Uuid::new_v4()));
     let store = NotebookStore::open_path(&path).unwrap();

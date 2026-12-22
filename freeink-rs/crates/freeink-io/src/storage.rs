@@ -1,8 +1,9 @@
 use crate::IoError;
 use directories::ProjectDirs;
-use freeink_core::Note;
+use freeink_core::{Note, Page};
 use rusqlite::{params, Connection, OptionalExtension};
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -15,10 +16,42 @@ pub struct LoadedLibrary {
     pub skipped: usize,
 }
 
-/// Per-note atomic SQLite store running in WAL mode.
-/// Preserves exact `.freeink` v2 JSON per row for zero-loss interoperability.
+/// SQLite store in WAL mode. Each save of a note is one transaction, but writes only the pages that
+/// changed: a full notebook has more than 100 MB of ink. Pages keep the JSON of `.freeink` files.
 pub struct NotebookStore {
     conn: Connection,
+    /// The pages of each note as they are on the disk. They share their items with the note.
+    on_disk: RefCell<HashMap<String, Vec<Page>>>,
+}
+
+/// Whether a page is still the one that was saved. Edits replace items, never change them.
+fn same_page(a: &Page, b: &Page) -> bool {
+    let pdf = |p: &Page| p.pdf.as_ref().map(|p| (p.file.clone(), p.page, p.height));
+    a.id == b.id
+        && a.template == b.template
+        && pdf(a) == pdf(b)
+        && a.items.len() == b.items.len()
+        && a.items.iter().zip(&b.items).all(|(a, b)| Arc::ptr_eq(a, b))
+}
+
+/// The pages without their PDFs, which would stay in memory.
+fn without_pdfs(pages: &[Page]) -> Vec<Page> {
+    let mut pages = pages.to_vec();
+    for pdf in pages.iter_mut().filter_map(|p| p.pdf.as_mut()) {
+        pdf.data = None;
+    }
+    pages
+}
+
+/// The value of a row, or `None` if it is damaged.
+fn readable<T>(row: rusqlite::Result<T>) -> Result<Option<T>, IoError> {
+    match row {
+        Ok(row) => Ok(Some(row)),
+        Err(
+            rusqlite::Error::InvalidColumnType(..) | rusqlite::Error::FromSqlConversionFailure(..),
+        ) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 
 impl NotebookStore {
@@ -58,6 +91,12 @@ impl NotebookStore {
                 json TEXT NOT NULL,
                 linked_path TEXT
             );
+            CREATE TABLE IF NOT EXISTS pages (
+                note_id TEXT NOT NULL,
+                n INTEGER NOT NULL,
+                json TEXT NOT NULL,
+                PRIMARY KEY (note_id, n)
+            );
             CREATE TABLE IF NOT EXISTS pdfs (
                 note_id TEXT NOT NULL,
                 id TEXT NOT NULL,
@@ -69,7 +108,10 @@ impl NotebookStore {
                 value TEXT NOT NULL
             );",
         )?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            on_disk: RefCell::default(),
+        })
     }
 
     pub fn load_all(&self) -> Result<LoadedLibrary, IoError> {
@@ -85,26 +127,31 @@ impl NotebookStore {
         let mut notes = Vec::new();
         let mut skipped = 0;
         for row in rows {
-            let (id, json, linked) = match row {
-                Ok(row) => row,
-                Err(
-                    rusqlite::Error::InvalidColumnType(..)
-                    | rusqlite::Error::FromSqlConversionFailure(..),
-                ) => {
-                    skipped += 1;
-                    continue;
-                }
-                Err(e) => return Err(e.into()),
+            let Some((id, json, linked)) = readable(row)? else {
+                skipped += 1;
+                continue;
             };
-            match serde_json::from_str::<Note>(&json) {
-                Ok(mut note) if !note.pages.is_empty() => {
-                    // The row id is the key every save and delete uses.
-                    note.id = Some(id);
-                    note.ensure_item_ids(|| Uuid::new_v4().to_string());
-                    notes.push((note, linked.map(PathBuf::from)));
-                }
-                _ => skipped += 1,
+            let Ok(mut note) = serde_json::from_str::<Note>(&json) else {
+                skipped += 1;
+                continue;
+            };
+            // Up to 1.2 the pages were in the note itself. The next save moves them out.
+            let moved_out = note.pages.is_empty();
+            if moved_out {
+                note.pages = self.load_pages(&id)?.unwrap_or_default();
             }
+            if note.pages.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            note.ensure_item_ids(|| Uuid::new_v4().to_string());
+            if moved_out {
+                let pages = without_pdfs(&note.pages);
+                self.on_disk.borrow_mut().insert(id.clone(), pages);
+            }
+            // The row id is the key every save and delete uses.
+            note.id = Some(id);
+            notes.push((note, linked.map(PathBuf::from)));
         }
         Ok(LoadedLibrary {
             notes,
@@ -113,17 +160,40 @@ impl NotebookStore {
         })
     }
 
+    /// `None` if one of the pages is damaged.
+    fn load_pages(&self, note_id: &str) -> Result<Option<Vec<Page>>, IoError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT json FROM pages WHERE note_id = ?1 ORDER BY n")?;
+        let rows = stmt.query_map([note_id], |row| row.get::<_, String>(0))?;
+        let mut pages = Vec::new();
+        for row in rows {
+            let page = readable(row)?.and_then(|json| serde_json::from_str(&json).ok());
+            let Some(page) = page else {
+                return Ok(None);
+            };
+            pages.push(page);
+        }
+        Ok(Some(pages))
+    }
+
     pub fn save_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
         let id = note
             .id
             .as_deref()
             .ok_or_else(|| IoError::Invalid("Note is missing an id".into()))?;
-        let json = serde_json::to_string(note)?;
+        let json = serde_json::to_string(&Note {
+            id: note.id.clone(),
+            title: note.title.clone(),
+            created: note.created,
+            modified: note.modified,
+            pages: Vec::new(),
+        })?;
         let linked = linked_path.and_then(|p| p.to_str());
         let tx = self.conn.unchecked_transaction()?;
         // PDFs are big and never change, so each is written once, not at every save.
         let mut stale = self.pdf_ids(id)?;
-        let on_disk = stale.clone();
+        let stored = stale.clone();
         for pdf in note.pages.iter().filter_map(|p| p.pdf.as_ref()) {
             stale.remove(&pdf.file);
         }
@@ -134,13 +204,27 @@ impl NotebookStore {
             )?;
         }
         for (file, data) in note.pdf_files() {
-            if !on_disk.contains(&file) {
+            if !stored.contains(&file) {
                 tx.execute(
                     "INSERT INTO pdfs (note_id, id, data) VALUES (?1, ?2, ?3)",
                     params![id, file, *data],
                 )?;
             }
         }
+        // If this save fails, the next one writes every page.
+        let before = self.on_disk.borrow_mut().remove(id).unwrap_or_default();
+        for (n, page) in note.pages.iter().enumerate() {
+            if !before.get(n).is_some_and(|old| same_page(old, page)) {
+                tx.execute(
+                    "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
+                    params![id, n as i64, serde_json::to_string(page)?],
+                )?;
+            }
+        }
+        tx.execute(
+            "DELETE FROM pages WHERE note_id = ?1 AND n >= ?2",
+            params![id, note.pages.len() as i64],
+        )?;
         tx.execute(
             "INSERT INTO notes (id, title, created, modified, json, linked_path)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -152,6 +236,8 @@ impl NotebookStore {
             params![id, note.title, note.created, note.modified, json, linked],
         )?;
         tx.commit()?;
+        let pages = without_pdfs(&note.pages);
+        self.on_disk.borrow_mut().insert(id.into(), pages);
         Ok(())
     }
 
@@ -186,7 +272,9 @@ impl NotebookStore {
 
     pub fn delete_note(&self, id: &str) -> Result<(), IoError> {
         let tx = self.conn.unchecked_transaction()?;
+        self.on_disk.borrow_mut().remove(id);
         tx.execute("DELETE FROM pdfs WHERE note_id = ?1", params![id])?;
+        tx.execute("DELETE FROM pages WHERE note_id = ?1", params![id])?;
         tx.execute("DELETE FROM notes WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(())

@@ -56,7 +56,7 @@ Inside `freeink-app/src`:
 
 ## Keep notebooks readable
 
-- [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory. Keep unreadable rows intact. A database error must remain visible to the user.
+- [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory. Every page is a row of its own, so a save writes only the pages that changed. Up to 1.2 the pages were inside the note; such notes still open, and their next save moves the pages out. FreeInk 1.2 cannot show notes saved by 1.3, but keeps them. Keep unreadable rows intact. A database error must remain visible to the user.
 - [File handling](../freeink-rs/crates/freeink-app/src/state/files.rs) distinguishes the local library from a linked `.freeink` file. Test both save paths, reloads and undo when changing either one.
 - Imported PDFs keep the source document. The renderer uses hayro for display. [PDF export](../freeink-rs/crates/freeink-io/src/pdf_import.rs) uses lopdf to combine the original pages with the annotations. Check both rotated and upright pages.
 - Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
