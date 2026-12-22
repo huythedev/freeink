@@ -360,28 +360,38 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     // Shortcuts Modal
     if app.show_shortcuts {
         let close = dialog(ctx, app.t("Keyboard shortcuts"), 420., |ui| {
-            egui::Grid::new("shortcuts_grid")
-                .min_row_height(23.)
-                .spacing([18.0, 6.0])
-                .show(ui, |ui| {
-                    for (k, d) in [
-                        ("P / K / H", "Pen / Pencil / Highlighter"),
-                        ("E / Shift+E", "Eraser / Pixel eraser"),
-                        ("L / S / T / V", "Lasso / Shapes / Text / Pan"),
-                        ("Space", "Pan canvas"),
-                        ("Ctrl + S", "Save / sync linked .freeink"),
-                        ("Ctrl + Shift + S", "Save as .freeink"),
-                        ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
-                        ("Ctrl + E", "Export dialog"),
-                        ("Ctrl + Z / Shift + Z", "Undo / Redo"),
-                        ("Ctrl + N", "New note"),
-                        ("Delete", "Delete selection"),
-                    ] {
-                        ui.monospace(k.replace("Ctrl", crate::ui_topbar::MOD));
-                        ui.label(app.t(d));
-                        ui.end_row();
-                    }
-                });
+            let height = (ctx.screen_rect().height() - 170.).max(120.);
+            let list = egui::ScrollArea::vertical().max_height(height);
+            list.show(ui, |ui| {
+                egui::Grid::new("shortcuts_grid")
+                    .min_row_height(23.)
+                    .spacing([18.0, 6.0])
+                    .show(ui, |ui| {
+                        for (k, d) in [
+                            ("P / K / H", "Pen / Pencil / Highlighter"),
+                            ("E / Shift+E", "Eraser / Pixel eraser"),
+                            ("L / S / T / V", "Lasso / Shapes / Text / Pan"),
+                            ("Space", "Pan canvas"),
+                            ("Ctrl + + / − / 0", "Zoom in / Zoom out / 100%"),
+                            ("Page Up / Page Down", "Previous page / Next page"),
+                            ("Home / End", "First page / Last page"),
+                            ("Ctrl + S", "Save / sync linked .freeink"),
+                            ("Ctrl + Shift + S", "Save as .freeink"),
+                            ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
+                            ("Ctrl + E", "Export dialog"),
+                            ("Ctrl + Z / Ctrl + Shift + Z", "Undo / Redo"),
+                            ("Ctrl + V", "Paste picture"),
+                            ("Ctrl + Enter", "Finish typing"),
+                            ("Ctrl + N", "New note"),
+                            ("Delete", "Delete selection"),
+                        ] {
+                            ui.monospace(k.replace("Ctrl", crate::ui_topbar::MOD));
+                            ui.label(app.t(d));
+                            ui.end_row();
+                        }
+                    });
+            });
+            ui.add_space(6.);
             if ui.button(app.t("Close")).clicked() {
                 app.show_shortcuts = false;
             }
@@ -393,18 +403,33 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
 
     // Actionable Toast Notification
     if let Some(toast) = app.toast.clone() {
-        if std::time::Instant::now() > toast.expires_at {
+        let left = toast
+            .expires_at
+            .saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
             app.toast = None;
         } else {
+            ctx.request_repaint_after(left);
             let mut dismiss = false;
             egui::Area::new(egui::Id::new("freeink_toast"))
+                .order(egui::Order::Tooltip) // above an open dialog
                 .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -48.0])
                 .show(ctx, |ui| {
                     egui::Frame::popup(ui.style())
                         .fill(Color32::from_rgb(0x26, 0x39, 0x52))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(&toast.message).color(Color32::WHITE));
+                                let text = RichText::new(&toast.message).color(Color32::WHITE);
+                                let width = ctx.screen_rect().width() - 320.;
+                                let size = ui.painter().layout_no_wrap(
+                                    toast.message.clone(),
+                                    egui::TextStyle::Body.resolve(ui.style()),
+                                    Color32::WHITE,
+                                );
+                                ui.scope(|ui| {
+                                    ui.set_max_width(size.size().x.min(width).ceil() + 1.);
+                                    ui.add(egui::Label::new(text).wrap());
+                                });
                                 if let Some(path) = &toast.reveal_path {
                                     if ui.button(app.t("Show in folder")).clicked() {
                                         let _ = opener::reveal(path);

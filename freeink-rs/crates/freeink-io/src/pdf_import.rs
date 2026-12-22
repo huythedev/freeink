@@ -117,7 +117,10 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
             continue;
         };
         let data = pdf.data.as_ref().ok_or_else(|| {
-            IoError::Pdf(format!("The PDF behind page {} is missing", kids.len() + 1))
+            IoError::Pdf(format!(
+                "The PDF behind a page is missing: {}",
+                kids.len() + 1
+            ))
         })?;
         let key = Arc::as_ptr(data);
         if !sources.contains_key(&key) {

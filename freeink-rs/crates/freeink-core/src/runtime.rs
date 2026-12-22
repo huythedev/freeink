@@ -482,7 +482,7 @@ pub fn check_pdfs(note: &Note) -> Result<(), RuntimeError> {
     let lost = |p: &Page| p.pdf.as_ref().is_some_and(|pdf| pdf.data.is_none());
     match note.pages.iter().position(lost) {
         Some(i) => Err(RuntimeError::Invalid(format!(
-            "The PDF behind page {} of \"{}\" is missing",
+            "The PDF behind a page is missing: {}, \"{}\"",
             i + 1,
             note.title
         ))),

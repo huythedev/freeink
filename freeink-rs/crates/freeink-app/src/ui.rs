@@ -48,6 +48,8 @@ pub fn configure(ctx: &egui::Context, resources: &freeink_render::RenderResource
         fonts.families.insert(family, fallback);
     }
     ctx.set_fonts(fonts);
+    // Ctrl and + zooms the page, not the buttons.
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(8., 7.);
         style.spacing.button_padding = vec2(11., 6.);

@@ -1,4 +1,4 @@
-//! FreeInk v1.0.0 — Native Rust Desktop Handwriting Application.
+//! FreeInk — Native Rust Desktop Handwriting Application.
 
 mod canvas;
 mod state;
@@ -29,73 +29,11 @@ impl eframe::App for FreeInkApp {
             || self.rename_modal.open
             || self.export_modal.open
             || self.show_shortcuts;
-        // Global shortcuts (skipped while typing in a text widget)
-        let wants_kb = ctx.wants_keyboard_input();
-        ctx.input(|i| {
-            if dialog_open {
-                return;
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::S) {
-                if i.modifiers.shift {
-                    self.save_as_freeink(true);
-                } else {
-                    self.smart_save();
-                }
-                return;
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::O) {
-                self.open_file_dialog();
-                return;
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::E) {
-                self.open_export_modal();
-                return;
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::N) {
-                self.new_note_modal.title.clear();
-                self.new_note_modal.open = true;
-                return;
-            }
-            if wants_kb {
-                return;
-            }
-            if i.modifiers.command && i.key_pressed(egui::Key::Z) {
-                if i.modifiers.shift {
-                    self.redo()
-                } else {
-                    self.undo()
-                }
-            } else if i.modifiers.command && i.key_pressed(egui::Key::Y) {
-                self.redo();
-            } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
-                self.delete_selection();
-            } else if i.key_pressed(egui::Key::P) {
-                self.tool = ActiveTool::Pen;
-            } else if i.key_pressed(egui::Key::K) {
-                self.tool = ActiveTool::Pencil;
-            } else if i.key_pressed(egui::Key::H) {
-                self.tool = ActiveTool::Highlighter;
-            } else if i.key_pressed(egui::Key::E) {
-                if i.modifiers.shift {
-                    self.last_eraser = ActiveTool::PixelEraser;
-                    self.tool = ActiveTool::PixelEraser;
-                } else {
-                    self.tool = self.last_eraser;
-                }
-            } else if i.key_pressed(egui::Key::L) {
-                self.tool = ActiveTool::Lasso;
-            } else if i.key_pressed(egui::Key::S) {
-                self.tool = ActiveTool::Shape;
-            } else if i.key_pressed(egui::Key::T) {
-                self.tool = ActiveTool::Text;
-            } else if i.key_pressed(egui::Key::V) {
-                self.tool = ActiveTool::Hand;
-            } else if i.key_pressed(egui::Key::Escape) {
-                self.commit_text_edit();
-                self.selection.clear();
-                self.export_modal.open = false;
-            }
-        });
+        let wants_kb = typing(ctx);
+        if !dialog_open && self.drawing.is_none() {
+            // A copy: opening a file dialog here must not hold on to egui's input.
+            self.shortcuts(&ctx.input(|i| i.clone()), wants_kb);
+        }
 
         if self.paste_requested(ctx) && !dialog_open && !wants_kb {
             self.paste_image();
@@ -125,7 +63,99 @@ impl eframe::App for FreeInkApp {
     }
 }
 
+/// Whether the keyboard writes into a text field. A focused button does not count.
+fn typing(ctx: &egui::Context) -> bool {
+    let focused = ctx.memory(|m| m.focused());
+    focused.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+}
+
 impl FreeInkApp {
+    fn shortcuts(&mut self, i: &egui::InputState, typing: bool) {
+        let last_page = self.current_note().pages.len() - 1;
+        if i.modifiers.command && i.key_pressed(egui::Key::S) {
+            if i.modifiers.shift {
+                self.save_as_freeink(true);
+            } else {
+                self.smart_save();
+            }
+            return;
+        }
+        if i.modifiers.command && i.key_pressed(egui::Key::O) {
+            self.open_file_dialog();
+            return;
+        }
+        if i.modifiers.command && i.key_pressed(egui::Key::E) {
+            self.open_export_modal();
+            return;
+        }
+        if i.modifiers.command && i.key_pressed(egui::Key::N) {
+            self.new_note_modal.title.clear();
+            self.new_note_modal.open = true;
+            return;
+        }
+        if i.modifiers.command {
+            for (key, zoom) in [
+                (egui::Key::Plus, self.zoom + 0.15),
+                (egui::Key::Equals, self.zoom + 0.15),
+                (egui::Key::Minus, self.zoom - 0.15),
+                (egui::Key::Num0, 1.),
+            ] {
+                if i.key_pressed(key) {
+                    self.set_zoom(zoom);
+                }
+            }
+        }
+        if typing {
+            return;
+        }
+        if i.modifiers.command && i.key_pressed(egui::Key::Z) {
+            if i.modifiers.shift {
+                self.redo()
+            } else {
+                self.undo()
+            }
+        } else if i.modifiers.command && i.key_pressed(egui::Key::Y) {
+            self.redo();
+        } else if i.modifiers.command || i.modifiers.alt {
+            // Other combinations are not tools.
+        } else if i.key_pressed(egui::Key::PageDown) {
+            self.go_to_page((self.current_page_idx + 1).min(last_page));
+        } else if i.key_pressed(egui::Key::PageUp) {
+            self.go_to_page(self.current_page_idx.saturating_sub(1));
+        } else if i.key_pressed(egui::Key::Home) {
+            self.go_to_page(0);
+        } else if i.key_pressed(egui::Key::End) {
+            self.go_to_page(last_page);
+        } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
+            self.delete_selection();
+        } else if i.key_pressed(egui::Key::P) {
+            self.tool = ActiveTool::Pen;
+        } else if i.key_pressed(egui::Key::K) {
+            self.tool = ActiveTool::Pencil;
+        } else if i.key_pressed(egui::Key::H) {
+            self.tool = ActiveTool::Highlighter;
+        } else if i.key_pressed(egui::Key::E) {
+            if i.modifiers.shift {
+                self.last_eraser = ActiveTool::PixelEraser;
+                self.tool = ActiveTool::PixelEraser;
+            } else {
+                self.tool = self.last_eraser;
+            }
+        } else if i.key_pressed(egui::Key::L) {
+            self.tool = ActiveTool::Lasso;
+        } else if i.key_pressed(egui::Key::S) {
+            self.tool = ActiveTool::Shape;
+        } else if i.key_pressed(egui::Key::T) {
+            self.tool = ActiveTool::Text;
+        } else if i.key_pressed(egui::Key::V) {
+            self.tool = ActiveTool::Hand;
+        } else if i.key_pressed(egui::Key::Escape) {
+            self.commit_text_edit();
+            self.selection.clear();
+            self.color_picker.open = false;
+        }
+    }
+
     /// Ctrl+V. egui reports it only when the clipboard holds text, and hides the key press;
     /// for a picture, all that arrives is the release of a V that was never pressed.
     pub(crate) fn paste_requested(&mut self, ctx: &egui::Context) -> bool {
@@ -166,6 +196,16 @@ impl FreeInkApp {
         }
         canvas::draw_canvas_and_status(self, ctx);
         ui_modals::draw_modals(self, ctx);
+        // Show where the Tab key is.
+        let focused = ctx.memory(|m| m.focused()).filter(|_| !typing(ctx));
+        if let Some(widget) = focused.and_then(|id| ctx.read_response(id)) {
+            ctx.layer_painter(widget.layer_id).rect_stroke(
+                widget.interact_rect,
+                8.,
+                egui::Stroke::new(2_f32, ctx.style().visuals.hyperlink_color),
+                egui::StrokeKind::Inside,
+            );
+        }
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
             let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("drop_hint"));
             let painter = ctx.layer_painter(layer);
@@ -207,4 +247,146 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|cc| Ok(Box::new(FreeInkApp::new(cc, startup_files)))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Key, Modifiers};
+    use freeink_core::{tr, Language, Page, PageTemplate};
+
+    #[test]
+    fn the_app_works_from_the_keyboard() {
+        let mut app =
+            FreeInkApp::with_store(freeink_io::NotebookStore::open_in_memory(), Vec::new());
+        app.current_note_mut()
+            .pages
+            .push(Page::new(PageTemplate::Blank));
+        let ctx = egui::Context::default();
+        ui::configure(&ctx, &app.resources);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1420., 920.));
+        let frame = |app: &mut FreeInkApp, events: Vec<Event>, modifiers| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                modifiers,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                app.shortcuts(&ctx.input(|i| i.clone()), typing(ctx));
+                app.draw_workspace(ctx);
+            });
+        };
+        let press = |app: &mut FreeInkApp, key, modifiers| {
+            for pressed in [true, false] {
+                let event = Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                };
+                frame(app, vec![event], modifiers);
+            }
+        };
+        let none = Modifiers::NONE;
+        frame(&mut app, vec![], none);
+
+        press(&mut app, Key::PageDown, none);
+        assert_eq!(app.current_page_idx, 1);
+        press(&mut app, Key::PageDown, none);
+        assert_eq!(app.current_page_idx, 1);
+        press(&mut app, Key::Home, none);
+        assert_eq!(app.current_page_idx, 0);
+        let zoom = app.zoom;
+        press(&mut app, Key::Minus, Modifiers::COMMAND);
+        assert!(app.zoom < zoom && ctx.zoom_factor() == 1.);
+
+        // Tab reaches the sidebar button, Enter presses it, and tool keys still work there.
+        let open = app.sidebar_open;
+        press(&mut app, Key::Tab, none);
+        assert!(ctx.memory(|m| m.focused()).is_some());
+        press(&mut app, Key::K, none);
+        assert_eq!(app.tool, ActiveTool::Pencil);
+        press(&mut app, Key::P, Modifiers::COMMAND);
+        assert_eq!(app.tool, ActiveTool::Pencil);
+        press(&mut app, Key::Enter, none);
+        assert_ne!(app.sidebar_open, open);
+
+        // Letters typed into the title are not tools.
+        while !typing(&ctx) {
+            press(&mut app, Key::Tab, none);
+        }
+        press(&mut app, Key::P, none);
+        assert_eq!(app.tool, ActiveTool::Pencil);
+
+        // A mouse click leaves no focus mark behind.
+        press(&mut app, Key::Escape, none);
+        let pos = egui::pos2(1160., 62.);
+        for pressed in [true, false] {
+            let click = Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: none,
+            };
+            frame(&mut app, vec![Event::PointerMoved(pos), click], none);
+        }
+        assert!(ctx.memory(|m| m.focused()).is_none());
+    }
+
+    #[test]
+    fn every_text_has_a_vietnamese_translation() {
+        let sources = [
+            include_str!("canvas.rs"),
+            include_str!("main.rs"),
+            include_str!("state.rs"),
+            include_str!("ui.rs"),
+            include_str!("ui_modals.rs"),
+            include_str!("ui_ribbon.rs"),
+            include_str!("ui_sidebar.rs"),
+            include_str!("ui_topbar.rs"),
+            include_str!("../../freeink-core/src/runtime.rs"),
+            include_str!("../../freeink-io/src/docx.rs"),
+            include_str!("../../freeink-io/src/files.rs"),
+            include_str!("../../freeink-io/src/pdf.rs"),
+            include_str!("../../freeink-io/src/pdf_import.rs"),
+            include_str!("../../freeink-io/src/storage.rs"),
+        ];
+        let starts = [
+            ".t(\"",
+            ".tf(\"",
+            "tr(lang,\"",
+            "tr_fmt(app.lang,\"",
+            "show_toast(\"",
+            "Invalid(\"",
+            "Invalid(format!(\"",
+            "Image(\"",
+            "Pdf(\"",
+            "Pdf(format!(\"",
+        ];
+        let mut missing = Vec::new();
+        let mut seen = 0;
+        for source in sources {
+            let code = source.split("#[cfg(test)]").next().unwrap();
+            // Without line breaks, a call looks the same however it was formatted.
+            let code: String = code.lines().map(str::trim).collect();
+            let code = code.replace(", \"", ",\"");
+            for start in starts {
+                for part in code.split(start).skip(1) {
+                    let part = part.replace("\\\"", "\u{1}");
+                    let text = part.split('"').next().unwrap().replace('\u{1}', "\"");
+                    seen += 1;
+                    if freeink_core::tr_message(Language::Vi, &text) == text {
+                        missing.push(text);
+                    }
+                }
+            }
+        }
+        assert!(seen > 150, "only {seen} texts found");
+        assert!(missing.is_empty(), "{missing:#?}");
+        for (_, paper) in ui::PAPERS {
+            assert_ne!(tr(Language::Vi, paper), paper);
+        }
+    }
 }

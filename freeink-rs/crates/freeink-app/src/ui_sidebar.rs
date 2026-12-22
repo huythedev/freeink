@@ -63,6 +63,9 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 vec2(ui.available_width(), 62.),
                                 egui::Sense::click(),
                             );
+                            if response.gained_focus() {
+                                response.scroll_to_me(None);
+                            }
                             if !ui.is_rect_visible(row) {
                                 return;
                             }
@@ -161,18 +164,24 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                                 row.right_center() - vec2(18., 0.),
                                 vec2(32., 32.),
                             );
-                            ui.scope_builder(egui::UiBuilder::new().max_rect(menu_rect), |ui| {
-                                ui.spacing_mut().button_padding.x = 4.;
-                                egui::menu::menu_custom_button(
-                                    ui,
-                                    egui::Button::new("•••")
-                                        .frame(false)
-                                        .min_size(menu_rect.size()),
-                                    &mut actions,
-                                )
-                                .response
-                                .on_hover_text(app.t("Options"));
-                            });
+                            ui.scope_builder(
+                                egui::UiBuilder::new().max_rect(menu_rect).layout(
+                                    Layout::centered_and_justified(egui::Direction::TopDown),
+                                ),
+                                |ui| {
+                                    ui.spacing_mut().button_padding.x = 4.;
+                                    egui::menu::menu_custom_button(
+                                        ui,
+                                        egui::Button::new("•••")
+                                            .fill(Color32::TRANSPARENT)
+                                            .stroke(egui::Stroke::NONE)
+                                            .min_size(menu_rect.size()),
+                                        &mut actions,
+                                    )
+                                    .response
+                                    .on_hover_text(app.t("Options"));
+                                },
+                            );
                             if response
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .on_hover_text(&title)
@@ -198,7 +207,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         app.commit_text_edit();
                         let mut clone = app.complete_note(i);
                         clone.id = Some(new_id());
-                        clone.title = format!("{} (copy)", clone.title);
+                        clone.title = format!("{} ({})", clone.title, app.t("copy"));
                         clone.created = now_ms();
                         clone.modified = now_ms();
                         clone.pages = clone

@@ -1,8 +1,8 @@
 use eframe::egui::{self, TextureHandle, Vec2};
 use freeink_core::{
     hex_to_hsv, hit_item, hsv_to_hex, item_bounds, move_item, parse_page_range, resize_box, tr,
-    tr_fmt, BoxRect, ErasureMask, HistorySnapshot, HistoryStack, Item, Language, Note, Page,
-    PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_W,
+    tr_fmt, tr_message, BoxRect, ErasureMask, HistorySnapshot, HistoryStack, Item, Language, Note,
+    Page, PageSnapshot, PageTemplate, ResizeHandle, ShapeKind, ValidatedBackup, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
@@ -367,7 +367,10 @@ impl FreeInkApp {
         app
     }
 
-    fn with_store(store: Result<NotebookStore, IoError>, startup_files: Vec<PathBuf>) -> Self {
+    pub(crate) fn with_store(
+        store: Result<NotebookStore, IoError>,
+        startup_files: Vec<PathBuf>,
+    ) -> Self {
         let (store, library) = match store.and_then(|st| st.load_all().map(|lib| (st, lib))) {
             Ok((st, lib)) => (Ok(st), Some(lib)),
             Err(e) => (Err(e.to_string()), None),
@@ -534,6 +537,10 @@ impl FreeInkApp {
         tr(self.lang, key)
     }
 
+    fn tf(&self, key: &str, name: &str, value: impl ToString) -> String {
+        tr_fmt(self.lang, key, &[(name, &value.to_string())])
+    }
+
     pub fn current_note(&self) -> &Note {
         &self.notes[self.current_note_idx.min(self.notes.len() - 1)]
     }
@@ -566,13 +573,16 @@ impl FreeInkApp {
         reveal: Option<PathBuf>,
         open: Option<PathBuf>,
     ) {
-        let dur = if reveal.is_some() || open.is_some() {
-            6
-        } else {
+        let message = tr_message(self.lang, &message.into());
+        let buttons = if reveal.is_some() || open.is_some() {
             3
+        } else {
+            0
         };
+        // Long messages, mostly errors, need more time to read.
+        let dur = 3 + buttons + message.chars().count() as u64 / 25;
         self.toast = Some(ToastItem {
-            message: message.into(),
+            message,
             reveal_path: reveal,
             open_path: open,
             expires_at: Instant::now() + Duration::from_secs(dur),
@@ -1253,7 +1263,7 @@ impl FreeInkApp {
                             .file_name()
                             .and_then(|s| s.to_str())
                             .unwrap_or("file.freeink");
-                        self.show_toast(format!("Saved to {name}"), Some(path), None);
+                        self.show_toast(self.tf("Saved to {file}", "file", name), Some(path), None);
                     }
                     Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
                 }
@@ -1266,7 +1276,11 @@ impl FreeInkApp {
             return;
         }
         self.show_toast(
-            "Saved in FreeInk · Ctrl+Shift+S to save as .freeink",
+            self.tf(
+                "Saved in FreeInk · {mod}+Shift+S to save as .freeink",
+                "mod",
+                crate::ui_topbar::MOD,
+            ),
             None,
             None,
         );
@@ -1277,7 +1291,7 @@ impl FreeInkApp {
         let default_name = format!("{}.freeink", doc_stem(&self.current_note().title));
         let Some(path) = rfd::FileDialog::new()
             .set_file_name(&default_name)
-            .add_filter("FreeInk Notebook", &["freeink"])
+            .add_filter(self.t("FreeInk Notebook"), &["freeink"])
             .save_file()
         else {
             return;
@@ -1301,7 +1315,7 @@ impl FreeInkApp {
                     .file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or("file.freeink");
-                self.show_toast(format!("Saved \"{name}\""), Some(path), None);
+                self.show_toast(self.tf("Saved \"{file}\"", "file", name), Some(path), None);
             }
             Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
         }
@@ -1312,7 +1326,7 @@ impl FreeInkApp {
         let default_name = format!("FreeInk-Backup-{}.freeink", now_ms() / 1000);
         let Some(path) = rfd::FileDialog::new()
             .set_file_name(&default_name)
-            .add_filter("FreeInk Backup", &["freeink"])
+            .add_filter(self.t("FreeInk Backup"), &["freeink"])
             .save_file()
         else {
             return;
@@ -1323,7 +1337,11 @@ impl FreeInkApp {
         match save_library_backup(&path, &notes) {
             Ok(()) => {
                 let count = self.notes.len();
-                self.show_toast(format!("Backed up {count} notes"), Some(path), None);
+                self.show_toast(
+                    self.tf("Backed up {count} notes", "count", count),
+                    Some(path),
+                    None,
+                );
             }
             Err(e) => self.show_toast(format!("Backup failed: {e}"), None, None),
         }
@@ -1332,7 +1350,7 @@ impl FreeInkApp {
     pub fn open_file_dialog(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter(
-                "FreeInk / PDF / DOCX / Image",
+                self.t("FreeInk / PDF / DOCX / Image"),
                 &[
                     "freeink", "json", "pdf", "docx", "png", "jpg", "jpeg", "webp", "gif",
                 ],
@@ -1360,7 +1378,11 @@ impl FreeInkApp {
                 }) {
                     self.switch_note(idx);
                     let title = self.notes[idx].title.clone();
-                    self.show_toast(format!("Switched to open note \"{title}\""), None, None);
+                    self.show_toast(
+                        self.tf("Switched to open note \"{title}\"", "title", title),
+                        None,
+                        None,
+                    );
                     return;
                 }
                 match load_freeink_file(path) {
@@ -1393,7 +1415,11 @@ impl FreeInkApp {
                         }
                         self.activate_note(0);
                         self.save_pending();
-                        self.show_toast(format!("Restored {count} notes from backup"), None, None);
+                        self.show_toast(
+                            self.tf("Restored {count} notes from backup", "count", count),
+                            None,
+                            None,
+                        );
                     }
                     Err(e) => self.show_toast(e.to_string(), None, None),
                 }
@@ -1409,7 +1435,7 @@ impl FreeInkApp {
                         None,
                     );
                 }
-                Err(e) => self.show_toast(self.t(&e.to_string()), None, None),
+                Err(e) => self.show_toast(e.to_string(), None, None),
             },
             "docx" => match import_docx_file(path) {
                 Ok(note) => {
@@ -1460,7 +1486,8 @@ impl FreeInkApp {
                     {
                         Ok(v) => v,
                         Err(e) => {
-                            self.export_modal.pdf_range_error = e.to_string();
+                            self.export_modal.pdf_range_error =
+                                tr_message(self.lang, &e.to_string());
                             return;
                         }
                     },
@@ -1469,7 +1496,7 @@ impl FreeInkApp {
                 let include_bg = self.export_modal.pdf_include_bg;
                 let Some(path) = rfd::FileDialog::new()
                     .set_file_name(format!("{stem}.pdf"))
-                    .add_filter("PDF Document", &["pdf"])
+                    .add_filter(self.t("PDF Document"), &["pdf"])
                     .save_file()
                 else {
                     return;
@@ -1490,7 +1517,7 @@ impl FreeInkApp {
                             .unwrap_or("export.pdf");
                         self.export_modal.open = false;
                         self.show_toast(
-                            format!("Exported \"{name}\""),
+                            self.tf("Exported \"{file}\"", "file", name),
                             Some(path.clone()),
                             Some(path),
                         );
@@ -1516,18 +1543,18 @@ impl FreeInkApp {
                 if indices.len() == 1 {
                     let i = indices[0];
                     let default_name = if total > 1 {
-                        format!("{stem} - page {}.{ext}", i + 1)
+                        format!("{stem} - {} {}.{ext}", self.t("page"), i + 1)
                     } else {
                         format!("{stem}.{ext}")
                     };
                     let Some(path) = rfd::FileDialog::new()
                         .set_file_name(&default_name)
                         .add_filter(
-                            if fmt == ExportImageFormat::Jpeg {
+                            self.t(if fmt == ExportImageFormat::Jpeg {
                                 "JPEG Image"
                             } else {
                                 "PNG Image"
-                            },
+                            }),
                             &[ext],
                         )
                         .save_file()
@@ -1544,7 +1571,7 @@ impl FreeInkApp {
                                 .unwrap_or("page.png");
                             self.export_modal.open = false;
                             self.show_toast(
-                                format!("Exported \"{name}\""),
+                                self.tf("Exported \"{file}\"", "file", name),
                                 Some(path.clone()),
                                 Some(path),
                             );
@@ -1557,7 +1584,8 @@ impl FreeInkApp {
                     };
                     let mut first: Option<PathBuf> = None;
                     for i in &indices {
-                        let target = dir.join(format!("{stem} - page {}.{ext}", i + 1));
+                        let target =
+                            dir.join(format!("{stem} - {} {}.{ext}", self.t("page"), i + 1));
                         match render_page_export(
                             &note.pages[*i],
                             scale,
@@ -1579,7 +1607,11 @@ impl FreeInkApp {
                         }
                     }
                     self.export_modal.open = false;
-                    self.show_toast(format!("Exported {} images", indices.len()), first, None);
+                    self.show_toast(
+                        self.tf("Exported {count} images", "count", indices.len()),
+                        first,
+                        None,
+                    );
                 }
             }
             ExportTab::FreeInk => {
@@ -1653,7 +1685,7 @@ impl FreeInkApp {
             match notice {
                 crate::updater::UpdaterNotification::Available(offer) => {
                     self.show_toast(
-                        format!("FreeInk {} is available", offer.version),
+                        self.tf("FreeInk {version} is available", "version", offer.version),
                         None,
                         None,
                     );

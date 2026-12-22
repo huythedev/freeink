@@ -120,7 +120,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Resolution" => "Độ phân giải",
         "Background" => "Nền trang",
         "Paper style" => "Theo mẫu giấy",
-        "White" => "Nền trắng",
+        "White" => "Trắng",
         "Transparent" => "Trong suốt",
         "Current note (.freeink)" => "Ghi chú hiện tại (.freeink)",
         "All notes backup" => "Sao lưu tất cả ghi chú",
@@ -183,6 +183,85 @@ pub fn tr(lang: Language, key: &str) -> String {
             "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trong cơ sở dữ liệu."
         }
         "Could not save notes before updating" => "Không thể lưu ghi chú trước khi cập nhật",
+        "Saved to {file}" => "Đã lưu vào {file}",
+        "Saved \"{file}\"" => "Đã lưu \"{file}\"",
+        "Saved in FreeInk · {mod}+Shift+S to save as .freeink" => "Đã lưu trong FreeInk · {mod}+Shift+S để lưu thành tệp .freeink",
+        "Backed up {count} notes" => "Đã sao lưu {count} ghi chú",
+        "Backup failed" => "Sao lưu thất bại",
+        "Restored {count} notes from backup" => "Đã khôi phục {count} ghi chú từ bản sao lưu",
+        "Switched to open note \"{title}\"" => "Đã chuyển sang ghi chú đang mở \"{title}\"",
+        "DOCX imported" => "Đã nhập DOCX",
+        "Supported: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF" => "Hỗ trợ: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF",
+        "Exported \"{file}\"" => "Đã xuất \"{file}\"",
+        "Exported {count} images" => "Đã xuất {count} ảnh",
+        "Clipboard copy failed" => "Không thể sao chép vào bộ nhớ tạm",
+        "FreeInk {version} is available" => "Đã có FreeInk {version}",
+        "copy" => "bản sao",
+        "FreeInk Notebook" => "Ghi chú FreeInk",
+        "FreeInk Backup" => "Bản sao lưu FreeInk",
+        "FreeInk / PDF / DOCX / Image" => "FreeInk / PDF / DOCX / Ảnh",
+        "PDF Document" => "Tài liệu PDF",
+        "JPEG Image" => "Ảnh JPEG",
+        "PNG Image" => "Ảnh PNG",
+        "Black" => "Đen",
+        "Red" => "Đỏ",
+        "Orange" => "Cam",
+        "Green" => "Xanh lá",
+        "Blue" => "Xanh dương",
+        "Purple" => "Tím",
+        "Pink" => "Hồng",
+        "Zoom in / Zoom out / 100%" => "Phóng to / Thu nhỏ / 100%",
+        "Previous page / Next page" => "Trang trước / Trang sau",
+        "First page / Last page" => "Trang đầu / Trang cuối",
+        "Paste picture" => "Dán ảnh",
+        "Finish typing" => "Nhập xong văn bản",
+        "I/O error" => "Lỗi đọc hoặc ghi tệp",
+        "JSON error" => "Lỗi dữ liệu JSON",
+        "SQLite error" => "Lỗi cơ sở dữ liệu",
+        "Image error" => "Lỗi ảnh",
+        "Invalid file" => "Tệp không hợp lệ",
+        "Damaged file" => "Tệp bị hỏng",
+        "Damaged PDF" => "PDF bị hỏng",
+        "No pages available" => "Không có trang nào",
+        "Enter at least one page number (e.g. 1-3, 5)" => "Hãy nhập ít nhất một số trang (ví dụ 1-3, 5)",
+        "Invalid page range. Use numbers like 1-3, 5" => "Số trang không hợp lệ. Hãy nhập như 1-3, 5",
+        "Page numbers must be between 1 and {total}" => "Số trang phải từ 1 đến {total}",
+        "Invalid image dimensions" => "Kích thước ảnh không hợp lệ",
+        "Invalid note coordinates or dimensions" => "Vị trí hoặc kích thước trong ghi chú không hợp lệ",
+        "Invalid note page" => "Trang ghi chú không hợp lệ",
+        "Invalid ink" => "Nét viết không hợp lệ",
+        "Notes may contain embedded raster images only" => "Ghi chú chỉ có thể chứa ảnh được nhúng sẵn",
+        "Unsupported note item" => "Ghi chú có nội dung không được hỗ trợ",
+        "Invalid pixel eraser data" => "Dữ liệu vùng tẩy không hợp lệ",
+        "Invalid note" => "Ghi chú không hợp lệ",
+        "no pages" => "không có trang nào",
+        "The PDF behind a page is missing" => "Thiếu tệp PDF gốc của một trang",
+        "Backup contains no notes" => "Bản sao lưu không có ghi chú nào",
+        "DOCX exceeds the 25 MB import limit" => "DOCX vượt quá giới hạn 25 MB",
+        "DOCX archive has too many entries" => "DOCX chứa quá nhiều tệp bên trong",
+        "DOCX expands beyond the 100 MB import limit" => "DOCX vượt quá giới hạn 100 MB sau khi giải nén",
+        "Invalid DOCX archive" => "DOCX không hợp lệ",
+        "missing word/document.xml" => "thiếu word/document.xml",
+        "Malformed DOCX XML" => "Nội dung DOCX bị lỗi",
+        "DOCX text exceeds import limit" => "DOCX có quá nhiều chữ",
+        "DOCX exceeds the 2,000-page import limit" => "DOCX vượt quá giới hạn 2.000 trang",
+        "Unsupported embedded image" => "Ảnh nhúng không được hỗ trợ",
+        "No pages to export" => "Không có trang nào để xuất",
+        "FreeInk files must be smaller than 1 GB" => "Tệp FreeInk phải nhỏ hơn 1 GB",
+        "File too large (75 MB limit)" => "Tệp quá lớn (tối đa 75 MB)",
+        "Image exceeds the 100-megapixel import limit" => "Ảnh vượt quá giới hạn 100 megapixel",
+        "Invalid image data" => "Dữ liệu ảnh không hợp lệ",
+        "Could not determine local app data directory" => "Không tìm thấy thư mục dữ liệu ứng dụng",
+        "Note is missing an id" => "Ghi chú thiếu mã định danh",
+        "PDF exceeds the 300 MB limit" => "PDF vượt quá giới hạn 300 MB",
+        "This PDF cannot be exported" => "Không thể xuất PDF này",
+        "This PDF has fewer pages than the note" => "PDF này có ít trang hơn ghi chú",
+        "Network error" => "Lỗi mạng",
+        "Invalid release metadata" => "Không đọc được thông tin bản cập nhật",
+        "Download failed" => "Tải xuống thất bại",
+        "Downloaded file is empty" => "Tệp tải về bị trống",
+        "Downloaded archive is corrupted" => "Tệp tải về bị hỏng",
+        "Downloaded file is not a valid Windows executable" => "Tệp tải về không phải là ứng dụng Windows hợp lệ",
         "Update failed" => "Cập nhật thất bại",
         other => other,
     };
@@ -197,6 +276,23 @@ pub fn tr_fmt(lang: Language, key: &str, vars: &[(&str, &str)]) -> String {
     out
 }
 
+/// Translate a message or error whose parts are joined like "Save failed: Invalid file: …".
+/// Parts from the system stay as they are.
+pub fn tr_message(lang: Language, text: &str) -> String {
+    let whole = tr(lang, text);
+    if whole != text {
+        return whole;
+    }
+    if let Some(total) = text.strip_prefix("Page numbers must be between 1 and ") {
+        let key = "Page numbers must be between 1 and {total}";
+        return tr_fmt(lang, key, &[("total", total)]);
+    }
+    match text.split_once(": ") {
+        Some((head, rest)) => format!("{}: {}", tr(lang, head), tr_message(lang, rest)),
+        None => whole,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +305,16 @@ mod tests {
         assert_eq!(
             tr_fmt(Language::Vi, "Saved · {file}", &[("file", "abc.freeink")]),
             "Saved · abc.freeink"
+        );
+        let error = "Save failed: Invalid file: disk 7";
+        assert_eq!(tr_message(Language::En, error), error);
+        assert_eq!(
+            tr_message(Language::Vi, error),
+            "Lưu thất bại: Tệp không hợp lệ: disk 7"
+        );
+        assert_eq!(
+            tr_message(Language::Vi, "Page numbers must be between 1 and 6"),
+            "Số trang phải từ 1 đến 6"
         );
     }
 }

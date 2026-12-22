@@ -45,18 +45,21 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                 changed |= ui
                     .add(
                         egui::Slider::new(&mut app.color_picker.h, 0.0..=359.0)
+                            .show_value(false)
                             .text(tr(lang, "Hue")),
                     )
                     .changed();
                 changed |= ui
                     .add(
                         egui::Slider::new(&mut app.color_picker.s, 0.0..=1.0)
+                            .show_value(false)
                             .text(tr(lang, "Saturation")),
                     )
                     .changed();
                 changed |= ui
                     .add(
                         egui::Slider::new(&mut app.color_picker.v, 0.0..=1.0)
+                            .show_value(false)
                             .text(tr(lang, "Brightness")),
                     )
                     .changed();
@@ -317,7 +320,11 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     } else {
         25.
     };
-    for hex in PALETTE {
+    let names = [
+        "Black", "Red", "Orange", "Green", "Blue", "Purple", "Pink", "White",
+    ];
+    for (hex, name) in PALETTE.iter().zip(names) {
+        let name = app.t(name);
         let [r, g, b, _] = parse_rgba8(hex);
         let selected = app.color.eq_ignore_ascii_case(hex);
         let (rect, resp) = ui.allocate_exact_size(vec2(size, 36.), Sense::click());
@@ -334,11 +341,11 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
             );
         }
         resp.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, hex)
+            egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name)
         });
         if resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(*hex)
+            .on_hover_text(name)
             .clicked()
         {
             app.set_color(hex);
@@ -370,6 +377,7 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     }
     ui.spacing_mut().slider_width = (ui.available_width() - 84.).clamp(54., 145.);
     ui.spacing_mut().interact_size.y = 20.;
+    ui.spacing_mut().button_padding.y = 1.;
     let accent = ui.visuals().hyperlink_color;
     ui.spacing_mut().slider_rail_height = 5.;
     ui.visuals_mut().widgets.inactive.fg_stroke = Stroke::new(2_f32, accent);

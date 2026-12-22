@@ -12,7 +12,7 @@ pub use hit::{
     duplicate_item, duplicate_page, hit_image, hit_item, item_bounds, move_item, point_in_polygon,
     point_segment_distance,
 };
-pub use i18n::{tr, tr_fmt, Language};
+pub use i18n::{tr, tr_fmt, tr_message, Language};
 pub use image_tools::{
     move_box, place_image, resize_box, restore_proportions, same_box, transform_image, BoxRect,
     ResizeHandle,

@@ -1,7 +1,7 @@
 use crate::state::{doc_stem, new_id, FreeInkApp};
 use crate::ui::{bar, muted, primary};
 use egui::{vec2, Color32, RichText};
-use freeink_core::{duplicate_page, tr, Language};
+use freeink_core::{duplicate_page, tr, tr_message, Language};
 use freeink_ink::SmoothingLevel;
 
 pub const MOD: &str = if cfg!(target_os = "macos") {
@@ -113,8 +113,9 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 };
                 let tip = app
                     .save_error
-                    .clone()
-                    .or_else(|| app.store.as_ref().err().cloned())
+                    .as_ref()
+                    .or(app.store.as_ref().err())
+                    .map(|e| tr_message(app.lang, e))
                     .or_else(|| link.map(|l| l.path.display().to_string()))
                     .unwrap_or_else(|| app.t("Saved locally on this device"));
                 let label = if wide || status != "Saved" {
@@ -226,7 +227,7 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     tr(lang, "Updates"),
                     None,
                     Some(Color32::from_rgb(0xd9, 0x4b, 0x54)),
-                    format!("{}: {msg}", tr(lang, "Update failed")),
+                    tr_message(lang, &format!("Update failed: {msg}")),
                     true,
                 ),
             };
