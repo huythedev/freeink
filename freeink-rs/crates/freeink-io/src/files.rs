@@ -2,17 +2,20 @@ use crate::IoError;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use freeink_core::{
-    fitted_image, validate_backup, LibraryBackupEnvelope, Note, SingleNoteEnvelope, ValidatedBackup,
+    fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note, SingleNoteEnvelope,
+    ValidatedBackup,
 };
 use image::imageops::FilterType;
 use image::{ColorType, ImageFormat, ImageReader};
+use serde::Serialize;
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-pub const MAX_BYTES: usize = 75 * 1024 * 1024;
+const MAX_IMAGE_BYTES: u64 = 75 * 1024 * 1024;
+const MAX_NOTE_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 100_000_000;
 
 #[derive(Debug, Clone)]
@@ -50,9 +53,6 @@ pub fn sanitize_file_name(name: &str, fallback: &str) -> String {
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), IoError> {
-    if bytes.len() > MAX_BYTES {
-        return Err(IoError::Invalid("File exceeds the 75 MB save limit".into()));
-    }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -62,16 +62,40 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), IoError> {
         path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
     );
     let tmp = path.with_file_name(tmp_name);
-    if let Err(err) = fs::write(&tmp, bytes) {
+    // Reach the disk before the rename, or a power cut could leave an empty file.
+    let written = fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(bytes)?;
+        f.sync_all()
+    });
+    if let Err(err) = written {
         let _ = fs::remove_file(&tmp);
         return Err(err.into());
     }
     if let Err(_rename_err) = fs::rename(&tmp, path) {
-        let res = fs::write(path, bytes);
+        // Another program holds the file open. Writing in place empties it first, so check that
+        // it can be written, and keep the complete copy if that fails halfway.
+        if let Err(err) = fs::OpenOptions::new().write(true).open(path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err.into());
+        }
+        fs::write(path, bytes)?;
         let _ = fs::remove_file(&tmp);
-        res?;
     }
     Ok(())
+}
+
+/// Write a `.freeink` file, but only one that opens again.
+fn write_notes(path: &Path, notes: &[Note], envelope: &impl Serialize) -> Result<(), IoError> {
+    for page in notes.iter().flat_map(|n| &n.pages) {
+        validate_page(&serde_json::to_value(page)?)?;
+    }
+    let bytes = serde_json::to_vec(envelope)?;
+    if bytes.len() as u64 > MAX_NOTE_BYTES {
+        return Err(IoError::Invalid(
+            "FreeInk files must be smaller than 1 GB".into(),
+        ));
+    }
+    write_atomic(path, &bytes)
 }
 
 pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
@@ -81,8 +105,7 @@ pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
         exported: iso_timestamp(),
         note: note.clone(),
     };
-    let bytes = serde_json::to_vec(&envelope)?;
-    write_atomic(path, &bytes)
+    write_notes(path, std::slice::from_ref(note), &envelope)
 }
 
 pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<(), IoError> {
@@ -93,20 +116,17 @@ pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<(), IoError> {
         exported: iso_timestamp(),
         notes: notes.to_vec(),
     };
-    let bytes = serde_json::to_vec(&envelope)?;
-    write_atomic(path, &bytes)
+    write_notes(path, notes, &envelope)
 }
 
 pub fn load_freeink_file(path: &Path) -> Result<ValidatedBackup, IoError> {
     let meta = fs::metadata(path)?;
-    if !meta.is_file() || meta.len() as usize > MAX_BYTES {
+    if !meta.is_file() || meta.len() > MAX_NOTE_BYTES {
         return Err(IoError::Invalid(
-            "FreeInk files must be smaller than 75 MB".into(),
+            "FreeInk files must be smaller than 1 GB".into(),
         ));
     }
-    let bytes = fs::read(path)?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes)?;
-    let mut backup = validate_backup(&value)?;
+    let mut backup = parse_backup(&fs::read_to_string(path)?)?;
     let notes = match &mut backup {
         ValidatedBackup::Note(note) => std::slice::from_mut(note),
         ValidatedBackup::LibraryBackup(notes) => notes.as_mut_slice(),
@@ -119,7 +139,7 @@ pub fn load_freeink_file(path: &Path) -> Result<ValidatedBackup, IoError> {
 
 pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
     let meta = fs::metadata(path)?;
-    if !meta.is_file() || meta.len() as usize > MAX_BYTES {
+    if !meta.is_file() || meta.len() > MAX_IMAGE_BYTES {
         return Err(IoError::Invalid("File too large (75 MB limit)".into()));
     }
     let raw = fs::read(path)?;

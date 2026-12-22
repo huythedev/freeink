@@ -25,7 +25,6 @@ pub use docx::import_docx_file;
 pub use files::{
     decode_data_url_jpeg, import_image_file, import_image_rgba, load_freeink_file,
     sanitize_file_name, save_library_backup, save_note_file, write_atomic, ImportedImage,
-    MAX_BYTES,
 };
 pub use pdf::{create_vector_pdf, PdfExportOptions};
 pub use storage::{LoadedLibrary, NotebookStore};

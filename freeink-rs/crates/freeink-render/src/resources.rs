@@ -1,7 +1,8 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use cosmic_text::{
-    Attrs, Buffer, Color as CtColor, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family, FontSystem,
+    LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight,
 };
 use freeink_core::parse_rgba8;
 use std::collections::{HashMap, VecDeque};
@@ -81,6 +82,20 @@ impl ImageCache {
     }
 }
 
+/// Font units per em of `TextCluster` outlines.
+pub const TEXT_EM: f32 = 1000.0;
+
+/// One visible character (a letter with its accents) laid out in a text box.
+pub struct TextCluster {
+    pub text: String,
+    /// Left end of the baseline, from the corner of the text box.
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    /// Y points up, `TEXT_EM` units per font size.
+    pub outline: Vec<Command>,
+}
+
 /// Unicode/Vietnamese text shaping and rendering via `cosmic-text`.
 pub struct TextEngine {
     pub font_system: FontSystem,
@@ -101,6 +116,68 @@ impl TextEngine {
         }
     }
 
+    fn layout(&mut self, text: &str, width: f32, size: f32, weight: u16) -> Buffer {
+        let metrics = Metrics::new(size, (size * 1.44).max(6.0));
+        let mut buffer = Buffer::new(&mut self.font_system, metrics);
+        let mut borrowed = buffer.borrow_with(&mut self.font_system);
+        borrowed.set_size(Some(width.max(20.0)), None);
+        let attrs = Attrs::new()
+            .family(Family::SansSerif)
+            .weight(if weight >= 600 {
+                Weight::SEMIBOLD
+            } else {
+                Weight::NORMAL
+            });
+        borrowed.set_text(text, attrs, Shaping::Advanced);
+        borrowed.shape_until_scroll(true);
+        buffer
+    }
+
+    /// The outlines `draw_text` fills, for vector output.
+    /// shortcut: color emoji come out empty or in one color, draw them as images if missed.
+    pub fn outlines(&mut self, text: &str, width: f64, size: f64, weight: u16) -> Vec<TextCluster> {
+        let size = (size as f32).max(4.0);
+        let buffer = self.layout(text, width as f32, size, weight);
+        let mut out: Vec<TextCluster> = Vec::new();
+        for LayoutRun {
+            text,
+            glyphs,
+            line_y,
+            ..
+        } in buffer.layout_runs()
+        {
+            for cluster in glyphs.chunk_by(|a, b| a.start == b.start) {
+                let origin = cluster[0].x;
+                let mut outline = Vec::new();
+                for g in cluster {
+                    let (key, ..) = CacheKey::new(
+                        g.font_id,
+                        g.glyph_id,
+                        TEXT_EM,
+                        (0.0, 0.0),
+                        CacheKeyFlags::empty(),
+                    );
+                    let commands = self
+                        .swash_cache
+                        .get_outline_commands(&mut self.font_system, key);
+                    let shift = Transform::translation(
+                        ((g.x - origin) / size + g.x_offset) * TEXT_EM,
+                        (g.y_offset - g.y / size) * TEXT_EM,
+                    );
+                    outline.extend(commands.unwrap_or(&[]).iter().map(|c| c.transform(&shift)));
+                }
+                out.push(TextCluster {
+                    text: text[cluster[0].start..cluster[0].end].into(),
+                    x: origin,
+                    y: line_y,
+                    width: cluster.iter().map(|g| g.w).sum(),
+                    outline,
+                });
+            }
+        }
+        out
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn draw_text(
         &mut self,
@@ -116,22 +193,7 @@ impl TextEngine {
     ) {
         let [cr, cg, cb, _] = parse_rgba8(color_hex);
         let scaled_size = (size as f32 * scale).max(4.0);
-        let line_h = (scaled_size * 1.44).max(6.0);
-        let metrics = Metrics::new(scaled_size, line_h);
-        let mut buffer = Buffer::new(&mut self.font_system, metrics);
-        {
-            let mut borrowed = buffer.borrow_with(&mut self.font_system);
-            borrowed.set_size(Some((width as f32 * scale).max(20.0)), None);
-            let attrs = Attrs::new()
-                .family(Family::SansSerif)
-                .weight(if weight >= 600 {
-                    Weight::SEMIBOLD
-                } else {
-                    Weight::NORMAL
-                });
-            borrowed.set_text(text, attrs, Shaping::Advanced);
-            borrowed.shape_until_scroll(true);
-        }
+        let buffer = self.layout(text, width as f32 * scale, scaled_size, weight);
 
         let ox = (x as f32 * scale).round() as i32;
         let oy = (y as f32 * scale).round() as i32;

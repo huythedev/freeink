@@ -147,7 +147,7 @@ pub fn import_docx_file(path: &Path) -> Result<Note, IoError> {
             pages.push(page);
             if pages.len() >= LIMITS.pages {
                 return Err(IoError::Invalid(
-                    "DOCX exceeds the 200-page import limit".into(),
+                    "DOCX exceeds the 2,000-page import limit".into(),
                 ));
             }
             page = Page::new(PageTemplate::Blank);

@@ -359,6 +359,12 @@ impl FreeInkApp {
         };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
+        // Notes edited after their own .freeink file was last saved.
+        let changed: Vec<String> = store
+            .as_ref()
+            .ok()
+            .and_then(|st| serde_json::from_str(&st.get_meta("changed_links").ok()??).ok())
+            .unwrap_or_default();
         let mut initial_current_id: Option<String> = None;
 
         let mut skipped = 0;
@@ -367,7 +373,8 @@ impl FreeInkApp {
             skipped = library.skipped;
             for (note, linked) in library.notes {
                 if let (Some(id), Some(path)) = (&note.id, linked) {
-                    linked_files.insert(id.clone(), LinkedFile { path, dirty: false });
+                    let dirty = changed.contains(id);
+                    linked_files.insert(id.clone(), LinkedFile { path, dirty });
                 }
                 notes.push(note);
             }
@@ -702,6 +709,11 @@ impl FreeInkApp {
 
     /// Write every unsaved note, including ones whose earlier save failed.
     pub fn save_pending(&mut self) {
+        let links = self.linked_files.iter();
+        let changed: Vec<_> = links.filter(|(_, l)| l.dirty).map(|(id, _)| id).collect();
+        if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&changed)) {
+            let _ = st.set_meta("changed_links", &json);
+        }
         let mut error = None;
         for note in &self.notes {
             let Some(id) = note.id.as_deref().filter(|id| self.unsaved.contains(*id)) else {
@@ -1370,6 +1382,7 @@ impl FreeInkApp {
                 };
                 match create_vector_pdf(
                     &pages,
+                    &mut self.resources.text,
                     PdfExportOptions {
                         include_background: include_bg,
                     },
@@ -2145,6 +2158,32 @@ mod tests {
             .unwrap();
         let app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), Vec::new());
         assert_eq!((app.lang, app.width), (Language::En, 3.0));
+    }
+
+    #[test]
+    fn linked_file_changes_are_remembered_after_restart() {
+        let mut app = app();
+        let id = app.current_note().id.clone().unwrap();
+        let path = std::env::temp_dir().join(format!("{id}.freeink"));
+        let link = LinkedFile {
+            path: path.clone(),
+            dirty: false,
+        };
+        app.linked_files.insert(id, link);
+        app.persist_current_note();
+        let restart =
+            |app: FreeInkApp| FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+
+        let mut app = restart(app);
+        assert!(!app.current_link().unwrap().dirty);
+        app.mark_changed();
+        app.save_pending();
+        let mut app = restart(app);
+        assert!(app.current_link().unwrap().dirty);
+        app.smart_save();
+        let app = restart(app);
+        assert!(!app.current_link().unwrap().dirty);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

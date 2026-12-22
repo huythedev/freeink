@@ -8,6 +8,7 @@ description = "SQLite WAL store, atomic .freeink v2 files, pure-Rust Vector PDF 
 [dependencies]
 freeink-core.workspace = true
 freeink-ink.workspace = true
+freeink-render.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

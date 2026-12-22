@@ -7,7 +7,8 @@
 
 pub mod resources;
 
-pub use resources::{ImageCache, RenderResources, TextEngine};
+pub use cosmic_text::Command as OutlineCommand;
+pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
 
 use freeink_core::{
     parse_rgba8, stroke_bounds, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W,

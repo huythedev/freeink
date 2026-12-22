@@ -10,6 +10,7 @@ use freeink_core::{parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind
 use freeink_ink::{
     outline, InkTool, Point2, RawSample, Ribbon, SmoothingLevel, StrokeStyle, PATH_BATCH_SIZE,
 };
+use freeink_render::{OutlineCommand, TextCluster, TextEngine, TEXT_EM};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -49,28 +50,6 @@ fn rgb(hex: &str) -> String {
         fmt(g as f64 / 255.0),
         fmt(b as f64 / 255.0)
     )
-}
-
-fn pdf_literal(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('(');
-    for ch in s.chars() {
-        let code = ch as u32;
-        if code == 10 || code == 13 {
-            out.push(' ');
-            continue;
-        }
-        if code > 255 || (code < 32 && code != 9) {
-            out.push('?');
-            continue;
-        }
-        if matches!(ch, '(' | ')' | '\\') {
-            out.push('\\');
-        }
-        out.push(ch);
-    }
-    out.push(')');
-    out
 }
 
 fn arc_bezier(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> String {
@@ -372,46 +351,125 @@ fn shape_stream(
     s
 }
 
-fn text_stream(text: &str, x: f64, y: f64, w: f64, size: f64, color: &str) -> String {
-    let mut s = format!("q {} rg\n", rgb(color));
-    let mut line_idx = 0usize;
-    for raw in text.split('\n') {
-        let mut acc = String::new();
-        for part in raw.split_whitespace() {
-            let candidate = if acc.is_empty() {
-                part.to_string()
-            } else {
-                format!("{acc} {part}")
-            };
-            if !acc.is_empty() && candidate.chars().count() as f64 * size * 0.55 > w {
-                let ty = y + line_idx as f64 * size * 1.44 + size;
-                let _ = writeln!(
-                    s,
-                    "BT /F1 {} Tf 1 0 0 -1 {} {} Tm {} Tj ET",
-                    fmt(size),
-                    fmt(x),
-                    fmt(ty),
-                    pdf_literal(&acc)
-                );
-                line_idx += 1;
-                acc = part.to_string();
-            } else {
-                acc = candidate;
-            }
+/// Text drawn as sharp outlines that can still be selected and searched. PDF calls this a
+/// "Type 3" font: each character is a small drawing, plus a table saying which text it means.
+/// Every font needs its own 256 characters, so there may be several.
+#[derive(Default)]
+struct PdfText {
+    codes: HashMap<(String, String), usize>,
+    /// Width, meaning and drawing, by code.
+    chars: Vec<(f64, String, String)>,
+}
+
+impl PdfText {
+    fn stream(
+        &mut self,
+        clusters: Vec<TextCluster>,
+        x: f64,
+        y: f64,
+        size: f64,
+        color: &str,
+    ) -> String {
+        let mut s = format!("q {} rg BT\n", rgb(color));
+        for c in clusters {
+            let drawing = outline_path(&c.outline);
+            let code =
+                *self
+                    .codes
+                    .entry((c.text, drawing))
+                    .or_insert_with_key(|(text, drawing)| {
+                        let width = (c.width / size as f32 * TEXT_EM) as f64;
+                        self.chars.push((width, text.clone(), drawing.clone()));
+                        self.chars.len() - 1
+                    });
+            let _ = writeln!(
+                s,
+                "/T{} {} Tf 1 0 0 -1 {} {} Tm <{:02X}> Tj",
+                code / 256,
+                fmt(size),
+                fmt(x + c.x as f64),
+                fmt(y + c.y as f64),
+                code % 256
+            );
         }
-        let ty = y + line_idx as f64 * size * 1.44 + size;
-        let _ = writeln!(
-            s,
-            "BT /F1 {} Tf 1 0 0 -1 {} {} Tm {} Tj ET",
-            fmt(size),
-            fmt(x),
-            fmt(ty),
-            pdf_literal(&acc)
-        );
-        line_idx += 1;
+        s.push_str("ET Q\n");
+        s
     }
-    s.push_str("Q\n");
-    s
+
+    fn write_fonts(&self, w: &mut PdfWriter, fonts_id: usize) {
+        let mut fonts = String::from("<<");
+        for (k, chars) in self.chars.chunks(256).enumerate() {
+            let (mut procs, mut names) = (String::new(), String::new());
+            let (mut widths, mut meanings) = (String::new(), String::new());
+            for (code, (width, text, drawing)) in chars.iter().enumerate() {
+                let id = w.put_new(format!("{} 0 {drawing}", fmt(*width)));
+                let _ = write!(procs, "/c{code} {id} 0 R ");
+                let _ = write!(names, "/c{code} ");
+                let _ = write!(widths, "{} ", fmt(*width));
+                let _ = write!(meanings, "1 beginbfchar <{code:02X}> <");
+                for unit in text.encode_utf16() {
+                    let _ = write!(meanings, "{unit:04X}");
+                }
+                meanings.push_str("> endbfchar\n");
+            }
+            let map = w.put_new(format!(
+                "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n\
+                     /CMapName /T{k} def /CMapType 2 def\n\
+                     1 begincodespacerange <00> <FF> endcodespacerange\n\
+                     {meanings}endcmap CMapName currentdict /CMap defineresource pop end end\n"
+            ));
+            let font = w.alloc();
+            w.put(
+                font,
+                format!(
+                    "<</Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] \
+                     /FontMatrix [.001 0 0 .001 0 0] /Resources <<>> /CharProcs <<{procs}>> \
+                     /Encoding <</Type /Encoding /Differences [0 {names}]>> /FirstChar 0 \
+                     /LastChar {} /Widths [{widths}] /ToUnicode {map} 0 R>>",
+                    chars.len() - 1
+                ),
+                None,
+            );
+            let _ = write!(fonts, "/T{k} {font} 0 R ");
+        }
+        fonts.push_str(">>");
+        w.put(fonts_id, fonts, None);
+    }
+}
+
+/// The bounding box and filled path of a character, as a Type 3 font wants them.
+fn outline_path(commands: &[OutlineCommand]) -> String {
+    use OutlineCommand::*;
+    let mut path = String::new();
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    let mut last = (0.0, 0.0);
+    for command in commands {
+        // PDF has no quadratic curves; the same curve has cubic handles 2/3 of the way.
+        let toward = |a: (f32, f32), b: (f32, f32)| {
+            (a.0 + (b.0 - a.0) * 2.0 / 3.0, a.1 + (b.1 - a.1) * 2.0 / 3.0)
+        };
+        let (points, op) = match command {
+            MoveTo(p) => (vec![(p.x, p.y)], "m"),
+            LineTo(p) => (vec![(p.x, p.y)], "l"),
+            CurveTo(a, b, p) => (vec![(a.x, a.y), (b.x, b.y), (p.x, p.y)], "c"),
+            QuadTo(c, p) => {
+                let (c, p) = ((c.x, c.y), (p.x, p.y));
+                (vec![toward(last, c), toward(p, c), p], "c")
+            }
+            Close => (vec![], "h"),
+        };
+        for &(x, y) in &points {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            let _ = write!(path, "{} {} ", fmt(x as f64), fmt(y as f64));
+            last = (x, y);
+        }
+        let _ = writeln!(path, "{op}");
+    }
+    if path.is_empty() {
+        return "0 0 0 0 d1\n".into();
+    }
+    let [x0, y0, x1, y1] = [x0, y0, x1, y1].map(|v| fmt(v as f64));
+    format!("{x0} {y0} {x1} {y1} d1\n{path}f\n")
 }
 
 struct PdfObj {
@@ -436,6 +494,13 @@ impl PdfWriter {
     }
     fn put(&mut self, id: usize, dict: String, bytes: Option<Vec<u8>>) {
         self.objects[id] = Some(PdfObj { dict, bytes });
+    }
+    /// A stream object with its own new number.
+    fn put_new(&mut self, content: String) -> usize {
+        let id = self.alloc();
+        let bytes = content.into_bytes();
+        self.put(id, format!("<</Length {}>>", bytes.len()), Some(bytes));
+        id
     }
     fn finish(self) -> Vec<u8> {
         let mut out = Vec::new();
@@ -477,7 +542,7 @@ fn wrap_masked(
     w: &mut PdfWriter,
     xrefs: &mut Vec<(String, usize)>,
     mask_states: &mut Vec<(String, usize)>,
-    font_id: usize,
+    fonts_id: usize,
     gs100: usize,
     gs72: usize,
     gs28: usize,
@@ -532,30 +597,29 @@ fn wrap_masked(
         .join(" ");
     w.put(
         item_id,
-        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 1056] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</Font <</F1 {font_id} 0 R>> /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R>> /XObject <<{xobj_refs}>>>> /Length {}>>", item_bytes.len()),
+        format!("<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 816 1056] /Group <</S /Transparency /CS /DeviceRGB /I true>> /Resources <</Font {fonts_id} 0 R /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R>> /XObject <<{xobj_refs}>>>> /Length {}>>", item_bytes.len()),
         Some(item_bytes),
     );
     xrefs.push((item_name.clone(), item_id));
     format!("q /{gs_name} gs /{item_name} Do Q\n")
 }
 
-pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Vec<u8>, IoError> {
+pub fn create_vector_pdf(
+    pages: &[Page],
+    engine: &mut TextEngine,
+    options: PdfExportOptions,
+) -> Result<Vec<u8>, IoError> {
     if pages.is_empty() {
         return Err(IoError::Invalid("No pages to export".into()));
     }
     let mut w = PdfWriter::new();
     let root_id = w.alloc();
     let pages_id = w.alloc();
-    let font_id = w.alloc();
+    let fonts_id = w.alloc();
     let gs100 = w.alloc();
     let gs72 = w.alloc();
     let gs28 = w.alloc();
     let gs28m = w.alloc();
-    w.put(
-        font_id,
-        "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>".into(),
-        None,
-    );
     w.put(gs100, "<</Type /ExtGState /CA 1 /ca 1>>".into(), None);
     w.put(gs72, "<</Type /ExtGState /CA .72 /ca .72>>".into(), None);
     w.put(gs28, "<</Type /ExtGState /CA .28 /ca .28>>".into(), None);
@@ -566,6 +630,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
     );
 
     let mut kids = Vec::with_capacity(pages.len());
+    let mut texts = PdfText::default();
     let mut image_objects: HashMap<Arc<str>, usize> = HashMap::new();
 
     for page in pages {
@@ -628,7 +693,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
                         &mut w,
                         &mut xrefs,
                         &mut mask_states,
-                        font_id,
+                        fonts_id,
                         gs100,
                         gs72,
                         gs28,
@@ -653,7 +718,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
                         &mut w,
                         &mut xrefs,
                         &mut mask_states,
-                        font_id,
+                        fonts_id,
                         gs100,
                         gs72,
                         gs28,
@@ -666,18 +731,20 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
                     y,
                     w: tw,
                     size,
+                    weight,
                     color,
                     erasures,
                     ..
                 } => {
-                    let cmd = text_stream(text, *x, *y, *tw, *size, color);
+                    let clusters = engine.outlines(text, *tw, *size, *weight);
+                    let cmd = texts.stream(clusters, *x, *y, *size, color);
                     stream.push_str(&wrap_masked(
                         cmd,
                         erasures,
                         &mut w,
                         &mut xrefs,
                         &mut mask_states,
-                        font_id,
+                        fonts_id,
                         gs100,
                         gs72,
                         gs28,
@@ -721,7 +788,7 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
                         &mut w,
                         &mut xrefs,
                         &mut mask_states,
-                        font_id,
+                        fonts_id,
                         gs100,
                         gs72,
                         gs28,
@@ -750,12 +817,13 @@ pub fn create_vector_pdf(pages: &[Page], options: PdfExportOptions) -> Result<Ve
             .join(" ");
         w.put(
             page_id,
-            format!("<</Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 612 792] /Resources <</Font <</F1 {font_id} 0 R>> /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R {gs_extra}>> /XObject <<{xobj_str}>>>> /Contents {content_id} 0 R>>"),
+            format!("<</Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 612 792] /Resources <</Font {fonts_id} 0 R /ExtGState <</GS100 {gs100} 0 R /GS72 {gs72} 0 R /GS28 {gs28} 0 R /GS28M {gs28m} 0 R {gs_extra}>> /XObject <<{xobj_str}>>>> /Contents {content_id} 0 R>>"),
             None,
         );
         kids.push(format!("{page_id} 0 R"));
     }
 
+    texts.write_fonts(&mut w, fonts_id);
     w.put(
         pages_id,
         format!(

@@ -6,6 +6,7 @@ use freeink_io::{
     create_vector_pdf, import_docx_file, load_freeink_file, sanitize_file_name,
     save_library_backup, save_note_file, NotebookStore, PdfExportOptions,
 };
+use freeink_render::TextEngine;
 use std::io::Write;
 use zip::write::FileOptions;
 use zip::ZipWriter;
@@ -154,6 +155,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
 
     let pdf = create_vector_pdf(
         &[page.clone()],
+        &mut TextEngine::new(),
         PdfExportOptions {
             include_background: true,
         },
@@ -167,6 +169,7 @@ fn vector_pdf_exports_multiply_smask_and_background_toggle() {
 
     let no_bg = create_vector_pdf(
         &[page],
+        &mut TextEngine::new(),
         PdfExportOptions {
             include_background: false,
         },
@@ -198,4 +201,87 @@ fn docx_importer_extracts_paragraphs_and_headings() {
     assert_eq!(note.title, "sample");
     assert_eq!(note.pages[0].items.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn temp_file(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{}-{name}", uuid::Uuid::new_v4()))
+}
+
+fn stroke(x: f64, points: usize) -> std::sync::Arc<Item> {
+    let points = (0..points).map(|i| RawSample::new(x, (i % 1000) as f64 + 0.123, 0.5));
+    Item::Stroke {
+        id: None,
+        ink_version: 2,
+        tool: InkTool::Pen,
+        color: "#112233".into(),
+        width: 3.0,
+        smoothing: None,
+        points: points.collect(),
+        erasures: Vec::new(),
+    }
+    .into()
+}
+
+#[test]
+fn big_files_open_again_and_bad_ones_are_never_written() {
+    let path = temp_file("big.freeink");
+    let mut note = Note::new("n".into(), "Big", PageTemplate::Ruled, 1);
+    note.pages = vec![note.pages[0].clone(); 201];
+    note.pages[0].items = vec![stroke(1.0, 1); 20_001];
+    save_note_file(&path, &note).unwrap();
+    let Ok(ValidatedBackup::Note(back)) = load_freeink_file(&path) else {
+        panic!("the note must open");
+    };
+    assert_eq!(back.pages.len(), 201);
+    assert_eq!(back.pages[0].items.len(), 20_001);
+
+    let small = Note::new("n".into(), "Small", PageTemplate::Ruled, 1);
+    save_library_backup(&path, &vec![small; 201]).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(
+        load_freeink_file(&path).unwrap(),
+        ValidatedBackup::LibraryBackup(notes) if notes.len() == 201
+    ));
+
+    // A note that would not open again leaves the old file alone.
+    note.pages.truncate(1);
+    note.pages[0].items = vec![stroke(f64::NAN, 2)];
+    assert!(save_note_file(&path, &note).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn pdf_text_keeps_vietnamese_letters() {
+    let mut page = Page::new(PageTemplate::Blank);
+    page.items.push(
+        Item::Text {
+            id: None,
+            text: "Tiếng Việt: Ghi chú của tôi, đường nước ngữ. Xin chào các bạn, đây là một đoạn dài.\nTie\u{302}\u{301}ng (combined)".into(),
+            x: 60.0,
+            y: 60.0,
+            w: 420.0,
+            size: 26.0,
+            weight: 400,
+            color: "#205090".into(),
+            erasures: Vec::new(),
+        }
+        .into(),
+    );
+    let mut engine = TextEngine::new();
+    let pdf = create_vector_pdf(&[page.clone()], &mut engine, PdfExportOptions::default()).unwrap();
+    if let Ok(out) = std::env::var("PDF_OUT") {
+        std::fs::write(&out, &pdf).unwrap();
+    }
+    let pdf = String::from_utf8_lossy(&pdf);
+    // "ế" (U+1EBF) can be copied and searched.
+    assert!(pdf.contains("/Subtype /Type3") && pdf.contains("<1EBF> endbfchar"));
+    // Every letter is there, and none is an empty drawing (machines without fonts have none).
+    if engine.font_system.db().faces().next().is_some() {
+        let clusters = engine.outlines("Tiếng Việt đường", 700.0, 26.0, 400);
+        assert_eq!(clusters.len(), 16);
+        assert!(clusters
+            .iter()
+            .all(|c| c.text == " " || !c.outline.is_empty()));
+    }
 }

@@ -8,8 +8,6 @@ pub const PAGE_H: f64 = 1056.0;
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     pub pages: usize,
-    pub items: usize,
-    pub points: usize,
     pub text: usize,
     pub image_pixels: u64,
     pub image_edge: u32,
@@ -17,10 +15,8 @@ pub struct Limits {
 }
 
 pub const LIMITS: Limits = Limits {
-    pages: 200,
-    items: 20_000,
-    points: 1_000_000,
-    text: 250_000,
+    pages: 2_000,
+    text: 5_000_000,
     image_pixels: 4_000_000,
     image_edge: 4_096,
     zip_bytes: 100 * 1024 * 1024,

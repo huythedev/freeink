@@ -1,7 +1,7 @@
 use freeink_core::{
     erase_items, fitted_image, hex_to_hsv, hsv_to_hex, move_box, normalize_hex, page_window,
-    parse_page_range, place_image, resize_box, restore_proportions, stroke_bounds, transform_image,
-    validate_backup, BoxRect, ErasureMask, Item, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
+    parse_backup, parse_page_range, place_image, resize_box, restore_proportions, stroke_bounds,
+    transform_image, BoxRect, ErasureMask, Item, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample};
 use serde_json::Value;
@@ -147,7 +147,7 @@ fn replay_runtime_golden_fixtures() {
                 assert_eq!(got_idx, exp_idx, "{label}");
             }
             "validateBackup" => {
-                let got = validate_backup(&case["input"]);
+                let got = parse_backup(&case["input"].to_string());
                 if let Some(ok) = case["expected"].get("ok") {
                     let parsed = got.unwrap_or_else(|e| panic!("{label}: unexpected err {e}"));
                     match (parsed, ok["kind"].as_str().unwrap()) {

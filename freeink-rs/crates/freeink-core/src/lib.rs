@@ -22,6 +22,6 @@ pub use model::{
     ShapeKind, SingleNoteEnvelope, LIMITS, PAGE_H, PAGE_W,
 };
 pub use runtime::{
-    erase_items, fitted_image, page_window, parse_page_range, scale_erasures, stroke_bounds,
-    translate_erasures, validate_backup, validate_note, PageWindow, RuntimeError, ValidatedBackup,
+    erase_items, fitted_image, page_window, parse_backup, parse_page_range, scale_erasures,
+    stroke_bounds, translate_erasures, validate_page, PageWindow, RuntimeError, ValidatedBackup,
 };

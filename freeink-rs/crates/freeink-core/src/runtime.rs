@@ -3,8 +3,8 @@ use crate::image_tools::BoxRect;
 use crate::model::{ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, LIMITS};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use serde_json::{value::RawValue, Value};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -251,320 +251,227 @@ fn is_embedded_image_src(src: &str) -> bool {
         || lower.starts_with("data:image/gif;base64,")
 }
 
-/// 1:1 port of `validateNote` in `runtime.js`.
-pub fn validate_note(data: &Value) -> Result<Note, RuntimeError> {
-    let source = data.get("note").unwrap_or(data);
-    let raw_pages = source
-        .get("pages")
+/// Read one page, whatever its origin. Counts are not limited: the file size is.
+pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
+    let raw_items = raw_page
+        .get("items")
         .and_then(Value::as_array)
-        .ok_or_else(|| {
-            RuntimeError::Invalid("Invalid note or too many pages (200 maximum)".into())
-        })?;
-    if raw_pages.is_empty() || raw_pages.len() > LIMITS.pages {
-        return Err(RuntimeError::Invalid(
-            "Invalid note or too many pages (200 maximum)".into(),
-        ));
-    }
-
-    let mut total_items = 0usize;
-    let mut total_points = 0usize;
-    let mut total_text = 0usize;
-    let mut pages = Vec::with_capacity(raw_pages.len());
-
-    for raw_page in raw_pages {
-        let raw_items = raw_page
-            .get("items")
-            .and_then(Value::as_array)
-            .ok_or_else(|| RuntimeError::Invalid("Invalid note page".into()))?;
-        let template = match raw_page.get("template").and_then(Value::as_str) {
-            Some("ruled") => PageTemplate::Ruled,
-            Some("graph") => PageTemplate::Graph,
-            Some("dots") => PageTemplate::Dots,
-            Some("dark") => PageTemplate::Dark,
-            Some("music") => PageTemplate::Music,
-            _ => PageTemplate::Blank,
-        };
-        let mut items = Vec::with_capacity(raw_items.len());
-        for raw_item in raw_items {
-            total_items += 1;
-            if total_items > LIMITS.items {
-                return Err(RuntimeError::Invalid(
-                    "Note exceeds the 20,000-item import limit".into(),
-                ));
-            }
-            let kind = raw_item.get("kind").and_then(Value::as_str).unwrap_or("");
-            let item = match kind {
-                "stroke" => {
-                    let pts = raw_item
-                        .get("points")
-                        .and_then(Value::as_array)
-                        .ok_or_else(|| {
-                            RuntimeError::Invalid(
-                                "Invalid ink or note exceeds the 1,000,000-point import limit"
-                                    .into(),
-                            )
-                        })?;
-                    total_points += pts.len();
-                    if pts.is_empty() || total_points > LIMITS.points {
-                        return Err(RuntimeError::Invalid(
-                            "Invalid ink or note exceeds the 1,000,000-point import limit".into(),
-                        ));
-                    }
-                    let mut points = Vec::with_capacity(pts.len());
-                    for p in pts {
-                        points.push(RawSample {
-                            x: check_number(p.get("x"), None, -10000.0, 10000.0)?,
-                            y: check_number(p.get("y"), None, -10000.0, 10000.0)?,
-                            p: check_number(p.get("p"), Some(0.5), 0.0, 1.0)?,
-                            tx: check_number(p.get("tx"), Some(0.0), -90.0, 90.0)?,
-                            ty: check_number(p.get("ty"), Some(0.0), -90.0, 90.0)?,
-                            twist: check_number(p.get("twist"), Some(0.0), 0.0, 360.0)?,
-                            t: None,
-                        });
-                    }
-                    let tool = match raw_item.get("tool").and_then(Value::as_str) {
-                        Some("pencil") => InkTool::Pencil,
-                        Some("highlighter") => InkTool::Highlighter,
-                        _ => InkTool::Pen,
-                    };
-                    let smoothing = match raw_item.get("smoothing").and_then(Value::as_str) {
-                        Some("off") => Some(SmoothingLevel::Off),
-                        Some("natural") => Some(SmoothingLevel::Natural),
-                        Some("smooth") => Some(SmoothingLevel::Smooth),
-                        _ => None,
-                    };
-                    Item::Stroke {
-                        id: None,
-                        ink_version: if raw_item.get("inkVersion").and_then(Value::as_u64)
-                            == Some(2)
-                        {
-                            2
-                        } else {
-                            1
-                        },
-                        tool,
-                        color: check_color(raw_item.get("color")),
-                        width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
-                        smoothing,
-                        points,
-                        erasures: Vec::new(),
-                    }
-                }
-                "shape" => {
-                    let shape = match raw_item.get("shape").and_then(Value::as_str) {
-                        Some("arrow") => ShapeKind::Arrow,
-                        Some("rect") => ShapeKind::Rect,
-                        Some("triangle") => ShapeKind::Triangle,
-                        Some("ellipse") => ShapeKind::Ellipse,
-                        _ => ShapeKind::Line,
-                    };
-                    Item::Shape {
-                        id: None,
-                        shape,
-                        x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                        y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
-                        x2: check_number(raw_item.get("x2"), None, -10000.0, 10000.0)?,
-                        y2: check_number(raw_item.get("y2"), None, -10000.0, 10000.0)?,
-                        width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
-                        color: check_color(raw_item.get("color")),
-                        erasures: Vec::new(),
-                    }
-                }
-                "text" => {
-                    let value = raw_item
-                        .get("text")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    total_text += value.chars().count();
-                    if total_text > LIMITS.text {
-                        return Err(RuntimeError::Invalid(
-                            "Note text exceeds the 250,000-character import limit".into(),
-                        ));
-                    }
-                    Item::Text {
-                        id: None,
-                        text: value,
-                        x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                        y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
-                        w: check_number(raw_item.get("w"), Some(500.0), 1.0, 10000.0)?,
-                        size: check_number(raw_item.get("size"), Some(22.0), 1.0, 200.0)?,
-                        weight: if raw_item.get("weight").and_then(Value::as_u64) == Some(600) {
-                            600
-                        } else {
-                            400
-                        },
-                        color: check_color(raw_item.get("color")),
-                        erasures: Vec::new(),
-                    }
-                }
-                "image" => {
-                    let src = raw_item
-                        .get("src")
-                        .and_then(Value::as_str)
-                        .filter(|s| is_embedded_image_src(s))
-                        .ok_or_else(|| {
-                            RuntimeError::Invalid(
-                                "Notes may contain embedded raster images only".into(),
-                            )
-                        })?;
-                    Item::Image {
-                        id: None,
-                        src: src.into(),
-                        x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
-                        y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
-                        w: check_number(raw_item.get("w"), Some(1.0), 1.0, 10000.0)?,
-                        h: check_number(raw_item.get("h"), Some(1.0), 1.0, 10000.0)?,
-                        locked: raw_item
-                            .get("locked")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                        erasures: Vec::new(),
-                    }
-                }
-                _ => return Err(RuntimeError::Invalid("Unsupported note item".into())),
-            };
-            items.push(Arc::new(item));
-        }
-        pages.push(Page {
-            id: None,
-            template,
-            items,
-        });
-    }
-
-    let mut shared_masks: HashMap<String, ErasureMask> = HashMap::new();
-    for (i, page) in pages.iter_mut().enumerate() {
-        for (j, item) in page.items.iter_mut().enumerate() {
-            let Some(masks) = raw_pages[i]["items"][j].get("erasures") else {
-                continue;
-            };
-            let arr = masks
-                .as_array()
-                .ok_or_else(|| RuntimeError::Invalid("Invalid pixel eraser data".into()))?;
-            if arr.len() > 5000 {
-                return Err(RuntimeError::Invalid("Invalid pixel eraser data".into()));
-            }
-            let mut validated_masks = Vec::with_capacity(arr.len());
-            for mask in arr {
-                let mpts = mask
+        .ok_or_else(|| RuntimeError::Invalid("Invalid note page".into()))?;
+    let template = match raw_page.get("template").and_then(Value::as_str) {
+        Some("ruled") => PageTemplate::Ruled,
+        Some("graph") => PageTemplate::Graph,
+        Some("dots") => PageTemplate::Dots,
+        Some("dark") => PageTemplate::Dark,
+        Some("music") => PageTemplate::Music,
+        _ => PageTemplate::Blank,
+    };
+    let mut items = Vec::with_capacity(raw_items.len());
+    for raw_item in raw_items {
+        let kind = raw_item.get("kind").and_then(Value::as_str).unwrap_or("");
+        let item = match kind {
+            "stroke" => {
+                let pts = raw_item
                     .get("points")
                     .and_then(Value::as_array)
-                    .ok_or_else(|| {
-                        RuntimeError::Invalid("Pixel eraser data exceeds the import limit".into())
-                    })?;
-                if mpts.is_empty() || mpts.len() > LIMITS.points {
-                    return Err(RuntimeError::Invalid(
-                        "Pixel eraser data exceeds the import limit".into(),
-                    ));
-                }
-                let width = check_number(mask.get("width"), Some(20.0), 1e-6, 1e6)?;
-                let mut points = Vec::with_capacity(mpts.len());
-                for p in mpts {
-                    points.push(MaskPoint {
-                        x: check_number(p.get("x"), None, -1e9, 1e9)?,
-                        y: check_number(p.get("y"), None, -1e9, 1e9)?,
+                    .filter(|pts| !pts.is_empty())
+                    .ok_or_else(|| RuntimeError::Invalid("Invalid ink".into()))?;
+                let mut points = Vec::with_capacity(pts.len());
+                for p in pts {
+                    points.push(RawSample {
+                        x: check_number(p.get("x"), None, -10000.0, 10000.0)?,
+                        y: check_number(p.get("y"), None, -10000.0, 10000.0)?,
+                        p: check_number(p.get("p"), Some(0.5), 0.0, 1.0)?,
+                        tx: check_number(p.get("tx"), Some(0.0), -90.0, 90.0)?,
+                        ty: check_number(p.get("ty"), Some(0.0), -90.0, 90.0)?,
+                        twist: check_number(p.get("twist"), Some(0.0), 0.0, 360.0)?,
+                        t: None,
                     });
                 }
-                let aspect = match mask.get("aspect") {
-                    Some(v) => Some(check_number(Some(v), Some(1.0), 1e-9, 1e9)?),
-                    None => None,
+                let tool = match raw_item.get("tool").and_then(Value::as_str) {
+                    Some("pencil") => InkTool::Pencil,
+                    Some("highlighter") => InkTool::Highlighter,
+                    _ => InkTool::Pen,
                 };
-                let value = ErasureMask {
-                    width,
+                let smoothing = match raw_item.get("smoothing").and_then(Value::as_str) {
+                    Some("off") => Some(SmoothingLevel::Off),
+                    Some("natural") => Some(SmoothingLevel::Natural),
+                    Some("smooth") => Some(SmoothingLevel::Smooth),
+                    _ => None,
+                };
+                Item::Stroke {
+                    id: None,
+                    ink_version: if raw_item.get("inkVersion").and_then(Value::as_u64) == Some(2) {
+                        2
+                    } else {
+                        1
+                    },
+                    tool,
+                    color: check_color(raw_item.get("color")),
+                    width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
+                    smoothing,
                     points,
-                    aspect,
-                };
-                let key = serde_json::to_string(&value).unwrap_or_default();
-                if let Some(existing) = shared_masks.get(&key) {
-                    validated_masks.push(existing.clone());
-                } else {
-                    total_points += value.points.len();
-                    if total_points > LIMITS.points {
-                        return Err(RuntimeError::Invalid(
-                            "Pixel eraser data exceeds the import limit".into(),
-                        ));
-                    }
-                    shared_masks.insert(key, value.clone());
-                    validated_masks.push(value);
+                    erasures: Vec::new(),
                 }
             }
-            *Arc::make_mut(item).erasures_mut() = validated_masks;
-        }
+            "shape" => {
+                let shape = match raw_item.get("shape").and_then(Value::as_str) {
+                    Some("arrow") => ShapeKind::Arrow,
+                    Some("rect") => ShapeKind::Rect,
+                    Some("triangle") => ShapeKind::Triangle,
+                    Some("ellipse") => ShapeKind::Ellipse,
+                    _ => ShapeKind::Line,
+                };
+                Item::Shape {
+                    id: None,
+                    shape,
+                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
+                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
+                    x2: check_number(raw_item.get("x2"), None, -10000.0, 10000.0)?,
+                    y2: check_number(raw_item.get("y2"), None, -10000.0, 10000.0)?,
+                    width: check_number(raw_item.get("width"), Some(3.0), 0.1, 100.0)?,
+                    color: check_color(raw_item.get("color")),
+                    erasures: Vec::new(),
+                }
+            }
+            "text" => {
+                let value = raw_item
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                Item::Text {
+                    id: None,
+                    text: value,
+                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
+                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
+                    w: check_number(raw_item.get("w"), Some(500.0), 1.0, 10000.0)?,
+                    size: check_number(raw_item.get("size"), Some(22.0), 1.0, 200.0)?,
+                    weight: if raw_item.get("weight").and_then(Value::as_u64) == Some(600) {
+                        600
+                    } else {
+                        400
+                    },
+                    color: check_color(raw_item.get("color")),
+                    erasures: Vec::new(),
+                }
+            }
+            "image" => {
+                let src = raw_item
+                    .get("src")
+                    .and_then(Value::as_str)
+                    .filter(|s| is_embedded_image_src(s))
+                    .ok_or_else(|| {
+                        RuntimeError::Invalid(
+                            "Notes may contain embedded raster images only".into(),
+                        )
+                    })?;
+                Item::Image {
+                    id: None,
+                    src: src.into(),
+                    x: check_number(raw_item.get("x"), None, -10000.0, 10000.0)?,
+                    y: check_number(raw_item.get("y"), None, -10000.0, 10000.0)?,
+                    w: check_number(raw_item.get("w"), Some(1.0), 1.0, 10000.0)?,
+                    h: check_number(raw_item.get("h"), Some(1.0), 1.0, 10000.0)?,
+                    locked: raw_item
+                        .get("locked")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                    erasures: Vec::new(),
+                }
+            }
+            _ => return Err(RuntimeError::Invalid("Unsupported note item".into())),
+        };
+        items.push(Arc::new(item));
     }
-
-    let title = source
-        .get("title")
-        .and_then(Value::as_str)
-        .unwrap_or("Imported note")
-        .chars()
-        .take(200)
-        .collect();
-    Ok(Note {
+    for (item, raw_item) in items.iter_mut().zip(raw_items) {
+        let Some(masks) = raw_item.get("erasures") else {
+            continue;
+        };
+        let arr = masks
+            .as_array()
+            .ok_or_else(|| RuntimeError::Invalid("Invalid pixel eraser data".into()))?;
+        let mut validated_masks = Vec::with_capacity(arr.len());
+        for mask in arr {
+            let mpts = mask
+                .get("points")
+                .and_then(Value::as_array)
+                .filter(|pts| !pts.is_empty())
+                .ok_or_else(|| RuntimeError::Invalid("Invalid pixel eraser data".into()))?;
+            let mut points = Vec::with_capacity(mpts.len());
+            for p in mpts {
+                points.push(MaskPoint {
+                    x: check_number(p.get("x"), None, -1e9, 1e9)?,
+                    y: check_number(p.get("y"), None, -1e9, 1e9)?,
+                });
+            }
+            validated_masks.push(ErasureMask {
+                width: check_number(mask.get("width"), Some(20.0), 1e-6, 1e6)?,
+                points,
+                aspect: match mask.get("aspect") {
+                    Some(v) => Some(check_number(Some(v), Some(1.0), 1e-9, 1e9)?),
+                    None => None,
+                },
+            });
+        }
+        *Arc::make_mut(item).erasures_mut() = validated_masks;
+    }
+    Ok(Page {
         id: None,
-        title,
-        created: 0,
-        modified: 0,
-        pages,
+        template,
+        items,
     })
 }
 
-/// 1:1 port of `validateBackup` in `runtime.js`.
-pub fn validate_backup(data: &Value) -> Result<ValidatedBackup, RuntimeError> {
-    if data.get("kind").and_then(Value::as_str) == Some("library-backup") {
-        if let Some(raw_notes) = data.get("notes").and_then(Value::as_array) {
-            if raw_notes.is_empty() || raw_notes.len() > LIMITS.pages {
-                return Err(RuntimeError::Invalid(
-                    "Backup must contain between 1 and 200 notes".into(),
-                ));
+/// The outside of a note or backup. Pages stay text until each is checked on its own, because
+/// parsed ink takes several times the memory of the file.
+#[derive(Deserialize)]
+struct RawFile<'a> {
+    kind: Option<Value>,
+    title: Option<Value>,
+    #[serde(borrow)]
+    note: Option<&'a RawValue>,
+    #[serde(borrow)]
+    notes: Option<Vec<&'a RawValue>>,
+    #[serde(borrow)]
+    pages: Option<Vec<&'a RawValue>>,
+}
+
+fn parse<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, RuntimeError> {
+    serde_json::from_str(json).map_err(|e| RuntimeError::Invalid(format!("Damaged file: {e}")))
+}
+
+fn read_note(raw: RawFile) -> Result<Note, RuntimeError> {
+    let raw_pages = raw.pages.unwrap_or_default();
+    if raw_pages.is_empty() {
+        return Err(RuntimeError::Invalid("Invalid note: no pages".into()));
+    }
+    let title = raw.title.as_ref().and_then(Value::as_str);
+    Ok(Note {
+        id: None,
+        title: title.unwrap_or("Imported note").chars().take(200).collect(),
+        created: 0,
+        modified: 0,
+        pages: raw_pages
+            .into_iter()
+            .map(|page| validate_page(&parse(page.get())?))
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+/// Read and check the text of a `.freeink` file: one note, or a backup of many.
+pub fn parse_backup(json: &str) -> Result<ValidatedBackup, RuntimeError> {
+    let mut file: RawFile = parse(json)?;
+    if file.kind.as_ref().is_some_and(|k| k == "library-backup") {
+        if let Some(notes) = file.notes.take() {
+            if notes.is_empty() {
+                return Err(RuntimeError::Invalid("Backup contains no notes".into()));
             }
-            let (mut total_pages, mut total_items, mut total_points) = (0usize, 0usize, 0usize);
-            let mut notes = Vec::with_capacity(raw_notes.len());
-            for raw in raw_notes {
-                let wrapped = serde_json::json!({ "note": raw });
-                let note = validate_note(&wrapped)?;
-                total_pages += note.pages.len();
-                if total_pages > 2000 {
-                    return Err(RuntimeError::Invalid(
-                        "Backup exceeds the 2,000-page import limit".into(),
-                    ));
-                }
-                for page in &note.pages {
-                    total_items += page.items.len();
-                    if total_items > 100_000 {
-                        return Err(RuntimeError::Invalid(
-                            "Backup exceeds the 100,000-item import limit".into(),
-                        ));
-                    }
-                    for item in &page.items {
-                        match &**item {
-                            Item::Stroke {
-                                points, erasures, ..
-                            } => {
-                                total_points += points.len();
-                                for m in erasures {
-                                    total_points += m.points.len();
-                                }
-                            }
-                            Item::Shape { erasures, .. }
-                            | Item::Text { erasures, .. }
-                            | Item::Image { erasures, .. } => {
-                                for m in erasures {
-                                    total_points += m.points.len();
-                                }
-                            }
-                        }
-                        if total_points > 3_000_000 {
-                            return Err(RuntimeError::Invalid(
-                                "Backup exceeds the 3,000,000-point import limit".into(),
-                            ));
-                        }
-                    }
-                }
-                notes.push(note);
-            }
-            return Ok(ValidatedBackup::LibraryBackup(notes));
+            let notes = notes.into_iter().map(|n| read_note(parse(n.get())?));
+            return Ok(ValidatedBackup::LibraryBackup(
+                notes.collect::<Result<_, _>>()?,
+            ));
         }
     }
-    Ok(ValidatedBackup::Note(validate_note(data)?))
+    let note = file.note.map(|n| parse(n.get())).transpose()?;
+    Ok(ValidatedBackup::Note(read_note(note.unwrap_or(file))?))
 }
