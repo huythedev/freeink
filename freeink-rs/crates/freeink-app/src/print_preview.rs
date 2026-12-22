@@ -40,6 +40,8 @@ struct Job {
     current: usize,
     answer: Sender<std::result::Result<Printed, String>>,
     busy: Arc<AtomicBool>,
+    /// The window is on the screen and asked what to print.
+    opened: AtomicBool,
     /// The window asked for the pages.
     asked: AtomicBool,
     ctx: egui::Context,
@@ -71,6 +73,7 @@ pub fn open(ctx: &egui::Context, title: &str, pages: &[Page], current: usize) ->
         current,
         answer,
         busy: busy.clone(),
+        opened: AtomicBool::new(false),
         asked: AtomicBool::new(false),
         ctx: ctx.clone(),
     });
@@ -87,6 +90,7 @@ fn show(job: Arc<Job>) -> Result<()> {
             |_: &Option<PrintManager>, args: &Option<PrintTaskRequestedEventArgs>| {
                 let job = NEWEST.lock().unwrap().clone();
                 if let (Some(job), Some(args)) = (job, args) {
+                    job.opened.store(true, Relaxed);
                     if let Err(e) = offer(&job, args) {
                         job.tell(Err(e.message()));
                     }
@@ -100,7 +104,15 @@ fn show(job: Arc<Job>) -> Result<()> {
     let shown: IAsyncOperation<bool> = unsafe { interop.ShowPrintUIForWindowAsync(window)? };
     let _ = shown.SetCompleted(&AsyncOperationCompletedHandler::new(move |shown, _| {
         if !shown.is_some_and(|s| s.GetResults().unwrap_or(false)) {
-            job.no_window();
+            if job.opened.load(Relaxed) {
+                // Windows stopped waiting for an answer, but leaves the window open. The older
+                // one would come on top of it.
+                job.tell(Err(
+                    "The print window is not ready. Close it and print again".into(),
+                ));
+            } else {
+                job.no_window();
+            }
         }
         Ok(())
     }));
@@ -110,14 +122,22 @@ fn show(job: Arc<Job>) -> Result<()> {
 /// Hand the job to the window that just opened.
 fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
     let source = job.clone();
+    let slot = Arc::new(Mutex::new(None::<PrintTask>));
+    let made = slot.clone();
     let task = args.Request()?.CreatePrintTask(
         &job.title,
         &PrintTaskSourceRequestedHandler::new(move |args| {
             source.asked.store(true, Relaxed);
+            // Not earlier: Windows waits only half a second for the task, and these are many calls.
+            if let Some(task) = made.lock().unwrap().take() {
+                // An old Windows lacks some of these, but prints all the same.
+                let _ = choices(&task.Options()?, &source.pages[0]);
+            }
             let source: IPrintDocumentSource = Document::new(source.clone())?.into();
             args.map_or(Ok(()), |args| args.SetSource(&source))
         }),
     )?;
+    *slot.lock().unwrap() = Some(task.clone());
     let answer = job.clone();
     task.Completed(&TypedEventHandler::new(
         move |_: &Option<PrintTask>, args: &Option<PrintTaskCompletedEventArgs>| {
@@ -135,8 +155,6 @@ fn offer(job: &Arc<Job>, args: &PrintTaskRequestedEventArgs) -> Result<()> {
             Ok(())
         },
     ))?;
-    // An old Windows lacks some of these, but prints all the same.
-    let _ = choices(&task.Options()?, &job.pages[0]);
     Ok(())
 }
 
@@ -540,6 +558,7 @@ mod tests {
                 current: 0,
                 answer: std::sync::mpsc::channel().0,
                 busy: Default::default(),
+                opened: Default::default(),
                 asked: Default::default(),
                 ctx: Default::default(),
             };

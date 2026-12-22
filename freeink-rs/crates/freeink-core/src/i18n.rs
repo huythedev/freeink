@@ -142,6 +142,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Sent to the printer" => "Đã gửi tới máy in",
         "Could not print: {error}" => "Không in được: {error}",
         "The print job stopped" => "Việc in bị dừng giữa chừng",
+        "The print window is not ready. Close it and print again" => {
+            "Cửa sổ in chưa sẵn sàng. Hãy đóng nó rồi in lại"
+        }
         "No printer is set up" => "Chưa cài máy in nào",
         "Undo / Redo" => "Hoàn tác / Làm lại",
         "Delete selection" => "Xóa phần đã chọn",
