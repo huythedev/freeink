@@ -212,9 +212,14 @@ impl FreeInkApp {
             }
             "pdf" => self.import_pdf(path, ""),
             "docx" => match import_docx_file(path, self.resources.text.get_mut()) {
-                Ok(note) => {
+                Ok((note, missing)) => {
                     self.add_note(note);
-                    self.show_toast("DOCX imported", None, None);
+                    let without = "DOCX imported without {count} pictures that FreeInk cannot read";
+                    let message = match missing {
+                        0 => self.t("DOCX imported"),
+                        _ => self.tf(without, "count", missing),
+                    };
+                    self.show_toast(message, None, None);
                 }
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },

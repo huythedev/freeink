@@ -161,8 +161,11 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
     if !meta.is_file() || meta.len() > MAX_IMAGE_BYTES {
         return Err(IoError::Invalid("File too large (75 MB limit)".into()));
     }
-    let raw = fs::read(path)?;
-    let reader = ImageReader::new(Cursor::new(&raw))
+    import_image(&fs::read(path)?)
+}
+
+pub(crate) fn import_image(raw: &[u8]) -> Result<ImportedImage, IoError> {
+    let reader = ImageReader::new(Cursor::new(raw))
         .with_guessed_format()
         .map_err(|e| IoError::Image(e.to_string()))?;
     let format = reader.format();
@@ -185,7 +188,7 @@ pub fn import_image_file(path: &Path) -> Result<ImportedImage, IoError> {
     {
         // Keep the photo as it is: compressing it again loses quality.
         return Ok(ImportedImage {
-            data_url: format!("data:image/jpeg;base64,{}", BASE64.encode(&raw)),
+            data_url: format!("data:image/jpeg;base64,{}", BASE64.encode(raw)),
             w: ow,
             h: oh,
         });

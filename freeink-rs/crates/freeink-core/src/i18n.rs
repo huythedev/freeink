@@ -242,6 +242,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Restored {count} notes from backup" => "Đã khôi phục {count} ghi chú từ bản sao lưu",
         "Switched to open note \"{title}\"" => "Đã chuyển sang ghi chú đang mở \"{title}\"",
         "DOCX imported" => "Đã nhập DOCX",
+        "DOCX imported without {count} pictures that FreeInk cannot read" => {
+            "Đã nhập DOCX, thiếu {count} hình mà FreeInk không đọc được"
+        }
         "Supported: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF" => "Hỗ trợ: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF",
         "Exported \"{file}\"" => "Đã xuất \"{file}\"",
         "Exported {count} images" => "Đã xuất {count} ảnh",
@@ -295,8 +298,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "DOCX exceeds the 25 MB import limit" => "DOCX vượt quá giới hạn 25 MB",
         "DOCX archive has too many entries" => "DOCX chứa quá nhiều tệp bên trong",
         "DOCX expands beyond the 100 MB import limit" => "DOCX vượt quá giới hạn 100 MB sau khi giải nén",
-        "Invalid DOCX archive" => "DOCX không hợp lệ",
-        "missing word/document.xml" => "thiếu word/document.xml",
+        "This is not a Word document" => "Đây không phải là tài liệu Word",
         "Malformed DOCX XML" => "Nội dung DOCX bị lỗi",
         "DOCX text exceeds import limit" => "DOCX có quá nhiều chữ",
         "DOCX exceeds the 2,000-page import limit" => "DOCX vượt quá giới hạn 2.000 trang",

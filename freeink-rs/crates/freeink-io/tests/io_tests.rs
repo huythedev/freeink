@@ -408,10 +408,86 @@ fn docx_importer_extracts_paragraphs_and_headings() {
         .unwrap();
         zip.finish().unwrap();
     }
-    let note = import_docx_file(&docx_path, &mut TextEngine::new()).unwrap();
+    let (note, _) = import_docx_file(&docx_path, &mut TextEngine::new()).unwrap();
     assert_eq!(note.title, "sample");
     assert_eq!(note.pages[0].items.len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// As Word Online and the Vietnamese Word write it: with another name for the main part, and
+/// with translated names for the styles.
+#[test]
+fn docx_pictures_stay_between_their_paragraphs() {
+    let path = temp_file("pictures.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(200, 100)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let relation = |id: &str, kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="http://x/{kind}" Target="{target}"/>"#)
+    };
+    let picture = |id: &str, dots: u32| {
+        format!(
+            r#"<w:drawing><wp:inline><wp:extent cx="{}" cy="1"/><a:blip r:embed="{id}"/></wp:inline></w:drawing>"#,
+            dots * 9525
+        )
+    };
+    let document = format!(
+        r#"<w:document><w:body>
+        <w:p><w:pPr><w:pStyle w:val="u1"/></w:pPr><w:r><w:t>Đầu đề</w:t></w:r></w:p>
+        <w:p><w:r><w:t>before</w:t>{}<w:t>after</w:t></w:r></w:p>
+        <w:p><w:r><mc:AlternateContent><mc:Choice>{}</mc:Choice><mc:Fallback>{}</mc:Fallback>
+          </mc:AlternateContent></w:r></w:p>
+        <w:p><w:r><w:pict><v:imagedata r:id="p1"/></w:pict>{}{}</w:r></w:p>
+        </w:body></w:document>"#,
+        picture("p1", 400),
+        picture("p2", 9000),
+        picture("p2", 9000),
+        picture("emf", 100),
+        picture("gone", 100)
+    );
+    let main = relation("a", "officeDocument", "/word/document2.xml");
+    let parts = [
+        relation("s", "styles", "styles.xml"),
+        relation("p1", "image", "media/1.png"),
+        relation("p2", "image", "/word/media/1.png"),
+        relation("emf", "image", "media/2.emf"),
+    ];
+    let styles = r#"<w:styles><w:style w:styleId="Binhthng"><w:name w:val="Normal"/></w:style>
+        <w:style w:styleId="u1"><w:name w:val="heading 1"/></w:style></w:styles>"#;
+    for (name, content) in [
+        ("_rels/.rels", main.as_bytes()),
+        ("word/_rels/document2.xml.rels", parts.concat().as_bytes()),
+        ("word/document2.xml", document.as_bytes()),
+        ("word/styles.xml", styles.as_bytes()),
+        ("word/media/1.png", png.get_ref()),
+        ("word/media/2.emf", b"not a picture"),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(content).unwrap();
+    }
+    zip.finish().unwrap();
+    let (note, missing) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(missing, 2);
+    let items = note.pages.iter().flat_map(|p| &p.items);
+    let seen: Vec<_> = items
+        .map(|item| match &**item {
+            Item::Text { text, weight, .. } => format!("{text} {weight}"),
+            Item::Image { w, h, .. } => format!("{w} x {h}"),
+            _ => unreachable!(),
+        })
+        .collect();
+    let expected = [
+        "Đầu đề 600",
+        "before 400",
+        "400 x 200",
+        "after 400",
+        "706 x 353", // never wider than the page
+        "200 x 100",
+    ];
+    assert_eq!(seen, expected);
 }
 
 /// Looking for names that are there twice took a minute for a tag like this one.
@@ -454,7 +530,7 @@ fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
     zip.write_all(xml.as_bytes()).unwrap();
     zip.finish().unwrap();
     let mut engine = TextEngine::new();
-    let note = import_docx_file(&path, &mut engine).unwrap();
+    let (note, _) = import_docx_file(&path, &mut engine).unwrap();
     std::fs::remove_file(&path).unwrap();
 
     let mut texts = Vec::new();
