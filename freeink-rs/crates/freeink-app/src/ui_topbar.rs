@@ -261,6 +261,8 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     }
                 }
             });
+            ui.checkbox(&mut app.pressure, tr(lang, "Pen pressure"))
+                .on_hover_text(tr(lang, "Off draws every stroke at one width"));
             ui.separator();
             if ui.button(app.t("Duplicate page")).clicked() {
                 app.commit_text_edit();

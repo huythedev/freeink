@@ -129,19 +129,24 @@ pub struct LiveStrokeBuffer {
     pub points: Vec<RawSample>,
     pub predicted: Vec<RawSample>,
     simulate_velocity: bool,
+    /// Off draws every stroke at one width, whatever the pen reports.
+    use_pressure: bool,
 }
 
 impl LiveStrokeBuffer {
-    pub fn start(tool: InkTool) -> Self {
+    pub fn start(tool: InkTool, use_pressure: bool) -> Self {
         Self {
             points: Vec::new(),
             predicted: Vec::new(),
             simulate_velocity: tool != InkTool::Highlighter,
+            use_pressure,
         }
     }
 
     pub fn push(&mut self, ev: &PointerEvent) -> bool {
-        let mut p = if ev.source == InputSource::Pen {
+        let mut p = if !self.use_pressure {
+            0.5
+        } else if ev.source == InputSource::Pen {
             clamp(
                 if ev.pressure.is_finite() {
                     ev.pressure
@@ -157,12 +162,13 @@ impl LiveStrokeBuffer {
             0.5
         };
 
-        let mut tx = if ev.source == InputSource::Pen {
+        let tilt = self.use_pressure && ev.source == InputSource::Pen;
+        let mut tx = if tilt {
             clamp(ev.tilt_x, -90.0, 90.0)
         } else {
             0.0
         };
-        let mut ty = if ev.source == InputSource::Pen {
+        let mut ty = if tilt {
             clamp(ev.tilt_y, -90.0, 90.0)
         } else {
             0.0
@@ -302,7 +308,7 @@ mod tests {
 
     #[test]
     fn live_buffer_preserves_pen_lift_pressure_and_strips_time() {
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
         buf.push(&PointerEvent {
             pointer_id: 1,
             source: InputSource::Pen,
@@ -348,7 +354,7 @@ mod tests {
                 })
                 .fold(f64::INFINITY, f64::min)
         }
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
         let mut previous: Vec<SplinePoint> = Vec::new();
         for i in 0..400 {
             let s = i as f64;
@@ -378,8 +384,35 @@ mod tests {
     }
 
     #[test]
+    fn pressure_off_ignores_force_tilt_and_speed() {
+        for source in [InputSource::Pen, InputSource::Mouse] {
+            let mut buf = LiveStrokeBuffer::start(InkTool::Pen, false);
+            for i in 0..5 {
+                buf.push(&PointerEvent {
+                    pointer_id: 1,
+                    source,
+                    phase: PointerPhase::Move,
+                    x: (i * i) as f64,
+                    y: 0.0,
+                    pressure: i as f64 * 0.2,
+                    tilt_x: 40.0,
+                    tilt_y: 10.0,
+                    twist: 0.0,
+                    eraser_tip: false,
+                    time_ms: i as f64 * 8.0,
+                });
+            }
+            assert_eq!(buf.points.len(), 5);
+            assert!(buf
+                .points
+                .iter()
+                .all(|s| (s.p, s.tx, s.ty) == (0.5, 0.0, 0.0)));
+        }
+    }
+
+    #[test]
     fn mouse_velocity_pressure_thins_fast_strokes() {
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
         buf.push(&PointerEvent {
             pointer_id: 1,
             source: InputSource::Mouse,

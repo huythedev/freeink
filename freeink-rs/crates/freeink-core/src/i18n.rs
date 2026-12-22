@@ -94,6 +94,8 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Width" => "Độ dày",
         "Ink smoothing" => "Làm mượt nét",
         "Natural" => "Tự nhiên",
+        "Pen pressure" => "Lực nhấn bút",
+        "Off draws every stroke at one width" => "Tắt để mọi nét có cùng một độ dày",
         "Smooth" => "Mượt cao",
         "Off" => "Tắt",
         "Ruled paper" => "Giấy kẻ dòng",

@@ -393,14 +393,9 @@ pub fn draw_stroke_on_pixmap(
         }
     }
     apply_erasures(&mut scratch, erasures, scale, x, y);
-    let blend = if style.tool == InkTool::Highlighter && template != PageTemplate::Dark {
-        BlendMode::Multiply
-    } else {
-        BlendMode::SourceOver
-    };
     let comp = PixmapPaint {
         opacity: alpha,
-        blend_mode: blend,
+        blend_mode: stroke_blend(style.tool, template),
         quality: FilterQuality::Nearest,
     };
     pixmap.draw_pixmap(
@@ -411,6 +406,14 @@ pub fn draw_stroke_on_pixmap(
         Transform::identity(),
         None,
     );
+}
+
+fn stroke_blend(tool: InkTool, template: PageTemplate) -> BlendMode {
+    if tool == InkTool::Highlighter && template != PageTemplate::Dark {
+        BlendMode::Multiply
+    } else {
+        BlendMode::SourceOver
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -660,7 +663,9 @@ pub fn render_page_export(
 /// Dual-layer Wet/Dry surface mirroring DirectInk's compositor architecture.
 pub struct WetDrySurface {
     pub dry: Pixmap,
-    pub wet: Pixmap,
+    /// Allocated on first use: most pages on screen are never drawn on.
+    wet: Option<Pixmap>,
+    wet_blend: BlendMode,
     pub scale: f32,
     pub last_wet_dirty: Option<DirtyRect>,
 }
@@ -672,7 +677,8 @@ impl WetDrySurface {
         let h = (PAGE_H as f32 * s).round().max(1.0) as u32;
         Self {
             dry: Pixmap::new(w, h).expect("allocate dry pixmap"),
-            wet: Pixmap::new(w, h).expect("allocate wet pixmap"),
+            wet: None,
+            wet_blend: BlendMode::SourceOver,
             scale: s,
             last_wet_dirty: None,
         }
@@ -680,7 +686,7 @@ impl WetDrySurface {
 
     pub fn resize_scale(&mut self, scale: f32) {
         let s = scale.clamp(0.4, 4.0);
-        if (s - self.scale).abs() > 0.01 {
+        if s != self.scale {
             *self = Self::new(s);
         }
     }
@@ -712,26 +718,33 @@ impl WetDrySurface {
 
     pub fn composite_rgba_patch(&self, rect: DirtyRect) -> Vec<u8> {
         let mut out = Vec::with_capacity((rect.w * rect.h * 4) as usize);
-        let dry_px = self.dry.pixels();
-        let wet_px = self.wet.pixels();
         let stride = self.dry.width() as usize;
+        let multiply = self.wet_blend == BlendMode::Multiply;
+        // Without wet ink the paper is copied as it is: it is always opaque.
+        let wet = self.wet.as_ref().filter(|_| self.last_wet_dirty.is_some());
         for y in rect.y..(rect.y + rect.h) {
-            let base = y as usize * stride;
-            for x in rect.x..(rect.x + rect.w) {
-                let idx = base + x as usize;
-                let d = dry_px[idx];
-                let w = wet_px[idx];
-                let wa = w.alpha() as u32;
-                if wa == 0 {
-                    out.extend_from_slice(&[d.red(), d.green(), d.blue(), 255]);
-                } else {
-                    let inv = 255 - wa;
-                    let r = (w.red() as u32 + (d.red() as u32 * inv + 127) / 255).min(255) as u8;
-                    let g =
-                        (w.green() as u32 + (d.green() as u32 * inv + 127) / 255).min(255) as u8;
-                    let b = (w.blue() as u32 + (d.blue() as u32 * inv + 127) / 255).min(255) as u8;
-                    out.extend_from_slice(&[r, g, b, 255]);
-                }
+            let start = y as usize * stride + rect.x as usize;
+            let row = start..start + rect.w as usize;
+            let Some(wet) = wet else {
+                out.extend_from_slice(&self.dry.data()[row.start * 4..row.end * 4]);
+                continue;
+            };
+            for (d, w) in self.dry.pixels()[row.clone()]
+                .iter()
+                .zip(&wet.pixels()[row])
+            {
+                let inv = 255 - w.alpha() as u32;
+                let mix = |d: u8, w: u8| {
+                    let (d, w) = (d as u32, w as u32);
+                    let ink = if multiply { (w * d + 127) / 255 } else { w };
+                    (ink + (d * inv + 127) / 255).min(255) as u8
+                };
+                out.extend_from_slice(&[
+                    mix(d.red(), w.red()),
+                    mix(d.green(), w.green()),
+                    mix(d.blue(), w.blue()),
+                    255,
+                ]);
             }
         }
         out
@@ -763,23 +776,26 @@ impl PageRenderer for WetDrySurface {
         color_hex: &str,
         template: PageTemplate,
     ) -> Option<DirtyRect> {
-        let prev = self.last_wet_dirty.take();
-        if let Some(r) = prev {
-            Self::clear_rect_bytes(&mut self.wet, r);
-        }
+        let prev = self.clear_wet();
         let next = if points.is_empty() {
             None
         } else {
+            self.wet_blend = stroke_blend(style.tool, template);
+            let (w, h) = (self.dry.width(), self.dry.height());
+            let wet = self
+                .wet
+                .get_or_insert_with(|| Pixmap::new(w, h).expect("allocate wet pixmap"));
+            // Drawn plainly here: the blend with the paper happens in `composite_rgba_patch`.
             draw_stroke_on_pixmap(
-                &mut self.wet,
+                wet,
                 points,
                 style,
                 color_hex,
-                template,
+                PageTemplate::Dark,
                 self.scale,
                 &[],
             );
-            stroke_rect(points, style.width, style.tool, self.scale, &self.wet)
+            stroke_rect(points, style.width, style.tool, self.scale, wet)
         };
         self.last_wet_dirty = next;
         match (prev, next) {
@@ -812,8 +828,8 @@ impl PageRenderer for WetDrySurface {
 
     fn clear_wet(&mut self) -> Option<DirtyRect> {
         let prev = self.last_wet_dirty.take();
-        if let Some(r) = prev {
-            Self::clear_rect_bytes(&mut self.wet, r);
+        if let (Some(r), Some(wet)) = (prev, &mut self.wet) {
+            Self::clear_rect_bytes(wet, r);
         }
         prev
     }

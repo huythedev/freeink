@@ -93,7 +93,7 @@ impl FreeInkApp {
                         ActiveTool::Highlighter => InkTool::Highlighter,
                         _ => InkTool::Pen,
                     };
-                    self.live_stroke = Some(LiveStrokeBuffer::start(self.live_tool));
+                    self.live_stroke = Some(LiveStrokeBuffer::start(self.live_tool, self.pressure));
                 }
                 if let Some(buf) = &mut self.live_stroke {
                     buf.push(&PointerEvent {
@@ -421,8 +421,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 avail.top() + PAGE_MARGIN + app.pan.y,
             );
             let step = app.page_step();
+            // Whole screen pixels keep the page texture sharp.
+            let snap = |v: f32| (v * ctx.pixels_per_point()).round() / ctx.pixels_per_point();
             let rect_of = |idx: usize| {
-                Rect::from_min_size(origin + Vec2::new(0., idx as f32 * step), page_size)
+                let min = Pos2::new(snap(origin.x), snap(origin.y + idx as f32 * step));
+                Rect::from_min_size(min, page_size)
             };
 
             // Pointer handling. A press that closes a menu or dialog must not draw.
@@ -570,8 +573,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             // Render the pages in view, keep one more ready on each side, free the rest
             let first = app.page_at(0.);
             let last = app.page_at(avail.height());
-            let end = (last + 1).min(app.current_note().pages.len() - 1);
-            let near = first.saturating_sub(1)..=end;
+            // Not when zoomed in: a spare page takes over 100 MB there, and scrolling is slower.
+            let spare = usize::from(app.zoom * ctx.pixels_per_point() <= 2.0);
+            let end = (last + spare).min(app.current_note().pages.len() - 1);
+            let near = first.saturating_sub(spare)..=end;
             let current = app.current_page_idx;
             app.views
                 .retain(|idx, _| near.contains(idx) || *idx == current);
@@ -586,10 +591,13 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 app.prepare_page(ctx, idx);
                 let rect = rect_of(idx);
                 painter.add(shadow.as_shape(rect, 2.));
-                if let Some(tex) = &app.views[&idx].texture {
+                let view = &app.views[&idx];
+                if let Some(tex) = &view.texture {
+                    let exact = tex.size_vec2() / ctx.pixels_per_point();
+                    let same = (exact - rect.size()).abs().max_elem() < 1.0;
                     painter.image(
                         tex.id(),
-                        rect,
+                        Rect::from_min_size(rect.min, if same { exact } else { rect.size() }),
                         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                         Color32::WHITE,
                     );

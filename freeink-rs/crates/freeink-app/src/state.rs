@@ -178,8 +178,11 @@ pub struct FreeInkApp {
     pub width: f64,
     pub eraser_width: f64,
     pub smoothing: SmoothingLevel,
+    pub pressure: bool,
     pub ruler: bool,
     pub zoom: f32,
+    /// Pages are redrawn at the new size once zooming pauses.
+    pub zoomed_at: Instant,
     pub pan: Vec2,
 
     pub logo: Option<TextureHandle>,
@@ -319,8 +322,10 @@ impl FreeInkApp {
             width: 3.0,
             eraser_width: 20.0,
             smoothing: SmoothingLevel::Natural,
+            pressure: true,
             ruler: false,
             zoom: 1.0,
+            zoomed_at: now,
             pan: Vec2::ZERO,
             logo: None,
             sidebar_open: false,
@@ -612,7 +617,7 @@ impl FreeInkApp {
         }
     }
 
-    /// Redraw every page: the zoom, the note or the page order changed.
+    /// Redraw every page: the note or the page order changed.
     pub fn rebuild_all_pages(&mut self) {
         for view in self.views.values_mut() {
             view.stale = true;
@@ -621,13 +626,22 @@ impl FreeInkApp {
 
     /// Render the page if needed. Returns whether it had to.
     pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
-        let scale = self.zoom.clamp(0.4, 3.0);
+        // One texture pixel per screen pixel, or pages look soft on scaled displays.
+        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / PAGE_H as f32;
+        let scale = (self.zoom * ctx.pixels_per_point()).clamp(0.4, gpu_limit.min(4.0));
+        let settle = Duration::from_millis(150).saturating_sub(self.zoomed_at.elapsed());
         let view = self
             .views
             .entry(idx)
             .or_insert_with(|| PageView::new(scale));
         if !view.stale {
-            return false;
+            if view.surface.scale == scale {
+                return false;
+            }
+            if !settle.is_zero() {
+                ctx.request_repaint_after(settle); // stretch the old picture meanwhile
+                return false;
+            }
         }
         let page = &self.notes[self.current_note_idx].pages[idx];
         view.surface.resize_scale(scale);
@@ -685,7 +699,7 @@ impl FreeInkApp {
             let from_origin = anchor - Vec2::new(self.view_size.x / 2.0, PAGE_MARGIN);
             self.pan = from_origin - (from_origin - self.pan) * (clamped / self.zoom);
             self.zoom = clamped;
-            self.rebuild_all_pages();
+            self.zoomed_at = Instant::now();
         }
     }
 
@@ -1422,12 +1436,19 @@ mod tests {
         seen.dedup();
         assert_eq!(seen, (0..15).collect::<Vec<_>>());
 
+        // Pages match the screen pixels, also right after zooming settles.
+        assert_eq!(app.views[&app.current_page_idx].surface.scale, app.zoom);
         // Zooming keeps the reader on the same page.
         app.go_to_page(9);
         frame(&mut app, vec![]);
         app.set_zoom(2.0);
         frame(&mut app, vec![]);
         assert_eq!(app.page_at(app.view_size.y / 2.0), 9);
+        app.zoomed_at -= Duration::from_secs(1);
+        frame(&mut app, vec![]);
+        // egui's default limit is 2048 pixels; larger textures panic.
+        let height = app.views[&9].surface.full_rect().h;
+        assert!((2040..=2048).contains(&height), "{height}");
 
         // Ink lands on the page under the pen, not on the page last used.
         app.set_zoom(0.4);
@@ -1625,6 +1646,9 @@ mod tests {
         assert!(points.iter().take(3).all(|p| (p.tx, p.ty) == (20., -10.)));
         let length = points[3].x - points[0].x;
         assert!((length - 50. / app.zoom as f64).abs() < 0.01, "{length}");
+
+        let sharp = &app.views[&0].surface;
+        assert_eq!(sharp.scale, app.zoom * ppp as f32, "150% display");
 
         // A palm resting next to the pen draws nothing.
         use TouchPhase::{End, Move as Slide, Start};

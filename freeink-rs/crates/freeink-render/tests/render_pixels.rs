@@ -133,6 +133,46 @@ fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
 }
 
 #[test]
+fn ink_looks_the_same_before_and_after_the_pen_lifts() {
+    let stroke = |tool, color: &str, y| Item::Stroke {
+        id: None,
+        ink_version: 2,
+        tool,
+        color: color.into(),
+        width: 6.0,
+        smoothing: Some(SmoothingLevel::Natural),
+        points: vec![
+            RawSample::new(100.0, 100.0, 0.5),
+            RawSample::new(200.0, y, 0.5),
+        ],
+        erasures: Vec::new(),
+    };
+    for template in [PageTemplate::Ruled, PageTemplate::Dark] {
+        for tool in [InkTool::Pen, InkTool::Pencil, InkTool::Highlighter] {
+            let mut surface = WetDrySurface::new(1.5);
+            let mut page = Page::new(template);
+            page.items = vec![stroke(InkTool::Pen, "#1260a5", 130.0).into()];
+            surface.rebuild_dry(&page);
+            let item = stroke(tool, "#f0a829", 100.0);
+            let Item::Stroke { points, .. } = &item else {
+                unreachable!()
+            };
+            let style = StrokeStyle {
+                tool,
+                width: 6.0,
+                smoothing: SmoothingLevel::Natural,
+            };
+            surface.paint_wet(points, style, "#f0a829", template);
+            let wet = surface.composite_rgba_patch(surface.full_rect());
+            surface.commit_stroke(&item, template);
+            let dry = surface.composite_rgba_patch(surface.full_rect());
+            let diff = wet.iter().zip(&dry).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(diff.unwrap() <= 2, "{tool:?} on {template:?}: {diff:?}");
+        }
+    }
+}
+
+#[test]
 fn highlighter_multiply_preserves_black_ink_underneath() {
     let mut pm = Pixmap::new(816, 1056).unwrap();
     draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
