@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9ff">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="What changed in FreeInk, from the first Windows notebook to the native app for Windows and Mac.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FreeInk">
+  <meta property="og:title" content="Changelog · FreeInk">
+  <meta property="og:description" content="What changed in FreeInk, from the first Windows notebook to the native app for Windows and Mac.">
+  <meta property="og:url" content="https://huythedev.com/freeink/changelog.html">
+  <meta property="og:image" content="https://huythedev.com/freeink/assets/freeink-editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://huythedev.com/freeink/changelog.html">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Changelog · FreeInk</title>
+  <script src="main.js" defer></script>
+</head>
+<body class="docs changelog" data-title-vi="Lịch sử phiên bản · FreeInk" data-description-vi="Những thay đổi của FreeInk từ cuốn sổ đầu tiên trên Windows đến ứng dụng Rust cho Windows và Mac.">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <div class="top-glow" aria-hidden="true"></div>
+  <header class="site-header" id="top">
+    <nav class="nav-shell wrap" aria-label="Primary navigation">
+      <a class="brand" href="./" aria-label="FreeInk home">
+        <span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M11 28.5 27.9 11.7a3.6 3.6 0 0 1 5.1 5.1L16.1 33.5 8 35z" fill="#fff"/><path d="m23 17 5 5M11 28.5l5 5M7.5 36.5h25" stroke="#d1dcff" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+        <span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span>
+      </a>
+      <button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="nav-content"><span></span><span></span><span></span></button>
+      <div class="nav-links" id="nav-content">
+        <a href="./#features" data-i18n="navFeatures">Features</a>
+        <a href="guide.html" data-i18n="footerManual">User guide</a>
+        <a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a>
+        <a href="changelog.html" aria-current="page" data-vi="Lịch sử phiên bản">Changelog</a>
+        <a href="./#faq" data-i18n="navFaq">FAQ</a>
+        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
+        <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
+        <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap reading">
+    <div class="intro">
+      <div data-vi="FreeInk / Cập nhật" class="section-eyebrow">FreeInk / Release notes</div>
+      <h1><span data-vi="Lịch sử phiên bản">Changelog</span><span class="hero-dot">.</span></h1>
+      <p data-vi="Những thay đổi của FreeInk từ cuốn sổ đầu tiên trên Windows đến ứng dụng Rust cho Windows và Mac.">What changed in FreeInk, from the first Windows notebook to the native app for Windows and Mac.</p>
+    </div>
+    <div class="columns">
+      <nav class="contents" aria-label="On this page">
+        <strong data-vi="Trong trang này">On this page</strong>
+        <a data-vi="1.1  ·  Ứng dụng Rust" href="#v1.1.1">1.1  ·  Native app</a>
+        <a data-vi="1.0  ·  Chuyển sang Rust" href="#v1.0.2">1.0  ·  Moving to Rust</a>
+        <a data-vi="0.2  ·  Những bản đầu" href="#v0.2.9">0.2  ·  Early notebooks</a>
+        <a data-vi="Bản đầu tiên ↓" href="#v0.2.0">First release ↓</a>
+      </nav>
+      <div class="entries">
+        <article class="release" id="v1.1.1">
+          <div class="version"><a href="#v1.1.1">v1.1.1</a><span data-vi="Mới nhất" class="badge">Latest</span><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
+          <h2><span data-vi="In ghi chú, đổi giao diện và tẩy chính xác hơn">Printing, themes and more precise erasing</span></h2>
+          <ul>
+            <li data-vi="Chọn Lưu → In hoặc nhấn Ctrl + P. Trang ngang tự xoay để vừa khổ giấy.">Print from the Save menu or press Ctrl + P. Wide pages rotate automatically to fit the paper.</li>
+            <li data-vi="Chọn giao diện sáng, tối hoặc theo hệ thống. Nhấn Ctrl + A để chọn tất cả và Ctrl + D để nhân bản phần đã chọn.">Choose a light or dark workspace, or follow the system. Use Ctrl + A to select everything and Ctrl + D to duplicate a selection.</li>
+            <li data-vi="Khi tẩy đứt một nét, bạn có thể chọn hoặc xóa riêng từng phần. Lướt tẩy nhanh cũng không còn bỏ sót các nét ở giữa.">After you erase through a stroke, the lasso and object eraser treat each piece separately. Fast eraser swipes also catch the lines in between.</li>
+            <li data-vi="Mở lại tệp liên kết để xem các thay đổi từ máy khác. Xóa nội dung ghi chú cũ vẫn giữ nguyên trang PDF gốc.">Reopening a linked file picks up edits from another computer. Clearing an older note keeps the original PDF page intact.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.1.1">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v1.1.0">
+          <div class="version"><a href="#v1.1.0">v1.1.0</a><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
+          <h2><span data-vi="FreeInk chuyển sang Rust">The native FreeInk app</span></h2>
+          <ul>
+            <li data-vi="Bản viết bằng Rust trở thành bản tải chính cho Windows và Mac dùng chip Apple. Trình cập nhật Windows sao chép ghi chú từ ứng dụng Electron cũ.">The native Windows and Apple silicon apps became the main downloads. The Windows updater copies notebooks from the old Electron app.</li>
+            <li data-vi="Viết lên PDF và xuất tệp giữ nguyên chữ và đồ họa vector gốc. Văn bản tiếng Việt cũng xuất được sang PDF.">Write on PDFs and export them with the original text and vectors intact. Vietnamese text also exports to PDF.</li>
+            <li data-vi="Cuộn qua nhiều trang, dán ảnh và chuyển công cụ mà vẫn giữ thiết lập nét riêng. Windows hỗ trợ lực nhấn, độ nghiêng bút và chống chạm lòng bàn tay.">Scroll across pages, paste pictures and switch tools without losing your preferred ink settings. Windows gained pen pressure, tilt and palm rejection.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.1.0">GitHub release ↗</a><a data-vi="Cách nâng cấp →" href="upgrade.html">How to upgrade →</a></div>
+        </article>
+        <article class="release" id="v1.0.2">
+          <div class="version"><a href="#v1.0.2">v1.0.2</a><span data-vi="Tag mã nguồn" class="badge tag">Source tag</span><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
+          <h2><span data-vi="Bản Rust dành cho người dùng thử">A native build for early users</span></h2>
+          <ul>
+            <li data-vi="Trang chào của bản Rust hiển thị phiên bản và công nghệ sử dụng. Có thể xem mã nguồn của phiên bản này trên GitHub. Hiện không có bản tải riêng trên GitHub Releases.">The native app identified its engine and version on the welcome page. This tag is in the repository, but GitHub has no separate release download for it.</li>
+          </ul>
+          <div class="source"><a data-vi="Xem mã nguồn ↗" href="https://github.com/huythedev/freeink/tree/v1.0.2">View source ↗</a></div>
+        </article>
+        <article class="release" id="v1.0.1">
+          <div class="version"><a href="#v1.0.1">v1.0.1</a><time data-vi="21/12/2026" datetime="2026-12-21">21 Dec 2026</time></div>
+          <h2><span data-vi="Bản Mac cho cả Intel và chip Apple">A Mac build for Intel and Apple silicon</span></h2>
+          <ul>
+            <li data-vi="Bản Mac dùng chung cho hai dòng chip có dạng DMG và ZIP. Đây là bản cuối cho Mac Intel và là bản Electron cuối trước khi chuyển sang Rust.">The universal Mac app shipped as a DMG and ZIP. This is the last release for Intel Macs and the last regular Electron version.</li>
+            <li data-vi="Nhánh phát triển Rust bổ sung trình cập nhật trong ứng dụng và quy trình đóng gói cho Windows và macOS.">Work on the Rust app added an in-app updater and packaging for Windows and macOS.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.0.1">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v1.0.0">
+          <div class="version"><a href="#v1.0.0">v1.0.0</a><time data-vi="21/12/2026" datetime="2026-12-21">21 Dec 2026</time></div>
+          <h2><span data-vi="Bắt đầu viết lại FreeInk bằng Rust">The Rust port begins</span></h2>
+          <ul>
+            <li data-vi="Bản Windows phát hành vẫn dùng Electron. Dự án bổ sung mã nguồn Rust và bộ kiểm thử đối chiếu nét bút, xử lý tệp với ứng dụng gốc.">Windows still shipped the Electron editor. The repository gained a native Rust workspace and tests that compare handwriting and file handling with the original app.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.0.0">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.9">
+          <div class="version"><a href="#v0.2.9">v0.2.9</a><time data-vi="21/12/2026" datetime="2026-12-21">21 Dec 2026</time></div>
+          <h2><span data-vi="Nét mực bám sát đầu bút">Ink follows the pen tip</span></h2>
+          <ul>
+            <li data-vi="Ứng dụng vẽ nét đang viết trên một lớp riêng, sau đó làm mượt và giảm số điểm khi bạn nhấc bút.">The editor drew the stroke in progress on its own layer, then smoothed and simplified the finished line.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.9">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.8">
+          <div class="version"><a href="#v0.2.8">v0.2.8</a><time data-vi="21/12/2026" datetime="2026-12-21">21 Dec 2026</time></div>
+          <h2><span data-vi="Đường cong mượt hơn và hộp thoại xuất mới">Smoother curves and a new export dialog</span></h2>
+          <ul>
+            <li data-vi="Nét cong mượt hơn. Bạn có thể lưu vào tệp .freeink đã liên kết và chọn các trang cụ thể khi xuất PDF.">Curves became smoother. Save could write back to a linked .freeink file, and Export let you choose specific PDF pages.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.8">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.7">
+          <div class="version"><a href="#v0.2.7">v0.2.7</a><time data-vi="21/12/2026" datetime="2026-12-21">21 Dec 2026</time></div>
+          <h2><span data-vi="Chỉnh ảnh ngay trên trang">Edit pictures on the page</span></h2>
+          <ul>
+            <li data-vi="Kéo ảnh vào vị trí, đổi kích thước bằng các điểm kéo và sắp xếp thứ tự trước sau. Bản này cũng sửa lỗi tương thích khi mở PDF.">Drag pictures into place, resize with handles and adjust their stacking order. A PDF compatibility fix helped documents open on older systems.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.7">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.6">
+          <div class="version"><a href="#v0.2.6">v0.2.6</a><time data-vi="18/10/2026" datetime="2026-10-18">18 Oct 2026</time></div>
+          <h2><span data-vi="Gộp menu tẩy và xem trước màu mực">One eraser menu and a live color picker</span></h2>
+          <ul>
+            <li data-vi="Hai kiểu tẩy nằm trong cùng một menu. Bạn có thể chọn màu trực tiếp hoặc nhập mã hex để xem ngay màu mực.">Both erasers moved into one menu. Pick a color visually or enter its hex code and see the result immediately.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.6">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.5">
+          <div class="version"><a href="#v0.2.5">v0.2.5</a><time data-vi="18/10/2026" datetime="2026-10-18">18 Oct 2026</time></div>
+          <h2><span data-vi="Tẩy một phần nét viết">Erase part of a stroke</span></h2>
+          <ul>
+            <li data-vi="Tẩy từng phần chỉ xóa vùng đầu tẩy đi qua. Trên Windows, bạn có thể nhấp đúp vào tệp .freeink để mở sau khi cài ứng dụng.">The pixel eraser removes just the area it touches. Windows installers registered .freeink files so you could open one with a double-click.</li>
+            <li data-vi="Sổ dài chỉ hiển thị các trang gần vùng đang xem. Ứng dụng tự lưu những ghi chú có thay đổi và chuyển đổi tệp ở chế độ nền.">Long notebooks rendered nearby pages only. Autosave wrote changed notes and file conversions ran in the background.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.5">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.4">
+          <div class="version"><a href="#v0.2.4">v0.2.4</a><time data-vi="18/10/2026" datetime="2026-10-18">18 Oct 2026</time></div>
+          <h2><span data-vi="Viết chậm vẫn liền nét">Continuous lines at low speed</span></h2>
+          <ul>
+            <li data-vi="Khắc phục các trường hợp còn bị đứt nét khi viết chậm. Nút trên thanh công cụ vừa với nội dung hơn.">Fixed remaining breaks in slow strokes. Toolbar buttons now fit their labels.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.4">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.3">
+          <div class="version"><a href="#v0.2.3">v0.2.3</a><time data-vi="17/10/2026" datetime="2026-10-17">17 Oct 2026</time></div>
+          <h2><span data-vi="Nét đang viết ổn định hơn">A steadier stroke preview</span></h2>
+          <ul>
+            <li data-vi="Làm mượt nét đang viết và sửa lỗi hở nét khi vẽ chậm với chế độ ổn định nét bút.">Smoothed the live preview and fixed gaps that appeared when drawing slowly with stabilization enabled.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.3">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.2">
+          <div class="version"><a href="#v0.2.2">v0.2.2</a><time data-vi="17/10/2026" datetime="2026-10-17">17 Oct 2026</time></div>
+          <h2><span data-vi="Độ nghiêng bút và ổn định nét">Pen tilt and stabilization</span></h2>
+          <ul>
+            <li data-vi="FreeInk thu thêm điểm khi bút di chuyển, gồm cả lực nhấn và độ nghiêng. Người dùng có thể bật độ trễ 24 ms để làm mượt nét.">FreeInk used more samples from each pen movement, including pressure and tilt, and added an optional 24 ms smoothing delay.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.2">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.1">
+          <div class="version"><a href="#v0.2.1">v0.2.1</a><time data-vi="17/10/2026" datetime="2026-10-17">17 Oct 2026</time></div>
+          <h2><span data-vi="Tiếng Việt và bản Mac đầu tiên">Vietnamese and the first Mac build</span></h2>
+          <ul>
+            <li data-vi="Đổi giữa tiếng Anh và tiếng Việt, đọc hướng dẫn song ngữ ngay trong ứng dụng. Bản Mac cho cả hai dòng chip xuất hiện bên cạnh bộ cài Windows.">Switch between English and Vietnamese and open the bilingual guide in the app. The first universal Mac downloads joined the Windows installers.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.1">GitHub release ↗</a></div>
+        </article>
+        <article class="release" id="v0.2.0">
+          <div class="version"><a href="#v0.2.0">v0.2.0</a><span data-vi="Bản đầu tiên" class="badge tag">First release</span><time data-vi="17/10/2026" datetime="2026-10-17">17 Oct 2026</time></div>
+          <h2><span data-vi="Bản Windows đầu tiên">The first Windows release</span></h2>
+          <ul>
+            <li data-vi="Viết và đánh dấu trên nhiều trang, vẽ hình và lưu bản sao có thể chỉnh sửa trên máy. Ứng dụng máy tính hỗ trợ nhập PDF, Word và xuất PDF dạng vector.">Write and highlight across multiple pages, draw shapes and save editable backups locally. The desktop app imported PDF and Word documents and exported vector PDFs.</li>
+            <li data-vi="Người dùng Windows có thể chọn bộ cài EXE hoặc MSI. Tệp HTML độc lập cũng dùng được ngoại tuyến trong trình duyệt.">Windows users could choose an EXE or MSI installer. A standalone HTML file also worked offline in the browser.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v0.2.0">GitHub release ↗</a></div>
+        </article>
+
+        <div class="next-links"><a data-vi="Tải FreeInk →" href="./#download">Get FreeInk →</a><a data-vi="Lên đầu trang ↑" href="#top">Back to top ↑</a></div>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M11 28.5 27.9 11.7a3.6 3.6 0 0 1 5.1 5.1L16.1 33.5 8 35z" fill="#fff"/></svg></span><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="https://github.com/huythedev/freeink/issues" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+</body>
+</html>

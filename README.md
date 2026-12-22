@@ -1,35 +1,18 @@
-# FreeInk product website (GitHub Pages)
+# FreeInk website
 
-This branch intentionally contains **only the static product website**, not the application's source files. Application development and releases continue on `main`.
+[Home](https://huythedev.com/freeink/) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
 
-**Expected URL:** https://huythedev.github.io/freeink/
+GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/GITHUB-RELEASES.md) live on `main`.
 
-## Enable GitHub Pages once
+## Preview
 
-1. Open `https://github.com/huythedev/freeink/settings/pages` as a repository admin.
-2. Under **Build and deployment** set **Source: Deploy from a branch**.
-3. Select **Branch: `gh-pages`** and folder **`/(root)`**, then click **Save**.
-4. Wait for the Pages deployment and open the URL above. GitHub Pages may take a few minutes to publish.
+Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [localhost](http://127.0.0.1:8080/). No build step is needed. Check desktop and phone widths with `?lang=en` and `?lang=vi`.
 
-The connected GitHub integration used to publish this branch does **not** expose repository Pages settings, so initial deployment source selection must be completed by the repository admin in GitHub's UI.
+Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all four pages. The two screenshots in `assets/` show the native 1.1.1 editor.
 
-## Files
+## After a release
 
-- `index.html` — accessible responsive landing page with English/Vietnamese copy.
-- `styles.css` — design and responsive layout.
-- `main.js` — language switch, mobile navigation, current release detection with safe fallback.
-- `assets/freeink-editor.png`, `assets/freeink-editor-vi.png` — captures of the real app (version 1.1.1) with an example note, shown for each language.
-- `assets/favicon.svg` — vector logo.
-- `.nojekyll`, `404.html`, `robots.txt`, `sitemap.xml` — static publishing metadata.
-
-## Updating downloads
-
-The page asks GitHub's public Releases API for the newest release and picks `FreeInk-<version>-rust-windows-x64.exe`, `FreeInk-<version>-rust-macos-arm64.pkg` and `FreeInk-<version>-x64.msi` by filename, so a new release needs no change here. If an API request fails, links fall back to v1.1.1. If a release lacks a file, its link opens the Releases page.
-
-`FreeInk-<version>-x64.exe` is not offered: it only carries old Electron installations over to the native app.
-
-The builds are currently **unsigned**. Do not remove the first-launch warning until signed binaries are publicly available.
-
-## Development
-
-Serve the folder with `python -m http.server 8080`, then open `http://localhost:8080`. No Node or external build tools are required. Before editing the website, switch to branch `gh-pages` so application `main` stays separate.
+1. Compare the tags and the published release notes. Add a bilingual article to `changelog.html`, newest first, with a stable ID such as `v1.1.1`. Use the GitHub publication date in UTC. Label source-only tags separately. Move the latest badge and update the homepage announcement and versioned download links in the main branch README.
+2. Check the guide and upgrade instructions against the app. Update the download fallbacks in `index.html` and test with the API blocked. Keep the unsigned build warning until the release files are signed.
+3. Test the latest release with the API enabled. The homepage chooses the native Windows EXE, Apple silicon PKG and migration MSI by filename. The plain Windows setup EXE serves the old updater. Missing assets should link to GitHub Releases.
+4. Check internal links, `sitemap.xml`, the mobile menu and the deployed site after pushing. Keep local links relative so the site works under `/freeink/`.
