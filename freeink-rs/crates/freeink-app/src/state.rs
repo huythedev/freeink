@@ -123,6 +123,38 @@ pub struct RenameModalState {
     pub title: String,
 }
 
+pub struct PageView {
+    pub surface: WetDrySurface,
+    pub texture: Option<TextureHandle>,
+    stale: bool,
+}
+
+impl PageView {
+    fn new(scale: f32) -> Self {
+        Self {
+            surface: WetDrySurface::new(scale),
+            texture: None,
+            stale: true,
+        }
+    }
+
+    pub fn upload(&mut self, ctx: &egui::Context, rect: DirtyRect) {
+        let rgba = self.surface.composite_rgba_patch(rect);
+        let img =
+            egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
+        let options = egui::TextureOptions::LINEAR;
+        match &mut self.texture {
+            Some(tex) if rect == self.surface.full_rect() => tex.set(img, options),
+            Some(tex) => tex.set_partial([rect.x as usize, rect.y as usize], img, options),
+            None => self.texture = Some(ctx.load_texture("freeink_page", img, options)),
+        }
+    }
+}
+
+/// Space above the first page and below the last one, in screen points.
+pub const PAGE_MARGIN: f32 = 22.0;
+const PAGE_GAP: f32 = 24.0;
+
 pub struct FreeInkApp {
     /// `Err` holds why the database cannot be used; nothing is saved then.
     pub store: Result<NotebookStore, String>,
@@ -134,9 +166,10 @@ pub struct FreeInkApp {
     pub lang: Language,
 
     pub resources: RenderResources,
-    pub surface: WetDrySurface,
-    pub texture: Option<TextureHandle>,
-    pub needs_full_upload: bool,
+    /// Rendered pages near the viewport, by page index.
+    pub views: HashMap<usize, PageView>,
+    /// Canvas size on screen, set every frame.
+    pub view_size: Vec2,
 
     pub tool: ActiveTool,
     pub last_eraser: ActiveTool,
@@ -254,9 +287,8 @@ impl FreeInkApp {
             history: HistoryStack::new(),
             lang: Language::En,
             resources: RenderResources::new(),
-            surface: WetDrySurface::new(1.0),
-            texture: None,
-            needs_full_upload: true,
+            views: HashMap::new(),
+            view_size: Vec2::ZERO,
             tool: ActiveTool::Pen,
             last_eraser: ActiveTool::ObjectEraser,
             shape_kind: ShapeKind::Line,
@@ -349,7 +381,6 @@ impl FreeInkApp {
                 toast.expires_at = Instant::now() + std::time::Duration::from_secs(20);
             }
         }
-        app.rebuild_page();
         app
     }
 
@@ -455,7 +486,7 @@ impl FreeInkApp {
         }
         self.selection.clear();
         self.mark_changed();
-        self.rebuild_page();
+        self.rebuild_all_pages();
     }
 
     /// Record an edit without writing it yet; `save_pending` writes it.
@@ -522,19 +553,87 @@ impl FreeInkApp {
         self.persist_current_note();
     }
 
+    /// Redraw the current page before it is next shown.
     pub fn rebuild_page(&mut self) {
-        let page = self.current_page().clone();
-        self.surface.resize_scale(self.zoom.clamp(0.4, 3.0));
-        self.surface
-            .rebuild_dry_with_resources(&page, &mut self.resources);
-        self.needs_full_upload = true;
+        if let Some(view) = self.views.get_mut(&self.current_page_idx) {
+            view.stale = true;
+        }
     }
 
+    /// Redraw every page: the zoom, the note or the page order changed.
+    pub fn rebuild_all_pages(&mut self) {
+        for view in self.views.values_mut() {
+            view.stale = true;
+        }
+    }
+
+    /// Render the page if needed. Returns whether it had to.
+    pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
+        let scale = self.zoom.clamp(0.4, 3.0);
+        let view = self
+            .views
+            .entry(idx)
+            .or_insert_with(|| PageView::new(scale));
+        if !view.stale {
+            return false;
+        }
+        let page = &self.notes[self.current_note_idx].pages[idx];
+        view.surface.resize_scale(scale);
+        view.surface
+            .rebuild_dry_with_resources(page, &mut self.resources);
+        view.upload(ctx, view.surface.full_rect());
+        view.stale = false;
+        true
+    }
+
+    /// Distance from the top of one page to the top of the next, in screen points.
+    pub fn page_step(&self) -> f32 {
+        (PAGE_H as f32 + PAGE_GAP) * self.zoom
+    }
+
+    /// Page at a vertical position measured from the top of the canvas.
+    pub fn page_at(&self, y: f32) -> usize {
+        let idx = (y - PAGE_MARGIN - self.pan.y) / self.page_step();
+        (idx.max(0.0) as usize).min(self.current_note().pages.len() - 1)
+    }
+
+    /// Make a page current without scrolling.
+    pub fn select_page(&mut self, idx: usize) {
+        if idx != self.current_page_idx {
+            self.commit_text_edit();
+            self.selection.clear();
+            self.current_page_idx = idx;
+        }
+    }
+
+    pub fn go_to_page(&mut self, idx: usize) {
+        self.select_page(idx);
+        self.pan.y = -(idx as f32) * self.page_step();
+    }
+
+    /// Keep the pages in reach of the viewport.
+    pub fn clamp_pan(&mut self) {
+        let pages = self.current_note().pages.len() as f32;
+        let height = pages * self.page_step() - PAGE_GAP * self.zoom + PAGE_MARGIN * 2.0;
+        let width = PAGE_W as f32 * self.zoom + PAGE_MARGIN * 2.0;
+        let extra = (Vec2::new(width, height) - self.view_size).max(Vec2::ZERO);
+        self.pan.x = self.pan.x.clamp(-extra.x / 2.0, extra.x / 2.0);
+        self.pan.y = self.pan.y.clamp(-extra.y, 0.0);
+    }
+
+    /// Zoom around the middle of the canvas.
     pub fn set_zoom(&mut self, next: f32) {
+        self.zoom_at(next, self.view_size / 2.0);
+    }
+
+    /// Zoom while keeping the point under `anchor` (from the canvas top left) in place.
+    pub fn zoom_at(&mut self, next: f32, anchor: Vec2) {
         let clamped = next.clamp(0.25, 3.0);
         if (clamped - self.zoom).abs() > 0.01 {
+            let from_origin = anchor - Vec2::new(self.view_size.x / 2.0, PAGE_MARGIN);
+            self.pan = from_origin - (from_origin - self.pan) * (clamped / self.zoom);
             self.zoom = clamped;
-            self.rebuild_page();
+            self.rebuild_all_pages();
         }
     }
 
@@ -578,7 +677,7 @@ impl FreeInkApp {
         if let (Ok(st), Some(id)) = (&self.store, &self.notes[idx].id) {
             let _ = st.set_meta("current_note_id", id);
         }
-        self.rebuild_page();
+        self.rebuild_all_pages();
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {
@@ -1080,33 +1179,6 @@ impl FreeInkApp {
         }
     }
 
-    pub fn upload_dirty(&mut self, ctx: &egui::Context, dirty: Option<DirtyRect>) {
-        if self.needs_full_upload || self.texture.is_none() {
-            let full = self.surface.full_rect();
-            let rgba = self.surface.composite_rgba_patch(full);
-            let img =
-                egui::ColorImage::from_rgba_unmultiplied([full.w as usize, full.h as usize], &rgba);
-            if let Some(tex) = &mut self.texture {
-                tex.set(img, egui::TextureOptions::LINEAR);
-            } else {
-                self.texture =
-                    Some(ctx.load_texture("freeink_page", img, egui::TextureOptions::LINEAR));
-            }
-            self.needs_full_upload = false;
-            return;
-        }
-        if let (Some(tex), Some(rect)) = (&mut self.texture, dirty) {
-            let rgba = self.surface.composite_rgba_patch(rect);
-            let img =
-                egui::ColorImage::from_rgba_unmultiplied([rect.w as usize, rect.h as usize], &rgba);
-            tex.set_partial(
-                [rect.x as usize, rect.y as usize],
-                img,
-                egui::TextureOptions::LINEAR,
-            );
-        }
-    }
-
     pub fn poll_updater(&mut self, ctx: &egui::Context) {
         let notices = self.updater.poll();
         for notice in notices {
@@ -1255,6 +1327,78 @@ mod tests {
             click(&mut app, "Fit");
             assert!(PAGE_H as f32 * app.zoom < size.y - 200.);
         }
+    }
+
+    #[test]
+    fn long_notes_scroll_through_every_page() {
+        use egui::{Event, MouseWheelUnit, PointerButton, RawInput, Rect};
+        let path = std::env::temp_dir().join(format!("freeink-15p-{}.freeink", new_id()));
+        let mut note = Note::new("n".into(), "15 pages", PageTemplate::Ruled, 1);
+        note.pages = vec![Page::new(PageTemplate::Ruled); 15];
+        save_note_file(&path, &note).unwrap();
+        let mut app = app();
+        app.import_path(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(app.current_note().pages.len(), 15);
+
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1420., 920.));
+        let frame = |app: &mut FreeInkApp, events| {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        let over_page = egui::pos2(830., 500.);
+        frame(&mut app, vec![Event::PointerMoved(over_page)]);
+        let mut seen = vec![app.current_page_idx];
+        for _ in 0..80 {
+            let wheel = Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: Vec2::new(0., -250.),
+                modifiers: Default::default(),
+            };
+            frame(&mut app, vec![wheel]);
+            assert!(app.views.contains_key(&app.current_page_idx));
+            assert!(app.views.len() <= 5, "off-screen pages must be freed");
+            seen.push(app.current_page_idx);
+        }
+        seen.dedup();
+        assert_eq!(seen, (0..15).collect::<Vec<_>>());
+
+        // Zooming keeps the reader on the same page.
+        app.go_to_page(9);
+        frame(&mut app, vec![]);
+        app.set_zoom(2.0);
+        frame(&mut app, vec![]);
+        assert_eq!(app.page_at(app.view_size.y / 2.0), 9);
+
+        // Ink lands on the page under the pen, not on the page last used.
+        app.set_zoom(0.4);
+        app.go_to_page(3);
+        frame(&mut app, vec![]);
+        let canvas_top = screen.bottom() - 50. - app.view_size.y;
+        let y = canvas_top + PAGE_MARGIN + app.pan.y + 4.5 * app.page_step();
+        let press = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let at = |dx| egui::pos2(830. + dx, y);
+        frame(&mut app, vec![Event::PointerMoved(at(0.))]);
+        frame(&mut app, vec![press(at(0.), true)]);
+        for i in 1..6 {
+            frame(&mut app, vec![Event::PointerMoved(at(i as f32 * 8.))]);
+        }
+        frame(&mut app, vec![press(at(40.), false)]);
+        let inked: Vec<usize> = (0..15)
+            .filter(|&i| !app.current_note().pages[i].items.is_empty())
+            .collect();
+        assert_eq!(inked, [4]);
     }
 
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {

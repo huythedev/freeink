@@ -498,68 +498,38 @@ fn point_line_dist(p: RawSample, a: RawSample, b: RawSample) -> f64 {
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
+/// Drop redundant knots, scanning forward so a knot never changes once the pen has moved
+/// on. A whole-stroke simplifier would re-pick old knots and make drawn ink twitch.
 fn simplify_knots(
     points: Vec<RawSample>,
     corners: Vec<bool>,
     epsilon: f64,
 ) -> (Vec<RawSample>, Vec<bool>) {
+    const MAX_SPAN: usize = 32;
+    const MAX_PRESSURE_ERROR: f64 = 0.06;
     let n = points.len();
     if epsilon <= 0.0 || n <= 4 {
         return (points, corners);
     }
-    let mut anchors = vec![0usize];
-    for i in 1..(n - 1) {
-        if corners[i] {
-            anchors.push(i);
-            continue;
-        }
-        let p_avg = (points[i - 1].p + points[i + 1].p) * 0.5;
-        if (points[i].p - p_avg).abs() > 0.12 {
-            anchors.push(i);
-        }
-    }
-    anchors.push(n - 1);
-
-    let mut keep = vec![false; n];
-    keep[0] = true;
-    keep[n - 1] = true;
-    for pair in anchors.windows(2) {
-        let (start, end) = (pair[0], pair[1]);
-        keep[start] = true;
-        keep[end] = true;
-        if end - start <= 1 {
-            continue;
-        }
-        let mut stack = vec![(start, end)];
-        while let Some((s, e)) = stack.pop() {
-            let mut max_d = 0.0;
-            let mut idx: Option<usize> = None;
-            for i in (s + 1)..e {
-                let d = point_line_dist(points[i], points[s], points[e]);
-                if d > max_d {
-                    max_d = d;
-                    idx = Some(i);
-                }
-            }
-            if max_d > epsilon {
-                if let Some(split) = idx {
-                    keep[split] = true;
-                    stack.push((s, split));
-                    stack.push((split, e));
-                }
-            }
+    let mut kept = vec![0usize];
+    let mut start = 0;
+    for end in 2..n {
+        let (a, b) = (points[start], points[end]);
+        let chord = (b.x - a.x).hypot(b.y - a.y).max(1e-9);
+        let split = corners[end - 1]
+            || end - start > MAX_SPAN
+            || points[start + 1..end].iter().any(|p| {
+                let u = ((p.x - a.x).hypot(p.y - a.y) / chord).min(1.0);
+                point_line_dist(*p, a, b) > epsilon
+                    || (p.p - (a.p + (b.p - a.p) * u)).abs() > MAX_PRESSURE_ERROR
+            });
+        if split {
+            start = end - 1;
+            kept.push(start);
         }
     }
-
-    let mut out_pts = Vec::new();
-    let mut out_corners = Vec::new();
-    for i in 0..n {
-        if keep[i] {
-            out_pts.push(points[i]);
-            out_corners.push(corners[i]);
-        }
-    }
-    (out_pts, out_corners)
+    kept.push(n - 1);
+    kept.iter().map(|&i| (points[i], corners[i])).unzip()
 }
 
 /// Expressive non-linear pressure + tilt width mapping anchored at p=0.5 -> 1.0x.

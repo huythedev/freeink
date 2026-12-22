@@ -1,4 +1,4 @@
-use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession};
+use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession, PAGE_MARGIN};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{
     hit_item, item_bounds, move_item, point_in_polygon, Item, Page, ShapeKind, PAGE_H, PAGE_W,
@@ -30,9 +30,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .on_hover_text(app.t("Previous page"))
                     .clicked()
                 {
-                    app.commit_text_edit();
-                    app.current_page_idx -= 1;
-                    app.rebuild_page();
+                    app.go_to_page(app.current_page_idx - 1);
                 }
                 ui.label(if compact {
                     format!("{cur} / {total}")
@@ -47,9 +45,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .on_hover_text(app.t("Next page"))
                     .clicked()
                 {
-                    app.commit_text_edit();
-                    app.current_page_idx += 1;
-                    app.rebuild_page();
+                    app.go_to_page(app.current_page_idx + 1);
                 }
                 if ui
                     .button(if compact {
@@ -65,9 +61,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     let tpl = app.current_page().template;
                     let n = app.current_note_mut();
                     n.pages.push(Page::new(tpl));
-                    app.current_page_idx = n.pages.len() - 1;
+                    let last = n.pages.len() - 1;
+                    app.go_to_page(last);
                     app.mark_changed();
-                    app.rebuild_page();
                 }
 
                 ui.separator();
@@ -92,7 +88,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             p.template = current_tpl;
                         }
                         app.mark_changed();
-                        app.rebuild_page();
+                        app.rebuild_all_pages();
                         ui.close_menu();
                     }
                 });
@@ -114,7 +110,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         .clicked()
                     {
                         app.set_zoom(1.);
-                        app.pan = Vec2::ZERO;
+                        app.pan.x = 0.;
                     }
                     if ui.button("−").on_hover_text(app.t("Zoom out")).clicked() {
                         app.set_zoom(app.zoom - 0.15);
@@ -127,39 +123,68 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
         .frame(egui::Frame::NONE.fill(ctx.style().visuals.faint_bg_color))
         .show(ctx, |ui| {
             let avail = ui.available_rect_before_wrap();
+            app.view_size = avail.size();
             if fit {
-                app.pan = Vec2::ZERO;
                 app.set_zoom(
                     ((avail.width() - 44.) / PAGE_W as f32)
                         .min((avail.height() - 44.) / PAGE_H as f32),
                 );
+                app.pan.x = 0.;
+                app.go_to_page(app.current_page_idx);
             }
-            let page_size = Vec2::new(PAGE_W as f32 * app.zoom, PAGE_H as f32 * app.zoom);
-            let top_left = Pos2::new(
-                avail.center().x - page_size.x * 0.5 + app.pan.x,
-                avail.top() + 22.0 + app.pan.y,
-            );
-            let page_rect = Rect::from_min_size(top_left, page_size);
             let resp = ui.allocate_rect(avail, Sense::click_and_drag());
 
             // Scroll / Ctrl+Scroll zoom
-            let (scroll, ctrl, space, shift) = ctx.input(|i| {
+            let (scroll, ctrl, space, pointer, press) = ctx.input(|i| {
                 (
                     i.raw_scroll_delta,
                     i.modifiers.command,
                     i.key_down(egui::Key::Space),
-                    i.modifiers.shift,
+                    i.pointer.hover_pos(),
+                    i.pointer.press_origin(),
                 )
             });
+            let panning = app.tool == ActiveTool::Hand || space;
+            let before = (app.pan, app.zoom);
             if resp.hovered() && ctrl && scroll.y != 0.0 {
-                app.set_zoom(app.zoom * if scroll.y > 0.0 { 1.1 } else { 0.9 });
+                let anchor = pointer.unwrap_or(avail.center()) - avail.min;
+                let factor = if scroll.y > 0.0 { 1.1 } else { 0.9 };
+                app.zoom_at(app.zoom * factor, anchor);
             } else if resp.hovered() && scroll != Vec2::ZERO {
                 app.pan += scroll;
             }
+            if panning && resp.dragged() {
+                app.pan += resp.drag_delta();
+            }
+            let moved = before != (app.pan, app.zoom);
+            app.clamp_pan();
+            // The current page follows scrolling, but never while something is in progress on it.
+            if moved && (panning || !resp.dragged()) && app.text_edit.is_none() {
+                app.select_page(app.page_at(avail.height() / 2.0));
+                ctx.request_repaint();
+            }
+            // Drawing goes to the page that was pressed.
+            if !panning && (resp.drag_started() || resp.clicked()) {
+                if let Some(pos) = press.or(resp.interact_pointer_pos()) {
+                    app.select_page(app.page_at(pos.y - avail.top()));
+                }
+            }
+            app.prepare_page(ctx, app.current_page_idx);
+
+            let page_size = Vec2::new(PAGE_W as f32, PAGE_H as f32) * app.zoom;
+            let origin = Pos2::new(
+                avail.center().x - page_size.x * 0.5 + app.pan.x,
+                avail.top() + PAGE_MARGIN + app.pan.y,
+            );
+            let step = app.page_step();
+            let rect_of = |idx: usize| {
+                Rect::from_min_size(origin + Vec2::new(0., idx as f32 * step), page_size)
+            };
+            let page_rect = rect_of(app.current_page_idx);
 
             if resp.hovered() {
                 ctx.set_cursor_icon(match app.tool {
-                    _ if space || app.tool == ActiveTool::Hand => egui::CursorIcon::Grab,
+                    _ if panning => egui::CursorIcon::Grab,
                     ActiveTool::Text => egui::CursorIcon::Text,
                     _ => egui::CursorIcon::Crosshair,
                 });
@@ -167,11 +192,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let mut dirty: Option<DirtyRect> = None;
 
             // Pointer handling
-            if app.tool == ActiveTool::Hand || space {
-                if resp.dragged() {
-                    app.pan += resp.drag_delta();
-                }
-            } else if let Some(pos) = resp.interact_pointer_pos() {
+            if let Some(pos) = resp.interact_pointer_pos().filter(|_| !panning) {
                 let px = ((pos.x - page_rect.left()) / app.zoom) as f64;
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
                 let in_page = (0.0..=PAGE_W).contains(&px) && (0.0..=PAGE_H).contains(&py);
@@ -227,19 +248,16 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             }
                             if let Some(buf) = &app.live_stroke {
                                 let w_start = Instant::now();
-                                let mut pts = buf.points.clone();
-                                pts.extend_from_slice(&buf.predicted);
+                                let pts = buf.wet_points();
                                 let style = StrokeStyle {
                                     tool: app.live_tool,
                                     width: app.width,
                                     smoothing: app.smoothing,
                                 };
-                                dirty = app.surface.paint_wet(
-                                    &pts,
-                                    style,
-                                    &app.color,
-                                    app.current_page().template,
-                                );
+                                let tpl = app.current_page().template;
+                                if let Some(view) = app.views.get_mut(&app.current_page_idx) {
+                                    dirty = view.surface.paint_wet(&pts, style, &app.color, tpl);
+                                }
                                 app.wet_draw_us = w_start.elapsed().as_micros();
                             }
                         }
@@ -388,7 +406,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             erasures: Vec::new(),
                         };
                         let tpl = app.current_page().template;
-                        dirty = app.surface.commit_stroke(&item, tpl);
+                        if let Some(view) = app.views.get_mut(&app.current_page_idx) {
+                            dirty = view.surface.commit_stroke(&item, tpl);
+                        }
                         app.current_page_mut().items.push(item);
                         app.mark_changed();
                     }
@@ -450,10 +470,18 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 }
             }
 
-            let _ = shift;
-            app.upload_dirty(ctx, dirty);
+            if let (Some(rect), Some(view)) = (dirty, app.views.get_mut(&app.current_page_idx)) {
+                view.upload(ctx, rect);
+            }
 
-            // Render shadow + page image
+            // Render the pages in view, keep one more ready on each side, free the rest
+            let first = app.page_at(0.);
+            let last = app.page_at(avail.height());
+            let end = (last + 1).min(app.current_note().pages.len() - 1);
+            let near = first.saturating_sub(1)..=end;
+            let current = app.current_page_idx;
+            app.views
+                .retain(|idx, _| near.contains(idx) || *idx == current);
             let painter = ui.painter();
             let shadow = egui::epaint::Shadow {
                 offset: [0, 4],
@@ -461,14 +489,24 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 spread: 1,
                 color: Color32::from_black_alpha(30),
             };
-            painter.add(shadow.as_shape(page_rect, 2.));
-            if let Some(tex) = &app.texture {
-                painter.image(
-                    tex.id(),
-                    page_rect,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
+            for idx in first..=last {
+                app.prepare_page(ctx, idx);
+                let rect = rect_of(idx);
+                painter.add(shadow.as_shape(rect, 2.));
+                if let Some(tex) = &app.views[&idx].texture {
+                    painter.image(
+                        tex.id(),
+                        rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+            }
+            // One spare page per frame, and never while the pen is down.
+            if !resp.is_pointer_button_down_on()
+                && near.into_iter().any(|i| app.prepare_page(ctx, i))
+            {
+                ctx.request_repaint();
             }
 
             // Ruler visual guide
@@ -575,7 +613,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ui.monospace(format!("Frame: {:5.2} ms", app.frame_ms));
                             ui.monospace(format!("Wet:   {:5} us", app.wet_draw_us));
                             ui.monospace(format!("Input: {:5.1} Hz", app.input_hz));
-                            ui.monospace(format!("Scale: {:5.2} x", app.surface.scale));
+                            ui.monospace(format!("Pages: {:5}", app.views.len()));
                         });
                     });
             }

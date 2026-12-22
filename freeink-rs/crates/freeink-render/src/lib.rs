@@ -343,11 +343,11 @@ pub fn draw_stroke_on_pixmap(
     };
     let tf = Transform::from_scale(scale, scale);
 
-    if alpha == 1.0 && o.ribbons.len() == 1 && erasures.is_empty() {
-        if let Some(path) = build_ribbon_path(&o.ribbons[0]) {
-            let mut paint = Paint::default();
-            paint.set_color(color_from_hex(color_hex, 1.0));
-            paint.anti_alias = true;
+    if alpha == 1.0 && erasures.is_empty() {
+        let mut paint = Paint::default();
+        paint.set_color(color_from_hex(color_hex, 1.0));
+        paint.anti_alias = true;
+        for path in o.ribbons.iter().filter_map(build_ribbon_path) {
             pixmap.fill_path(&path, &paint, FillRule::Winding, tf, None);
         }
         return;

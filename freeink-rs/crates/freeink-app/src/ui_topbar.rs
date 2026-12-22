@@ -268,9 +268,9 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 let copy = duplicate_page(app.current_page(), new_id);
                 let ins = app.current_page_idx + 1;
                 app.current_note_mut().pages.insert(ins, copy);
-                app.current_page_idx = ins;
+                app.go_to_page(ins);
                 app.mark_changed();
-                app.rebuild_page();
+                app.rebuild_all_pages();
                 ui.close_menu();
             }
             if ui.button(app.t("Clear page")).clicked() {
@@ -293,9 +293,10 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 app.push_history();
                 let idx = app.current_page_idx;
                 app.current_note_mut().pages.remove(idx);
-                app.current_page_idx = idx.min(app.current_note().pages.len() - 1);
+                app.selection.clear();
+                app.go_to_page(idx.min(app.current_note().pages.len() - 1));
                 app.mark_changed();
-                app.rebuild_page();
+                app.rebuild_all_pages();
                 ui.close_menu();
             }
             ui.separator();

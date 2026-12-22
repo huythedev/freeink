@@ -123,13 +123,13 @@ impl eframe::App for FreeInkApp {
 
 impl FreeInkApp {
     fn draw_workspace(&mut self, ctx: &egui::Context) {
-        if self.texture.is_none() {
+        if self.views.is_empty() {
             self.sidebar_open = ctx.screen_rect().width() >= 1100.;
         }
         ui_topbar::draw_topbar(self, ctx);
         ui_sidebar::draw_sidebar(self, ctx);
         ui_ribbon::draw_ribbon(self, ctx);
-        if self.texture.is_none() {
+        if self.views.is_empty() {
             self.set_zoom(
                 ((ctx.available_rect().width() - 44.) / freeink_core::PAGE_W as f32).min(1.),
             );

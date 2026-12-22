@@ -198,6 +198,17 @@ impl LiveStrokeBuffer {
         added
     }
 
+    /// Samples to draw while the pen is down. Timestamps are stripped as in `finalize`:
+    /// they switch on a filter that saved strokes never get, and predicted points have
+    /// none, so the whole stroke would jump whenever a prediction came or went.
+    pub fn wet_points(&self) -> Vec<RawSample> {
+        self.points
+            .iter()
+            .chain(&self.predicted)
+            .map(|s| RawSample { t: None, ..*s })
+            .collect()
+    }
+
     /// Strip transient timestamps before persisting editable stroke geometry.
     pub fn finalize(&mut self) -> Vec<RawSample> {
         self.predicted.clear();
@@ -291,6 +302,48 @@ mod tests {
         assert_eq!(saved.len(), 2);
         assert_eq!(saved[1].p, 0.8);
         assert_eq!(saved[1].t, None);
+    }
+
+    #[test]
+    fn drawn_ink_stays_still_while_the_stroke_grows() {
+        use freeink_ink::{outline, SplinePoint, StrokeStyle};
+        fn offset(p: &SplinePoint, line: &[SplinePoint]) -> f64 {
+            line.windows(2)
+                .map(|w| {
+                    let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+                    let len = (dx * dx + dy * dy).max(1e-12);
+                    let u = clamp(((p.x - w[0].x) * dx + (p.y - w[0].y) * dy) / len, 0.0, 1.0);
+                    (p.x - w[0].x - u * dx).hypot(p.y - w[0].y - u * dy)
+                })
+                .fold(f64::INFINITY, f64::min)
+        }
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen);
+        let mut previous: Vec<SplinePoint> = Vec::new();
+        for i in 0..400 {
+            let s = i as f64;
+            buf.push(&PointerEvent {
+                pointer_id: 1,
+                source: InputSource::Mouse,
+                phase: PointerPhase::Move,
+                x: (60.0 + s * 0.9 + 18.0 * (s * 0.11).sin()).round(),
+                y: (300.0 + 30.0 * (s * 0.17).sin()).round(),
+                pressure: 0.5,
+                tilt_x: 0.0,
+                tilt_y: 0.0,
+                twist: 0.0,
+                eraser_tip: false,
+                time_ms: s * 8.3,
+            });
+            let now = outline(&buf.wet_points(), &StrokeStyle::default()).points;
+            let tip = *buf.points.last().unwrap();
+            for p in &previous {
+                if (p.x - tip.x).hypot(p.y - tip.y) > 60.0 {
+                    let moved = offset(p, &now);
+                    assert!(moved < 0.05, "sample {i}: drawn ink moved {moved:.2}px");
+                }
+            }
+            previous = now;
+        }
     }
 
     #[test]
