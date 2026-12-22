@@ -8,6 +8,7 @@
 - **Word files keep more.** Pictures, the numbers and bullets of lists, and the rows of tables now come along.
 - **PDFs with a password** open. FreeInk asks for it. The note keeps a copy without the password.
 - **Two fingers move and zoom the page** on a touch screen, and pinching on a touchpad zooms. A hand resting beside the pen does neither.
+- **Search notes without accents.** `bai giang` finds “Bài giảng”.
 - **Safer updates.** If a later version does not run on your computer, FreeInk goes back to this one by itself.
 - **Open files from your folders.** Right-click a PDF and choose **Open with ▸ FreeInk**. On a Mac, double-clicking a `.freeink` file works now, too.
 
@@ -46,6 +47,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - **Tệp Word giữ được nhiều hơn.** Ảnh, số thứ tự, dấu đầu dòng và hàng của bảng nay được giữ lại.
 - **Mở được PDF có mật khẩu.** FreeInk sẽ hỏi mật khẩu. Ghi chú giữ một bản sao không còn mật khẩu.
 - **Dùng hai ngón để di chuyển và phóng to trang** trên màn hình cảm ứng. Trên touchpad, chụm hai ngón để phóng to. Bàn tay đặt cạnh bút không làm trang chạy.
+- **Tìm ghi chú không cần gõ dấu.** Gõ `bai giang` vẫn ra “Bài giảng”.
 - **Cập nhật an toàn hơn.** Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.
 - **Mở tệp ngay từ thư mục.** Bấm chuột phải vào PDF rồi chọn **Mở bằng ▸ FreeInk**. Trên Mac, nay bấm đúp vào tệp `.freeink` cũng mở được.
 - **Nhanh hơn:** FreeInk mở ngay dù có nhiều ghi chú. Với 50 ghi chú, mỗi ghi chú 20 trang, trước đây mất 1,7 giây và 500 MB bộ nhớ, nay còn 0,3 giây và 131 MB. Ghi chú chiếm khoảng một nửa dung lượng sau khi bạn sửa. Trang có nhiều hình, chữ, ảnh bị tẩy một phần không còn làm chậm bút. Mực hiện sớm hơn tới một khung hình khi viết. Xuất mọi trang thành ảnh cũng nhanh hơn.

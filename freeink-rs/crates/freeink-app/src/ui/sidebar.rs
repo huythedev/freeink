@@ -79,6 +79,26 @@ fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     });
 }
 
+/// Lower case and without Vietnamese accents, which few people type in a search.
+fn plain(text: &str) -> String {
+    let without_accent = |c| match c {
+        'à'..='å' | 'ă' | 'ạ'..='ặ' => Some('a'),
+        'è'..='ë' | 'ẹ'..='ệ' => Some('e'),
+        'ì'..='ï' | 'ĩ' | 'ỉ'..='ị' => Some('i'),
+        'ò'..='ö' | 'ơ' | 'ọ'..='ợ' => Some('o'),
+        'ù'..='ü' | 'ũ' | 'ư' | 'ụ'..='ự' => Some('u'),
+        'ý' | 'ỳ'..='ỹ' => Some('y'),
+        'đ' => Some('d'),
+        // Accents that are letters of their own, as in file names from a Mac.
+        '\u{300}'..='\u{36f}' => None,
+        c => Some(c),
+    };
+    text.to_lowercase()
+        .chars()
+        .filter_map(without_accent)
+        .collect()
+}
+
 fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let new = primary(format!("+   {}", app.t("New note")));
     if ui.add_sized([ui.available_width(), 40.], new).clicked() {
@@ -107,7 +127,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             );
         });
     });
-    let q = app.search_query.trim().to_lowercase();
+    let q = plain(app.search_query.trim());
     let mut action = None;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -115,7 +135,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             ui.spacing_mut().item_spacing.y = 4.;
             let mut found = false;
             for (i, note) in app.notes.iter().enumerate() {
-                if !q.is_empty() && !note.title.to_lowercase().contains(&q) {
+                if !q.is_empty() && !plain(&note.title).contains(&q) {
                     continue;
                 }
                 found = true;
@@ -301,4 +321,29 @@ enum SidebarAction {
     Duplicate(usize),
     Rename(usize),
     Delete(usize),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn a_search_needs_no_accents() {
+        let vowels = [
+            ("a", "áàảãạăắằẳẵặâấầẩẫậ"),
+            ("e", "éèẻẽẹêếềểễệ"),
+            ("i", "íìỉĩị"),
+            ("o", "óòỏõọôốồổỗộơớờởỡợ"),
+            ("u", "úùủũụưứừửữự"),
+            ("y", "ýỳỷỹỵ"),
+            ("d", "đ"),
+        ];
+        for (letter, accented) in vowels {
+            let expected = letter.repeat(accented.chars().count());
+            assert_eq!(plain(accented), expected);
+            assert_eq!(plain(&accented.to_uppercase()), expected);
+        }
+        assert_eq!(plain("Ba\u{300}i gia\u{309}ng 1"), "bai giang 1");
+        assert_eq!(plain("Größe 数学 ×÷"), "große 数学 ×÷");
+    }
 }
