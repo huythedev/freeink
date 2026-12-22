@@ -10,6 +10,8 @@ Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [l
 
 Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all four pages. The two screenshots in `assets/` show the native editor. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
+When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all four pages. Browsers can cache those files longer than the HTML.
+
 ## After a release
 
 1. Compare the tags and the published release notes. Add a bilingual article to `changelog.html`, newest first, with a stable ID such as `v1.1.1`. Use the GitHub publication date in UTC. Label source-only tags separately. Move the latest badge and update the homepage announcement and versioned download links in the main branch README.
