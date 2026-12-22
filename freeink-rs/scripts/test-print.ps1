@@ -65,6 +65,7 @@ function Until($what, $check, $seconds = 60) {
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 function Window($check) { $root.FindAll('Children', $all) | Where-Object $check | Select-Object -First 1 }
+# The app fills the screen, and a print window opens over the same place.
 function Front { [Desk]::Click(500, 10); Start-Sleep 1 }
 function Print-Window { Window { $_.Current.Name -eq 'Print test - Print' } }
 # Another window may take the keys, such as the one that offers to install Linux. On a slow computer
@@ -103,7 +104,7 @@ $window = Open-Print-Window 'the print window opens'
 Start-Sleep 3; $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 [void](Until 'the print window closes' { -not (Print-Window) })
 $window = Open-Print-Window 'the print window opens again'
-Start-Sleep 5; $window.SetFocus(); Start-Sleep 1; Picture '2-print-window'
+Start-Sleep 5; Front; Picture '2-print-window'
 
 # The preview starts at the page on the screen, which is the dark one.
 $place = $window.Current.BoundingRectangle
