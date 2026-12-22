@@ -5,7 +5,7 @@ use freeink_core::{
     ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
-use freeink_input::LiveStrokeBuffer;
+use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
 use freeink_io::{
     create_vector_pdf, import_docx_file, import_image_file, load_freeink_file, sanitize_file_name,
     save_library_backup, save_note_file, write_atomic, IoError, NotebookStore, PdfExportOptions,
@@ -194,7 +194,12 @@ pub struct FreeInkApp {
     pub drag_move_last: Option<(f64, f64)>,
     pub drag_move_recorded: bool,
     /// The pointer went down on the canvas and has not been lifted.
-    pub drawing: bool,
+    pub drawing: Option<InputSource>,
+    /// Tool of the gesture in progress: the pen's eraser end overrides `tool`.
+    pub gesture_tool: ActiveTool,
+    pub pen_queue: PenQueue,
+    pub palm: PalmRejector,
+    pub last_sample: Option<PointerEvent>,
     pub text_edit: Option<TextEditSession>,
 
     pub export_modal: ExportModalState,
@@ -238,6 +243,19 @@ impl FreeInkApp {
     pub fn new(cc: &eframe::CreationContext<'_>, startup_files: Vec<PathBuf>) -> Self {
         let app = Self::with_store(NotebookStore::open_default(), startup_files);
         crate::ui::configure(&cc.egui_ctx, &app.resources);
+        #[cfg(windows)]
+        {
+            use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+            if let Ok(RawWindowHandle::Win32(w)) = cc.window_handle().map(|h| h.as_raw()) {
+                // SAFETY: eframe creates the app on the thread that owns this live window.
+                unsafe {
+                    freeink_input::win32::install_pointer_subclass(
+                        w.hwnd.get(),
+                        app.pen_queue.clone(),
+                    )
+                };
+            }
+        }
         app
     }
 
@@ -311,7 +329,11 @@ impl FreeInkApp {
             live_lasso: Vec::new(),
             drag_move_last: None,
             drag_move_recorded: false,
-            drawing: false,
+            drawing: None,
+            gesture_tool: ActiveTool::Pen,
+            pen_queue: PenQueue::default(),
+            palm: PalmRejector::new(500.0),
+            last_sample: None,
             text_edit: None,
             export_modal: ExportModalState {
                 open: false,
@@ -1483,6 +1505,127 @@ mod tests {
         frame(&mut app, vec![button(outside, false)]);
         assert!(app.live_stroke.is_none());
         assert_eq!(strokes(&app).len(), 4);
+    }
+
+    #[test]
+    fn pen_pressure_eraser_and_palm() {
+        use egui::{pos2, Event, PointerButton, Pos2, RawInput, Rect, TouchPhase};
+        use freeink_input::PointerPhase::{self, *};
+        let mut app = app();
+        app.add_note(Note::new("n".into(), "pen", PageTemplate::Blank, 1));
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        let ppp = 1.5;
+        let mut time = 0.0;
+        // One frame. `pen` is (phase, x, pressure, eraser); egui repeats it as a touch.
+        let mut frame = |app: &mut FreeInkApp,
+                         pen: &[(PointerPhase, f64, f64, bool)],
+                         palm: &[(TouchPhase, f32)]| {
+            let mut events = Vec::new();
+            let mut touch = |phase, x| {
+                let pos = pos2(x, 500.);
+                events.push(Event::Touch {
+                    device_id: egui::TouchDeviceId(0),
+                    id: egui::TouchId(0),
+                    phase,
+                    pos,
+                    force: None,
+                });
+                events.push(Event::PointerMoved(pos));
+                if phase != TouchPhase::Move {
+                    events.push(Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: phase == TouchPhase::Start,
+                        modifiers: Default::default(),
+                    });
+                }
+            };
+            for &(phase, x, pressure, eraser_tip) in pen {
+                app.pen_queue.lock().unwrap().push(PointerEvent {
+                    pointer_id: 7,
+                    source: InputSource::Pen,
+                    phase,
+                    x: x * ppp,
+                    y: 500. * ppp,
+                    pressure,
+                    tilt_x: 20.,
+                    tilt_y: -10.,
+                    twist: 0.,
+                    eraser_tip,
+                    time_ms: 0.,
+                });
+                let phase = match phase {
+                    Down => TouchPhase::Start,
+                    Up => TouchPhase::End,
+                    _ => TouchPhase::Move,
+                };
+                touch(phase, x as f32);
+            }
+            for &(phase, x) in palm {
+                touch(phase, x);
+            }
+            time += 0.016;
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1420., 920.))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(ppp as f32);
+            let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+        };
+        frame(&mut app, &[], &[]);
+
+        // Every sample keeps its own pressure and tilt, once, at the right place.
+        frame(&mut app, &[(Hover, 700., 0., false)], &[]);
+        frame(&mut app, &[(Down, 700., 0.1, false)], &[]);
+        let batch = [(Move, 720., 0.4, false), (Move, 740., 0.9, false)];
+        frame(&mut app, &batch, &[]);
+        frame(&mut app, &[(Up, 750., 0., false)], &[]);
+        let Item::Stroke { points, .. } = &app.current_page().items[0] else {
+            panic!("expected a stroke");
+        };
+        let pressures: Vec<f64> = points.iter().map(|p| p.p).collect();
+        assert_eq!(pressures, [0.1, 0.4, 0.9, 0.9]);
+        assert!(points.iter().take(3).all(|p| (p.tx, p.ty) == (20., -10.)));
+        let length = points[3].x - points[0].x;
+        assert!((length - 50. / app.zoom as f64).abs() < 0.01, "{length}");
+
+        // A palm resting next to the pen draws nothing.
+        use TouchPhase::{End, Move as Slide, Start};
+        frame(&mut app, &[(Hover, 700., 0., false)], &[(Start, 900.)]);
+        frame(&mut app, &[], &[(Slide, 950.)]);
+        frame(&mut app, &[], &[(End, 950.)]);
+        assert_eq!(app.current_page().items.len(), 1);
+
+        // A palm that lands first is dropped when the pen touches.
+        for _ in 0..40 {
+            frame(&mut app, &[], &[]);
+        }
+        frame(&mut app, &[], &[(Start, 900.)]);
+        assert_eq!(app.drawing, Some(InputSource::Touch));
+        frame(&mut app, &[(Down, 600., 0.5, false)], &[(Slide, 950.)]);
+        frame(&mut app, &[(Up, 610., 0., false)], &[(End, 950.)]);
+        assert_eq!(app.current_page().items.len(), 2);
+
+        // The eraser end erases with any tool selected, and the tool stays selected.
+        frame(&mut app, &[(Down, 720., 0.5, true)], &[]);
+        frame(&mut app, &[(Up, 720., 0., true)], &[]);
+        assert_eq!(app.current_page().items.len(), 1);
+        assert_eq!(app.tool, ActiveTool::Pen);
+
+        // Fingers still draw when no pen is around.
+        for _ in 0..40 {
+            frame(&mut app, &[], &[]);
+        }
+        frame(&mut app, &[], &[(Start, 900.)]);
+        frame(&mut app, &[], &[(End, 920.)]);
+        assert_eq!(app.current_page().items.len(), 2);
     }
 
     fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {

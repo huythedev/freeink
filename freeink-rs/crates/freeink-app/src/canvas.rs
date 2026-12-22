@@ -4,55 +4,90 @@ use freeink_core::{
     hit_item, item_bounds, move_item, point_in_polygon, Item, Page, ShapeKind, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
-use freeink_input::{InputSource, LiveStrokeBuffer, PointerEvent, PointerPhase};
+use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
 use freeink_render::PageRenderer;
 use std::time::Instant;
 
-/// Primary-button events of this frame in order, with times in ms spread over the frame.
+/// Pointer samples of this frame in window points, with times in ms spread over the frame.
+/// Pen samples come from the platform hook. egui repeats them as touches, which the palm
+/// rejector drops because the pen was just seen.
 /// egui's drag and click states are not used for drawing: a drag only starts after 6 points
 /// or 0.8 s, which loses dots and slow strokes, and they merge everything within a frame.
-fn pointer_events(ctx: &egui::Context) -> Vec<(PointerPhase, Pos2, f64)> {
+fn pointer_events(ctx: &egui::Context, pen: &PenQueue) -> Vec<PointerEvent> {
+    let ppp = f64::from(ctx.pixels_per_point());
+    let mut pen = pen.lock().map(|mut q| q.split_off(0)).unwrap_or_default();
+    for e in &mut pen {
+        e.x /= ppp;
+        e.y /= ppp;
+    }
     ctx.input(|i| {
-        let mut events: Vec<_> = i
+        let touch = |e: &egui::Event| matches!(e, egui::Event::Touch { .. });
+        let source = if i.events.iter().any(touch) {
+            InputSource::Touch
+        } else {
+            InputSource::Mouse
+        };
+        let mut other: Vec<_> = i
             .events
             .iter()
-            .filter_map(|e| match *e {
-                egui::Event::PointerMoved(pos) => Some((PointerPhase::Move, pos, 0.0)),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    ..
-                } => Some((
-                    if pressed {
-                        PointerPhase::Down
-                    } else {
-                        PointerPhase::Up
-                    },
-                    pos,
-                    0.0,
-                )),
-                _ => None,
+            .filter_map(|e| {
+                let (phase, pos) = match *e {
+                    egui::Event::PointerMoved(pos) => (PointerPhase::Move, pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        ..
+                    } => (PointerPhase::Down, pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        ..
+                    } => (PointerPhase::Up, pos),
+                    _ => return None,
+                };
+                Some(PointerEvent {
+                    pointer_id: 0,
+                    source,
+                    phase,
+                    x: f64::from(pos.x),
+                    y: f64::from(pos.y),
+                    pressure: 0.5,
+                    tilt_x: 0.0,
+                    tilt_y: 0.0,
+                    twist: 0.0,
+                    eraser_tip: false,
+                    time_ms: 0.0,
+                })
             })
             .collect();
-        let n = events.len() as f64;
         let span = f64::from(i.unstable_dt.min(0.05));
-        for (k, e) in events.iter_mut().enumerate() {
-            e.2 = (i.time - span * (n - 1.0 - k as f64) / n) * 1000.0;
+        for list in [&mut pen, &mut other] {
+            let n = list.len() as f64;
+            for (k, e) in list.iter_mut().enumerate() {
+                e.time_ms = (i.time - span * (n - 1.0 - k as f64) / n) * 1000.0;
+            }
         }
-        events
+        pen.append(&mut other);
+        pen
     })
 }
 
 impl FreeInkApp {
     /// Feed one pointer sample, in page coordinates, to the active tool.
-    fn tool_sample(&mut self, phase: PointerPhase, px: f64, py: f64, time_ms: f64) {
+    fn tool_sample(&mut self, sample: PointerEvent) {
+        let PointerEvent {
+            phase,
+            x: px,
+            y: py,
+            ..
+        } = sample;
         let p = (px.clamp(0.0, PAGE_W), py.clamp(0.0, PAGE_H));
         let down = phase == PointerPhase::Down;
-        match self.tool {
+        match self.gesture_tool {
             ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
                 if down && p == (px, py) {
-                    self.live_tool = match self.tool {
+                    self.live_tool = match self.gesture_tool {
                         ActiveTool::Pencil => InkTool::Pencil,
                         ActiveTool::Highlighter => InkTool::Highlighter,
                         _ => InkTool::Pen,
@@ -61,17 +96,9 @@ impl FreeInkApp {
                 }
                 if let Some(buf) = &mut self.live_stroke {
                     buf.push(&PointerEvent {
-                        pointer_id: 0,
-                        source: InputSource::Mouse,
-                        phase,
                         x: p.0,
                         y: p.1,
-                        pressure: 0.5,
-                        tilt_x: 0.0,
-                        tilt_y: 0.0,
-                        twist: 0.0,
-                        eraser_tip: false,
-                        time_ms,
+                        ..sample
                     });
                     self.input_count_window += 1;
                 }
@@ -138,9 +165,18 @@ impl FreeInkApp {
         }
     }
 
+    /// Drop what a palm drew before the pen arrived.
+    fn discard_gesture(&mut self) {
+        self.live_stroke = None;
+        self.live_erase_pts.clear();
+        self.live_shape = None;
+        self.live_lasso.clear();
+        self.rebuild_page();
+    }
+
     /// The pointer was lifted: turn the live gesture into page content.
     fn finish_gesture(&mut self, ctx: &egui::Context) {
-        self.drawing = false;
+        self.drawing = None;
         if let Some(mut buf) = self.live_stroke.take() {
             let pts = buf.finalize();
             if !pts.is_empty() {
@@ -358,7 +394,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     i.pointer.hover_pos(),
                 )
             });
-            let panning = (app.tool == ActiveTool::Hand || space) && !app.drawing;
+            let panning = (app.tool == ActiveTool::Hand || space) && app.drawing.is_none();
             let before = (app.pan, app.zoom);
             if resp.hovered() && ctrl && scroll.y != 0.0 {
                 let anchor = pointer.unwrap_or(avail.center()) - avail.min;
@@ -373,7 +409,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let moved = before != (app.pan, app.zoom);
             app.clamp_pan();
             // The current page follows scrolling, but never while something is in progress on it.
-            if moved && !app.drawing && app.text_edit.is_none() {
+            if moved && app.drawing.is_none() && app.text_edit.is_none() {
                 app.select_page(app.page_at(avail.height() / 2.0));
                 ctx.request_repaint();
             }
@@ -395,34 +431,57 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .any(|l| l.order == egui::Order::Foreground)
             });
             let mut sampled = false;
-            for (phase, pos, time_ms) in pointer_events(ctx) {
-                if phase == PointerPhase::Down {
-                    if app.drawing {
+            for sample in pointer_events(ctx, &app.pen_queue) {
+                let accepted = app.palm.should_accept(&sample);
+                let pos = Pos2::new(sample.x as f32, sample.y as f32);
+                if sample.phase == PointerPhase::Down {
+                    if !accepted {
+                        continue;
+                    }
+                    if app.drawing == Some(InputSource::Touch) && sample.source == InputSource::Pen
+                    {
+                        app.discard_gesture();
+                    }
+                    if app.drawing.is_some() {
                         app.finish_gesture(ctx); // its release never arrived
                     }
                     let on_canvas = avail.contains(pos)
                         && ctx
                             .layer_id_at(pos)
                             .is_none_or(|layer| layer == ui.layer_id());
-                    if panning || popup_open || !on_canvas {
+                    if (panning && !sample.eraser_tip) || popup_open || !on_canvas {
                         continue;
                     }
                     // Drawing goes to the page that was pressed.
                     app.select_page(app.page_at(pos.y - avail.top()));
-                    if app.tool == ActiveTool::Text {
+                    app.gesture_tool = if sample.eraser_tip {
+                        app.last_eraser
+                    } else {
+                        app.tool
+                    };
+                    if app.gesture_tool == ActiveTool::Text {
                         continue;
                     }
                     app.commit_text_edit();
-                    app.drawing = true;
+                    app.drawing = Some(sample.source);
                 }
-                if !app.drawing {
+                if app.drawing != Some(sample.source) {
+                    continue;
+                }
+                if sample.phase == PointerPhase::Hover {
+                    app.finish_gesture(ctx); // the pen left without a release
                     continue;
                 }
                 app.prepare_page(ctx, app.current_page_idx);
-                let at = (pos - rect_of(app.current_page_idx).min) / app.zoom;
-                app.tool_sample(phase, at.x as f64, at.y as f64, time_ms);
+                let page = rect_of(app.current_page_idx).min;
+                app.tool_sample(PointerEvent {
+                    x: (sample.x - f64::from(page.x)) / f64::from(app.zoom),
+                    y: (sample.y - f64::from(page.y)) / f64::from(app.zoom),
+                    ..sample
+                });
+                app.last_sample = Some(sample);
                 sampled = true;
-                if phase == PointerPhase::Up {
+                if sample.phase == PointerPhase::Up {
                     app.finish_gesture(ctx);
                 }
             }
@@ -455,7 +514,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
             if let Some(pos) = resp
                 .interact_pointer_pos()
-                .filter(|_| app.tool == ActiveTool::Text && !panning && resp.clicked())
+                .filter(|_| app.tool == ActiveTool::Text && !panning && !sampled && resp.clicked())
             {
                 let px = ((pos.x - page_rect.left()) / app.zoom) as f64;
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
@@ -646,6 +705,12 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ui.monospace(format!("Wet:   {:5} us", app.wet_draw_us));
                             ui.monospace(format!("Input: {:5.1} Hz", app.input_hz));
                             ui.monospace(format!("Pages: {:5}", app.views.len()));
+                            if let Some(s) = app.last_sample {
+                                let tip = if s.eraser_tip { " eraser" } else { "" };
+                                ui.monospace(format!("From:  {:?}{tip}", s.source));
+                                ui.monospace(format!("Force: {:5.2}", s.pressure));
+                                ui.monospace(format!("Tilt:  {:.0}, {:.0}", s.tilt_x, s.tilt_y));
+                            }
                         });
                     });
             }

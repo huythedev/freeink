@@ -5,6 +5,7 @@
 //! history retrieval at 240Hz+.
 
 use freeink_ink::{append_sample, clamp, InkTool, RawSample};
+use std::sync::{Arc, Mutex};
 
 #[cfg(windows)]
 pub mod win32;
@@ -18,6 +19,8 @@ pub enum InputSource {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerPhase {
+    /// In range of the tablet but not touching.
+    Hover,
     Down,
     Move,
     Up,
@@ -38,6 +41,9 @@ pub struct PointerEvent {
     pub eraser_tip: bool,
     pub time_ms: f64,
 }
+
+/// Pen samples in physical window pixels, filled by the platform hook (Windows only).
+pub type PenQueue = Arc<Mutex<Vec<PointerEvent>>>;
 
 /// EMA velocity-to-pressure curve for mouse/touch so strokes feel organic
 /// instead of uniform plastic tubes.
@@ -267,6 +273,20 @@ mod tests {
             ..touch
         }));
         assert!(pr.should_accept(&late_touch));
+        // A hovering pen keeps the palm out, but not for ever after it leaves.
+        assert!(pr.should_accept(&PointerEvent {
+            phase: PointerPhase::Hover,
+            time_ms: 600.0,
+            ..pen_down
+        }));
+        assert!(!pr.should_accept(&PointerEvent {
+            time_ms: 700.0,
+            ..touch
+        }));
+        assert!(pr.should_accept(&PointerEvent {
+            time_ms: 900.0,
+            ..touch
+        }));
     }
 
     #[test]
