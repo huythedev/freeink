@@ -2,8 +2,8 @@
 
 use freeink_core::{parse_page_range, tr_message, Page};
 use freeink_io::{create_vector_pdf, write_atomic, PdfExportOptions};
-use freeink_render::{render_page_export, ExportBackground, ExportImageFormat};
-use std::path::PathBuf;
+use freeink_render::{render_page_export, ExportBackground, ExportImageFormat, RenderResources};
+use std::path::{Path, PathBuf};
 
 use super::{doc_stem, FreeInkApp};
 
@@ -46,6 +46,54 @@ pub struct ExportModalState {
     pub img_scale: f32,
     pub img_bg: ExportBackground,
     pub freeink_scope: FreeInkScope,
+}
+
+/// A file for each page, with names that are still free: the system does not ask before
+/// something in a chosen folder is replaced.
+fn image_files(dir: &Path, stem: &str, page: &str, ext: &str, count: usize) -> Vec<PathBuf> {
+    let mut round = 1;
+    loop {
+        let mark = match round {
+            1 => String::new(),
+            _ => format!(" ({round})"),
+        };
+        let name = |i| dir.join(format!("{stem}{mark} - {page} {i}.{ext}"));
+        let files: Vec<_> = (1..=count).map(name).collect();
+        if !files.iter().any(|file| file.exists()) {
+            return files;
+        }
+        round += 1;
+    }
+}
+
+/// Write each page to its file, many at the same time.
+fn export_images(
+    pages: &[Page],
+    files: &[PathBuf],
+    scale: f32,
+    background: ExportBackground,
+    format: ExportImageFormat,
+) -> Result<(), String> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let share = pages.len().div_ceil(threads).max(1);
+    let export = |pages: &[Page], files: &[PathBuf]| {
+        let mut resources = RenderResources::new();
+        pages.iter().zip(files).try_for_each(|(page, file)| {
+            let bytes = render_page_export(page, scale, background, format, &mut resources)?;
+            write_atomic(file, &bytes).map_err(|e| e.to_string())
+        })
+    };
+    std::thread::scope(|scope| {
+        let parts = pages.chunks(share).zip(files.chunks(share));
+        let jobs: Vec<_> = parts
+            .map(|(pages, files)| scope.spawn(move || export(pages, files)))
+            .collect();
+        // Wait for all of them, also after an error.
+        jobs.into_iter()
+            .map(|job| job.join())
+            .map(|end| end.unwrap_or_else(|_| Err("Could not draw the page".into())))
+            .fold(Ok(()), Result::and)
+    })
 }
 
 impl FreeInkApp {
@@ -127,14 +175,8 @@ impl FreeInkApp {
                 };
                 let scale = self.export_modal.img_scale;
                 let bg = self.export_modal.img_bg;
-                let indices: Vec<usize> =
-                    if total > 1 && self.export_modal.img_scope == ImageScope::All {
-                        (0..total).collect()
-                    } else {
-                        vec![self.current_page_idx.min(total - 1)]
-                    };
-                if indices.len() == 1 {
-                    let i = indices[0];
+                if total == 1 || self.export_modal.img_scope == ImageScope::Current {
+                    let i = self.current_page_idx.min(total - 1);
                     let default_name = if total > 1 {
                         format!("{stem} - {} {}.{ext}", self.t("page"), i + 1)
                     } else {
@@ -175,36 +217,16 @@ impl FreeInkApp {
                     let Some(dir) = rfd::FileDialog::new().pick_folder() else {
                         return;
                     };
-                    let mut first: Option<PathBuf> = None;
-                    for i in &indices {
-                        let target =
-                            dir.join(format!("{stem} - {} {}.{ext}", self.t("page"), i + 1));
-                        match render_page_export(
-                            &note.pages[*i],
-                            scale,
-                            bg,
-                            fmt,
-                            &mut self.resources,
-                        )
-                        .and_then(|b| write_atomic(&target, &b).map_err(|e| e.to_string()))
-                        {
-                            Ok(()) => {
-                                if first.is_none() {
-                                    first = Some(target);
-                                }
-                            }
-                            Err(e) => {
-                                self.show_toast(e, None, None);
-                                return;
-                            }
+                    let files = image_files(&dir, &stem, &self.t("page"), ext, total);
+                    let first = files.first().cloned();
+                    match export_images(&note.pages, &files, scale, bg, fmt) {
+                        Ok(()) => {
+                            self.export_modal.open = false;
+                            let message = self.tf("Exported {count} images", "count", total);
+                            self.show_toast(message, first, None);
                         }
+                        Err(e) => self.show_toast(e, None, None),
                     }
-                    self.export_modal.open = false;
-                    self.show_toast(
-                        self.tf("Exported {count} images", "count", indices.len()),
-                        first,
-                        None,
-                    );
                 }
             }
             ExportTab::FreeInk => {
@@ -217,36 +239,33 @@ impl FreeInkApp {
             }
         }
     }
+}
 
-    pub fn copy_current_page_image(&mut self) {
-        let page = self.current_page().clone();
-        let scale = self.export_modal.img_scale;
-        let bg = self.export_modal.img_bg;
-        match render_page_export(
-            &page,
-            scale,
-            bg,
-            ExportImageFormat::Png,
-            &mut self.resources,
-        ) {
-            Ok(bytes) => {
-                if let Ok(img) = image::load_from_memory(&bytes) {
-                    let rgba = img.to_rgba8();
-                    let data = arboard::ImageData {
-                        width: rgba.width() as usize,
-                        height: rgba.height() as usize,
-                        bytes: std::borrow::Cow::Owned(rgba.into_raw()),
-                    };
-                    if let Ok(mut cb) = arboard::Clipboard::new() {
-                        if cb.set_image(data).is_ok() {
-                            self.show_toast(self.t("Page copied to clipboard"), None, None);
-                            return;
-                        }
-                    }
-                }
-                self.show_toast("Clipboard copy failed", None, None);
-            }
-            Err(e) => self.show_toast(e, None, None),
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use freeink_core::PageTemplate;
+
+    #[test]
+    fn every_page_becomes_a_picture_and_nothing_is_replaced() {
+        let dir = std::env::temp_dir().join(format!("freeink-images-{}", super::super::new_id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut pages = vec![Page::new(PageTemplate::Blank); 40];
+        pages[31].template = PageTemplate::Dark;
+        let export = || {
+            let files = image_files(&dir, "Bài 1", "trang", "png", pages.len());
+            let (paper, png) = (ExportBackground::Paper, ExportImageFormat::Png);
+            export_images(&pages, &files, 0.5, paper, png).unwrap();
+            files
+        };
+        let files = export();
+        assert_eq!(files[31], dir.join("Bài 1 - trang 32.png"));
+        for (i, file) in files.iter().enumerate() {
+            let corner = image::open(file).unwrap().to_rgb8().get_pixel(5, 5).0;
+            assert_eq!(corner != [255; 3], i == 31, "page {i}");
         }
+        assert_eq!(export()[0], dir.join("Bài 1 (2) - trang 1.png"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 80);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
