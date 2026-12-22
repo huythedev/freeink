@@ -2,17 +2,18 @@
 
 Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-source notebook for Windows and Mac. It saves your work locally and works offline without an account.
 
-**[Download for Windows](https://github.com/huythedev/freeink/releases/download/v1.2.0/FreeInk-1.2.0-setup.exe) · [Download for Mac](https://github.com/huythedev/freeink/releases/download/v1.2.0/FreeInk-1.2.0-rust-macos-arm64.pkg) · [User guide](https://huythedev.com/freeink/guide.html?lang=en) · [Hướng dẫn tiếng Việt](https://huythedev.com/freeink/guide.html?lang=vi)**
+**[Download for Windows](https://github.com/huythedev/freeink/releases/download/v1.3.0/FreeInk-1.3.0-setup.exe) · [Download for Mac](https://github.com/huythedev/freeink/releases/download/v1.3.0/FreeInk-1.3.0-rust-macos-arm64.pkg) · [User guide](https://huythedev.com/freeink/guide.html?lang=en) · [Hướng dẫn tiếng Việt](https://huythedev.com/freeink/guide.html?lang=vi)**
 
 [![A physics notebook in FreeInk with handwriting, highlighted text and a diagram](https://raw.githubusercontent.com/huythedev/freeink/gh-pages/assets/freeink-editor.png)](https://huythedev.com/freeink/#preview)
 
 - **Write and sketch.** Use a pressure-sensitive pen, highlight a passage or move a diagram with the lasso.
 - **Work on a PDF.** Add ink and export a copy that keeps the original text and vector graphics.
-- **Keep an editable copy.** Save a `.freeink` file or back up every notebook before switching computers.
+- **Print with a preview.** Choose the pages, the paper and the printer. Wide pages turn by themselves.
+- **Keep your notes safe.** FreeInk copies all notes once a day and opens the newest copy if the library is damaged. To switch computers, save a `.freeink` file or back up every notebook.
 
-## Get started with [FreeInk 1.2.0](https://github.com/huythedev/freeink/releases/tag/v1.2.0)
+## Get started with [FreeInk 1.3.0](https://github.com/huythedev/freeink/releases/tag/v1.3.0)
 
-On Windows 10/11 x64, run the installer. To use FreeInk without installing it, open the [portable EXE](https://github.com/huythedev/freeink/releases/download/v1.2.0/FreeInk-1.2.0-rust-windows-x64.exe). On a Mac with Apple silicon, install the PKG. The current downloads are [unsigned](docs/CODE-SIGNING.md).
+On Windows 10/11 x64, run the installer. To use FreeInk without installing it, open the [portable EXE](https://github.com/huythedev/freeink/releases/download/v1.3.0/FreeInk-1.3.0-rust-windows-x64.exe). On a Mac with Apple silicon, install the PKG. The current downloads are [unsigned](docs/CODE-SIGNING.md).
 
 Already using FreeInk? [Move your notes from an older version](https://huythedev.com/freeink/upgrade.html) or [see what changed](https://huythedev.com/freeink/changelog.html).
 
