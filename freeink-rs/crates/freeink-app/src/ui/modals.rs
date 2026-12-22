@@ -390,7 +390,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                             ("Ctrl + P", "Print"),
                             ("Ctrl + Z / Ctrl + Shift + Z", "Undo / Redo"),
                             ("Ctrl + A / Ctrl + D", "Select all / Duplicate"),
-                            ("Ctrl + V", "Paste picture"),
+                            ("Ctrl + C / X / V", "Copy / Cut / Paste"),
                             ("Ctrl + Enter", "Finish typing"),
                             ("Ctrl + N", "New note"),
                             ("Delete", "Delete selection"),

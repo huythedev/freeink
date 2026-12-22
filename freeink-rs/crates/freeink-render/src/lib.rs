@@ -87,6 +87,13 @@ pub fn render_page(
     Ok(pixmap)
 }
 
+/// Red, green, blue and alpha of every dot, as other programs want them.
+pub fn pixels(pixmap: &Pixmap) -> Vec<u8> {
+    let dots = pixmap.pixels().iter().map(|dot| dot.demultiply());
+    dots.flat_map(|d| [d.red(), d.green(), d.blue(), d.alpha()])
+        .collect()
+}
+
 /// Export a page as PNG or JPEG bytes with selectable background (`Paper` / `White` / `Transparent`).
 pub fn render_page_export(
     page: &Page,
@@ -106,14 +113,9 @@ pub fn render_page_export(
     let mut out = Cursor::new(Vec::new());
     match format {
         ExportImageFormat::Png => {
-            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-            for px in pixmap.pixels() {
-                let d = px.demultiply();
-                rgba.extend_from_slice(&[d.red(), d.green(), d.blue(), d.alpha()]);
-            }
             image::write_buffer_with_format(
                 &mut out,
-                &rgba,
+                &pixels(&pixmap),
                 w,
                 h,
                 ColorType::Rgba8,

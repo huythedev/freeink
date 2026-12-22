@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 mod backup;
+mod clipboard;
 mod export;
 mod files;
 mod items;
@@ -139,6 +140,7 @@ pub struct FreeInkApp {
     pub live_erase_pts: Vec<RawSample>,
     pub live_shape: Option<((f64, f64), (f64, f64))>,
     pub live_lasso: Vec<(f64, f64)>,
+    pub copied: Option<clipboard::Copied>,
     /// Moving or resizing the selection.
     pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
@@ -340,6 +342,7 @@ impl FreeInkApp {
             live_erase_pts: Vec::new(),
             live_shape: None,
             live_lasso: Vec::new(),
+            copied: None,
             drag: None,
             drawing: None,
             erased: false,

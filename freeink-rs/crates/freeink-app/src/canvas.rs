@@ -85,6 +85,9 @@ impl FreeInkApp {
                         if ui.button(self.t("To back")).clicked() {
                             self.layer_selection(false);
                         }
+                        if ui.button(self.t("Copy")).clicked() {
+                            self.copy_selection();
+                        }
                         if ui.button(self.t("Duplicate")).clicked() {
                             self.duplicate_selection();
                         }

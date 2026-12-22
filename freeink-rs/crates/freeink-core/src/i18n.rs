@@ -248,6 +248,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Supported: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF" => "Hỗ trợ: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF",
         "Exported \"{file}\"" => "Đã xuất \"{file}\"",
         "Exported {count} images" => "Đã xuất {count} ảnh",
+        "Could not draw the page" => "Không thể vẽ trang này",
         "Clipboard copy failed" => "Không thể sao chép vào bộ nhớ tạm",
         "FreeInk {version} did not start here. Your previous version is back." => {
             "FreeInk {version} không khởi động được trên máy này. Đã quay về bản trước đó."
@@ -270,7 +271,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Zoom in / Zoom out / 100%" => "Phóng to / Thu nhỏ / 100%",
         "Previous page / Next page" => "Trang trước / Trang sau",
         "First page / Last page" => "Trang đầu / Trang cuối",
-        "Paste picture" => "Dán ảnh",
+        "Copy" => "Sao chép",
+        "Copy / Cut / Paste" => "Sao chép / Cắt / Dán",
+        "Copied · {mod}+V to paste" => "Đã sao chép · {mod}+V để dán",
         "Select all / Duplicate" => "Chọn tất cả / Nhân bản",
         "Finish typing" => "Nhập xong văn bản",
         "I/O error" => "Lỗi đọc hoặc ghi tệp",

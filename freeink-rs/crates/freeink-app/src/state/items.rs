@@ -6,7 +6,7 @@ use freeink_core::{
     Item, ResizeHandle, PAGE_W,
 };
 use freeink_ink::RawSample;
-use freeink_io::{import_image_rgba, ImportedImage};
+use freeink_io::ImportedImage;
 use std::sync::Arc;
 
 use super::{new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
@@ -177,19 +177,27 @@ impl FreeInkApp {
 
     /// Bounds around the selected items.
     pub fn selection_bounds(&self) -> Option<BoxRect> {
+        self.bounds_of(&self.selected_items())
+    }
+
+    pub fn selected_items(&self) -> Vec<Arc<Item>> {
         let items = self.current_page().items.iter();
-        items
-            .filter(|it| is_selected(&self.selection, it))
-            .map(|it| self.bounds(it))
-            .reduce(|a, b| {
-                let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-                BoxRect {
-                    x,
-                    y,
-                    w: (a.x + a.w).max(b.x + b.w) - x,
-                    h: (a.y + a.h).max(b.y + b.h) - y,
-                }
-            })
+        let selected = items.filter(|it| is_selected(&self.selection, it));
+        selected.cloned().collect()
+    }
+
+    /// Bounds around several items.
+    pub fn bounds_of(&self, items: &[Arc<Item>]) -> Option<BoxRect> {
+        let boxes = items.iter().map(|it| self.bounds(it));
+        boxes.reduce(|a, b| {
+            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+            BoxRect {
+                x,
+                y,
+                w: (a.x + a.w).max(b.x + b.w) - x,
+                h: (a.y + a.h).max(b.y + b.h) - y,
+            }
+        })
     }
 
     /// The selection is a single image, which can be resized.
@@ -290,20 +298,26 @@ impl FreeInkApp {
         let Some(b) = self.selection_bounds() else {
             return;
         };
-        let page = self.current_page();
-        // Back into the page at its edges.
+        let (dx, dy) = self.next_to(b);
+        self.add_copies(&self.selected_items(), dx, dy);
+    }
+
+    /// How far a copy goes from the box it was in: a little, and back into the page at its edges.
+    pub fn next_to(&self, b: BoxRect) -> (f64, f64) {
         let step = |end: f64, limit: f64| if end + 18.0 > limit { -18.0 } else { 18.0 };
-        let (dx, dy) = (step(b.x + b.w, PAGE_W), step(b.y + b.h, page.height()));
-        let selected = page.items.iter();
-        let copies: Vec<Item> = selected
-            .filter(|it| is_selected(&self.selection, it))
-            .map(|it| {
-                let mut copy = Item::clone(it);
-                copy.set_id(Some(new_id()));
-                move_item(&mut copy, dx, dy);
-                copy
-            })
-            .collect();
+        let height = self.current_page().height();
+        (step(b.x + b.w, PAGE_W), step(b.y + b.h, height))
+    }
+
+    /// Put copies of these items on the page, moved by `dx` and `dy`, and select them.
+    pub fn add_copies(&mut self, items: &[Arc<Item>], dx: f64, dy: f64) {
+        let copy = |it: &Arc<Item>| {
+            let mut copy = Item::clone(it);
+            copy.set_id(Some(new_id()));
+            move_item(&mut copy, dx, dy);
+            copy
+        };
+        let copies: Vec<Item> = items.iter().map(copy).collect();
         self.push_history();
         let ids = copies.iter().filter_map(|it| it.id());
         self.selection = ids.map(String::from).collect();
@@ -325,16 +339,15 @@ impl FreeInkApp {
         self.rebuild_page();
     }
 
-    /// Place an image in the middle of the visible part of the page, ready to move or resize.
-    pub fn insert_image(&mut self, img: ImportedImage) {
-        self.commit_text_edit();
+    /// The part of the current page that is on screen, over its whole width.
+    pub fn visible_part(&self) -> BoxRect {
         let zoom = self.zoom as f64;
         let top = -(self.pan.y + PAGE_MARGIN) as f64 / zoom
             - self.page_top(self.current_page_idx) as f64 / zoom;
         let page_height = self.current_page().height();
         let bottom = (top + self.view_size.y as f64 / zoom).min(page_height);
         let top = top.max(0.0);
-        let view = BoxRect {
+        BoxRect {
             x: 0.0,
             y: top,
             w: PAGE_W,
@@ -343,7 +356,14 @@ impl FreeInkApp {
             } else {
                 page_height
             },
-        };
+        }
+    }
+
+    /// Place an image in the middle of the visible part of the page, ready to move or resize.
+    pub fn insert_image(&mut self, img: ImportedImage) {
+        self.commit_text_edit();
+        let page_height = self.current_page().height();
+        let view = self.visible_part();
         let place = |n| freeink_core::place_image(img.w as f64, img.h as f64, view, page_height, n);
         let mut rect = place(0.0);
         // Not exactly on top of an earlier one.
@@ -375,26 +395,6 @@ impl FreeInkApp {
         self.mark_changed();
         self.rebuild_page();
         self.show_toast(self.t("Image inserted"), None, None);
-    }
-
-    /// Insert the picture, or the copied picture files, on the clipboard.
-    pub fn paste_image(&mut self) {
-        let Ok(mut clipboard) = arboard::Clipboard::new() else {
-            return;
-        };
-        if let Ok(files) = clipboard.get().file_list() {
-            for path in files {
-                self.import_path(&path);
-            }
-            return;
-        }
-        match clipboard.get_image() {
-            Ok(img) => match import_image_rgba(img.width, img.height, img.bytes.into_owned()) {
-                Ok(img) => self.insert_image(img),
-                Err(e) => self.show_toast(e.to_string(), None, None),
-            },
-            Err(_) => self.show_toast(self.t("There is no picture to paste"), None, None),
-        }
     }
 
     pub fn commit_text_edit(&mut self) {

@@ -43,7 +43,7 @@ impl eframe::App for FreeInkApp {
         }
 
         if self.paste_requested(ctx) && !dialog_open && !wants_kb {
-            self.paste_image();
+            self.paste();
         }
         let print = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::P));
         if print && !dialog_open && self.drawing.is_none() {
@@ -160,6 +160,10 @@ impl FreeInkApp {
             self.select_all();
         } else if i.modifiers.command && i.key_pressed(egui::Key::D) {
             self.duplicate_selection();
+        } else if i.events.contains(&egui::Event::Copy) {
+            self.copy_selection();
+        } else if i.events.contains(&egui::Event::Cut) {
+            self.cut_selection();
         } else if i.modifiers.command || i.modifiers.alt {
             // Other combinations are not tools.
         } else if i.key_pressed(egui::Key::PageDown) {

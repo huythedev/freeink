@@ -56,6 +56,7 @@ struct Monkey {
     size: Vec2,
     time: f64,
     down: bool,
+    copied: Vec<std::sync::Arc<Item>>,
     log: Vec<String>,
 }
 
@@ -243,12 +244,14 @@ impl Monkey {
                 }
             }
             29 | 30 => {
-                let action = self.random.next(4);
+                let action = self.random.next(7);
                 self.log.push(format!("page action {action}"));
                 match action {
                     0 => self.app.duplicate_page(),
                     1 => self.app.clear_page(),
                     2 => self.app.delete_page(),
+                    3 => self.copied = self.app.selected_items(),
+                    4 | 5 => self.app.paste_items(&self.copied),
                     _ => self.app.push_history(), // nothing changes after it
                 }
             }
@@ -366,6 +369,7 @@ fn use_at_random(on_pdf: bool) {
             size: vec2(1420., 920.),
             time: 0.,
             down: false,
+            copied: Vec::new(),
             log: Vec::new(),
         };
         if on_pdf {
