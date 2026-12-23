@@ -696,12 +696,14 @@ fn docx_lists_keep_their_numbers_and_tables_their_rows() {
     let long = "layout ".repeat(50);
     let old_list =
         r#"<w:pPrChange><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:pPrChange>"#;
+    let moved = in_list(1, 0, "").replace("</w:pPr>", "<w:rPr><w:moveFrom/></w:rPr></w:pPr>");
     let body = [
         in_list(1, 0, "four"),
         in_list(1, 1, "a"),
         in_list(1, 1, "b"),
         in_list(1, 2, "nine"),
         in_list(1, 0, ""), // takes the five
+        moved,
         in_list(1, 0, "six"),
         in_list(1, 1, "again"),
         in_list(2, 0, "one"),
@@ -802,7 +804,29 @@ fn docx_formulas_become_text() {
     let choice = part("eqArr", &(e("−x, &amp;x&lt;0") + &e("x, &amp;x≥0")));
     let new_line = "<m:r><w:br/></m:r>";
     let was = format!("<w:del>{}</w:del><w:ins>{}</w:ins>", run("2"), run("3"));
+    let function =
+        |name: &str, inside: &str| part("func", &(part("fName", &run(name)) + &part("e", inside)));
+    let before = |sup: &str, sub: &str, text: &str| {
+        let small = part("sub", &run(sub)) + &part("sup", &run(sup));
+        part("sPre", &(small + &e(text)))
+    };
+    let third = part("rad", &(part("deg", &run("3")) + &e("x")));
+    let bars = "<m:bar><m:e>".repeat(24) + &run("AB") + &"</m:e></m:bar>".repeat(24);
+    let word = r#"<m:r><w:t>x</w:t><w:noBreakHyphen/><w:t>1</w:t></m:r>"#;
     let cases = [
+        (run("3") + &before("1", "0", "n"), "3 ¹₀n"),
+        (before("A", "Z", "X"), "^A_Z X"),
+        (part("d", &e("x+1")) + &third, "(x+1) ³√x"),
+        (run("x·") + &third, "x·³√x"),
+        (
+            run("x") + &function("sin", &run("x")) + &function("cos", &run("y")),
+            "x sin x cos y",
+        ),
+        (function("cos²", &half) + &run("/3"), "cos² (1/2)/3"),
+        (run("1/") + &half + &run("/3"), "1/(1/2)/3"),
+        (half.clone() + &run("!"), "(1/2)!"),
+        (bars, "A\u{332}B\u{332}"),
+        (word.into(), "x-1"),
         // What would look like other numbers or another formula.
         (run("2") + &half, "2 1/2"),
         (half.clone() + &half + &run("5"), "1/2 1/2 5"),
@@ -873,13 +897,16 @@ fn docx_formulas_keep_their_lines_and_pictures() {
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
     zip.start_file("word/document.xml", SimpleFileOptions::default())
         .unwrap();
-    zip.write_all(format!("<w:p>{}</w:p>", body.concat()).as_bytes())
-        .unwrap();
+    // The last one is in no paragraph.
+    let body = format!("<w:p>{}</w:p>{}", body.concat(), formula(&run("z=2")));
+    zip.write_all(body.as_bytes()).unwrap();
     zip.finish().unwrap();
     let (note, missing) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert_eq!((note.pages[0].items.len(), missing), (1, 1));
-    assert!(matches!(&*note.pages[0].items[0], Item::Text { text, .. } if text == "x=1\ny="));
+    assert_eq!((note.pages[0].items.len(), missing), (2, 1));
+    for (item, wanted) in note.pages[0].items.iter().zip(["x=1\ny=", "z=2"]) {
+        assert!(matches!(&**item, Item::Text { text, .. } if text == wanted));
+    }
 }
 
 #[test]

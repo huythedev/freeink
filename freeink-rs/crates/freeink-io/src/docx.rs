@@ -339,6 +339,8 @@ struct Paragraph<'a> {
     list: Option<Place>,
     /// It names its list, or none, itself. That counts more than its style, also if it comes first.
     own_list: bool,
+    /// Its end was deleted or moved away.
+    gone: bool,
     lists: &'a mut Lists,
     /// The cells so far of the table row around it.
     row: Option<Vec<Vec<Block>>>,
@@ -377,7 +379,9 @@ impl Paragraph<'_> {
     fn end(&mut self) {
         self.finish();
         // An empty one has a number, too.
-        self.list.take().map(|place| self.lists.next(place));
+        let list = self.list.take().filter(|_| !self.gone);
+        list.map(|place| self.lists.next(place));
+        self.gone = false;
         self.heading = false;
         self.own_list = false;
     }
@@ -419,6 +423,7 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
         heading: false,
         list: None,
         own_list: false,
+        gone: false,
         lists,
         row: None,
     };
@@ -434,6 +439,9 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
             Event::Start(e) if is_left_out(&e) => {
                 let end = e.to_end().into_owned();
                 reader.read_to_end(end.name()).map_err(malformed)?;
+            }
+            Event::Empty(e) if matches!(e.name().as_ref(), "w:del" | "w:moveFrom") => {
+                now.gone = depth > 0;
             }
             Event::Start(e) if e.name().as_ref() == "w:p" => {
                 now.end();
@@ -456,7 +464,7 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                     now.end_row();
                 }
             }
-            Event::Start(e) if e.name().as_ref() == "m:oMath" && depth > 0 => {
+            Event::Start(e) if e.name().as_ref() == "m:oMath" => {
                 let (text, pictures) = formulas::read(&mut reader)?;
                 now.text.push_str(&text);
                 if formula_lines {
@@ -465,6 +473,9 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                 for id in pictures {
                     now.finish();
                     now.add(Block::Picture { id, width: None });
+                }
+                if depth == 0 {
+                    now.end();
                 }
             }
             Event::Start(e) if e.name().as_ref() == "m:oMathPara" => formula_lines = true,
