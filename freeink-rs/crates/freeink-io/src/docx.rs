@@ -329,6 +329,8 @@ struct Paragraph<'a> {
     heading: bool,
     /// Its list, until its number was used.
     list: Option<Place>,
+    /// It names its list, or none, itself. That counts more than its style, also if it comes first.
+    own_list: bool,
     lists: &'a mut Lists,
     /// The cells so far of the table row around it.
     row: Option<Vec<Vec<Block>>>,
@@ -369,6 +371,7 @@ impl Paragraph<'_> {
         // An empty one has a number, too.
         self.list.take().map(|place| self.lists.next(place));
         self.heading = false;
+        self.own_list = false;
     }
 
     /// A row of a table becomes one line. One with pictures or much text is there for the
@@ -407,6 +410,7 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
         text: String::new(),
         heading: false,
         list: None,
+        own_list: false,
         lists,
         row: None,
     };
@@ -461,7 +465,9 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                     now.heading |= styles.headings.contains(&style)
                         || style.starts_with("Heading")
                         || style == "Title";
-                    now.list = styles.lists.get(&style).cloned();
+                    if !now.own_list {
+                        now.list = styles.lists.get(&style).cloned();
+                    }
                 }
                 "w:numPr" => level = 0,
                 "w:ilvl" => level = lists::depth(&attribute(&e, "w:val").unwrap_or_default()),
@@ -469,6 +475,7 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                     // List 0 takes a paragraph out of the list of its style.
                     let id = attribute(&e, "w:val").filter(|id| id != "0");
                     now.list = id.map(|id| (id, level));
+                    now.own_list = true;
                 }
                 "wp:extent" => {
                     let size = attribute(&e, "cx").and_then(|cx| cx.parse::<f64>().ok());

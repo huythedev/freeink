@@ -32,7 +32,7 @@ pub fn import_pdf_file(path: &Path, password: &str) -> Result<Note, IoError> {
     let source = load(&data)?;
     let ids: Vec<ObjectId> = source.page_iter().collect();
     let lost = |(info, &id): (&PdfPageInfo, &ObjectId)| {
-        source.get_page_content(id).len() < info.content / 2
+        source.get_dictionary(id).is_err() || source.get_page_content(id).len() < info.content / 2
     };
     if ids.len() != infos.len() || infos.iter().zip(&ids).any(lost) {
         return Err(IoError::Pdf(
@@ -135,6 +135,7 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
     let mut sources = BTreeMap::new();
     let mut used = BTreeSet::new();
     let mut kids: Vec<Object> = Vec::with_capacity(pages.len());
+    let mut finished = Vec::with_capacity(pages.len());
 
     for (page, &ink_page) in pages.iter().zip(&ink_pages) {
         let Some(pdf) = &page.pdf else {
@@ -207,7 +208,12 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
 
             let mut resources = dict(&out, original.get(b"Resources").ok());
             let mut drawings = dict(&out, resources.get(b"XObject").ok());
-            drawings.set("FreeInkInk", content);
+            // An earlier export has the ink of that time under this name.
+            let mut name = String::from("FreeInkInk");
+            while drawings.has(name.as_bytes()) {
+                name.push('_');
+            }
+            drawings.set(name.as_bytes(), content);
             resources.set("XObject", drawings);
             original.set("Resources", resources);
 
@@ -223,7 +229,7 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
             // The original must not change how the ink is drawn: save its state around it.
             let mut contents = vec![add_stream(&mut out, "q\n")];
             contents.extend(old.unwrap_or_default());
-            contents.push(add_stream(&mut out, "\nQ q /FreeInkInk Do Q\n"));
+            contents.push(add_stream(&mut out, &format!("\nQ q /{name} Do Q\n")));
             original.set("Contents", contents);
         }
         // Links point at the original page, so the first copy keeps its number.
@@ -232,9 +238,11 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
         } else {
             out.new_object_id()
         };
-        out.objects.insert(id, original.into());
+        finished.push((id, original.into()));
         kids.push(id.into());
     }
+    // Only now: a page that is there twice must not get the ink of its first copy.
+    out.objects.extend(finished);
 
     // Pages left out must not stay hidden in the file through links or bookmarks.
     for (ids, _) in sources.values() {

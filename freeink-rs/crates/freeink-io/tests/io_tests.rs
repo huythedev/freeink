@@ -556,6 +556,12 @@ fn docx_lists_keep_their_numbers_and_tables_their_rows() {
             r#"<w:p><w:pPr><w:pStyle w:val="gach"/>{more}</w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
         )
     };
+    // Not the order that Word uses, but some programs do.
+    let style_last = |more: &str, text: &str| {
+        format!(
+            r#"<w:p><w:pPr>{more}<w:pStyle w:val="gach"/></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#
+        )
+    };
     let long = "layout ".repeat(50);
     let old_list =
         r#"<w:pPrChange><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:pPrChange>"#;
@@ -573,6 +579,8 @@ fn docx_lists_keep_their_numbers_and_tables_their_rows() {
         styled("", "dash"),
         styled(r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#, "no list"),
         styled(old_list, "still a dash"),
+        style_last(r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>"#, "own list"),
+        style_last(r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#, "again no list"),
         in_list(3, 2, "nothing"),
         in_list(99, 0, "unknown"),
         "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>\
@@ -622,6 +630,8 @@ fn docx_lists_keep_their_numbers_and_tables_their_rows() {
         " – dash",
         "no list",
         " – still a dash",
+        "• own list",
+        "again no list",
         "  nothing",
         "unknown",
         "A B |  | C",
@@ -911,6 +921,57 @@ fn ink_on_an_imported_pdf_is_exported_in_place_over_the_original() {
 }
 
 /// `sample_pdf` as other programs protect it: with old and new encryption.
+#[test]
+fn every_export_keeps_the_ink_of_the_exports_before() {
+    let path = temp_file("again.pdf");
+    let mut engine = TextEngine::new();
+    let mut page = Page::new(PageTemplate::Blank);
+    page.items.push(stroke(700.0, 100));
+    let first = create_vector_pdf(&vec![page; 2], &mut engine, PdfExportOptions::default());
+    // Many programs keep one list of drawings for all pages.
+    let mut doc = lopdf::Document::load_mem(&first.unwrap()).unwrap();
+    let ids: Vec<_> = doc.page_iter().collect();
+    let resources = doc.get_dictionary(ids[0]).unwrap().get(b"Resources");
+    let mut resources = resources.unwrap().as_dict().unwrap().clone();
+    let drawings = doc.add_object(resources.get(b"XObject").unwrap().clone());
+    resources.set("XObject", drawings);
+    let resources = doc.add_object(resources);
+    for id in ids {
+        let page = doc.get_dictionary_mut(id).unwrap();
+        page.set("Resources", resources);
+    }
+    doc.save(&path).unwrap();
+
+    // Ink for each round and page, and a copy of the first page without the ink of its round.
+    let place = |round: usize, page: usize| (round * 100 + page * 40) as u32;
+    for round in 1..=3 {
+        let mut pages = import_pdf_file(&path, "").unwrap().pages;
+        pages.truncate(2);
+        pages.push(pages[0].clone());
+        for (i, page) in pages[..2].iter_mut().enumerate() {
+            page.items.push(stroke(f64::from(place(round, i)), 100));
+        }
+        let pdf = create_vector_pdf(&pages, &mut engine, PdfExportOptions::default());
+        std::fs::write(&path, pdf.unwrap()).unwrap();
+    }
+    let shown = import_pdf_file(&path, "").unwrap().pages;
+    std::fs::remove_file(&path).unwrap();
+    let mut resources = freeink_render::RenderResources::new();
+    let paper = freeink_render::ExportBackground::Paper;
+    let wanted = [
+        vec![place(1, 0), place(2, 0), place(3, 0), 700],
+        vec![place(1, 1), place(2, 1), place(3, 1), 700],
+        vec![place(1, 0), place(2, 0), 700],
+    ];
+    for (page, wanted) in shown.iter().zip(wanted) {
+        let picture = freeink_render::render_page(page, 1.0, paper, &mut resources).unwrap();
+        let ink = |x: &u32| picture.pixel(*x, 50).unwrap().green() < 128;
+        let places = (1..=3).flat_map(|round| [place(round, 0), place(round, 1)]);
+        let seen: Vec<_> = places.chain([700]).filter(ink).collect();
+        assert_eq!(seen, wanted);
+    }
+}
+
 fn protected_pdfs(user_password: &str) -> Vec<Vec<u8>> {
     use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
     use lopdf::{EncryptionState, EncryptionVersion, Permissions};
@@ -1029,6 +1090,17 @@ fn damaged_pdfs_are_refused_and_images_keep_their_quality() {
         std::fs::write(&path, bytes).unwrap();
         assert!(import_pdf_file(&path, "").is_err());
     }
+    // A damaged list of what a page uses: the page can be shown, but the export would fail.
+    let mut broken = sample_pdf();
+    let list = b"/ExtGState<<";
+    let page = broken.windows(11).rposition(|w| w == b"/Type/Page/");
+    let page = page.unwrap();
+    let at = broken[page..].windows(list.len()).position(|w| w == list);
+    let at = page + at.unwrap();
+    broken[at..at + list.len()].copy_from_slice(b"/ExtGState R");
+    std::fs::write(&path, broken).unwrap();
+    assert!(import_pdf_file(&path, "").is_err());
+
     // Without stream lengths it can be shown, but the export would lose the pages.
     let mut broken = sample_pdf();
     while let Some(at) = broken.windows(7).position(|w| w == b"/Length") {
