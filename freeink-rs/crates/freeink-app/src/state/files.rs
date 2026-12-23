@@ -78,7 +78,7 @@ impl FreeInkApp {
         let name = file_name(path);
         if self.reload_linked(path) {
             let text =
-                "{file} was changed elsewhere, so this is its content now. Undo brings back yours";
+                "{file} was changed elsewhere, so this is its content now. Undo brings back your pages";
             self.show_toast(self.tf(text, "file", name), None, None);
             return;
         }
@@ -162,6 +162,8 @@ impl FreeInkApp {
             Ok(()) => {
                 if link {
                     self.link_file(path);
+                } else {
+                    self.unlink(path);
                 }
                 self.persist_current_note();
                 let message = self.tf("Saved \"{file}\"", "file", file_name(path));
@@ -171,15 +173,20 @@ impl FreeInkApp {
         }
     }
 
+    /// Something else is in this file now, or its note cannot be opened.
+    fn unlink(&mut self, path: &Path) {
+        let same = |_: &String, l: &mut LinkedFile| is_same_file(&l.path, path);
+        for (other, _) in self.linked_files.extract_if(same) {
+            self.unsaved.insert(other);
+        }
+    }
+
     /// The open note was saved to this file. Another note that was in it has lost its file.
     fn link_file(&mut self, path: &Path) {
         let Some(id) = self.current_note().id.clone() else {
             return;
         };
-        let same = |_: &String, l: &mut LinkedFile| is_same_file(&l.path, path);
-        for (other, _) in self.linked_files.extract_if(same) {
-            self.unsaved.insert(other);
-        }
+        self.unlink(path);
         let link = LinkedFile {
             path: path.to_path_buf(),
             dirty: false,
@@ -255,22 +262,23 @@ impl FreeInkApp {
             .to_ascii_lowercase();
         match ext.as_str() {
             "freeink" | "json" | "db" => {
-                if let Some((idx, _)) = self.notes.iter().enumerate().find(|(_, n)| {
-                    n.id.as_deref()
-                        .and_then(|id| self.linked_files.get(id))
-                        .is_some_and(|l| is_same_file(&l.path, path))
-                }) {
-                    if !self.switch_note(idx) {
+                let linked = |n: &Note| {
+                    let link = n.id.as_ref().and_then(|id| self.linked_files.get(id));
+                    link.is_some_and(|l| is_same_file(&l.path, path))
+                };
+                if let Some(idx) = self.notes.iter().position(linked) {
+                    if self.switch_note(idx) {
+                        self.reload_linked(path);
+                        let title = self.notes[idx].title.clone();
+                        self.show_toast(
+                            self.tf("Switched to open note \"{title}\"", "title", title),
+                            None,
+                            None,
+                        );
                         return;
                     }
-                    self.reload_linked(path);
-                    let title = self.notes[idx].title.clone();
-                    self.show_toast(
-                        self.tf("Switched to open note \"{title}\"", "title", title),
-                        None,
-                        None,
-                    );
-                    return;
+                    // The note in the library is damaged, but its file may be good.
+                    self.unlink(path);
                 }
                 // First, so that a change while the file is read is noticed later.
                 let seen = fingerprint(path).ok();
@@ -580,6 +588,48 @@ mod tests {
         // Without the drive, a file has only its path.
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(is_same_file(&path, &path) && !is_same_file(&path, &dir));
+    }
+
+    #[test]
+    fn a_copy_in_the_file_of_another_note_does_not_replace_that_note() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
+        app.current_note_mut().title = "first".into();
+        app.save_to(&path, true);
+        app.create_note("second".into(), freeink_core::PageTemplate::Ruled);
+        app.save_to(&path, false);
+        assert!(app.linked_files.is_empty());
+        app.switch_note(1);
+        app.smart_save();
+        assert_eq!(app.current_note().title, "first");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_file_of_a_damaged_note_opens_as_a_new_note() {
+        let dir = std::env::temp_dir().join(format!("freeink-app-{}", new_id()));
+        std::fs::create_dir(&dir).unwrap();
+        let (library, path) = (dir.join("freeink.db"), dir.join("a.freeink"));
+        let start = || {
+            let store = freeink_io::NotebookStore::open_path(&library);
+            FreeInkApp::with_store(store, Vec::new())
+        };
+        let mut app = start();
+        app.current_note_mut().title = "good file".into();
+        app.save_to(&path, true);
+        drop(app);
+        let raw = rusqlite::Connection::open(&library).unwrap();
+        raw.execute("UPDATE pages SET json = 'x'", []).unwrap();
+        drop(raw);
+
+        let mut app = start();
+        assert_ne!(app.current_note().title, "good file");
+        app.import_path(&path);
+        assert_eq!(app.current_note().title, "good file");
+        assert_eq!(app.notes.len(), 3, "the damaged one stays, too");
+        assert!(app.current_link().is_some() && app.linked_files.len() == 1);
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

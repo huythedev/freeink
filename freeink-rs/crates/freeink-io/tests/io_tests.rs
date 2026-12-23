@@ -259,8 +259,12 @@ fn damaged_rows_are_skipped_and_kept() {
     let loaded = store.load_all().unwrap();
     assert_eq!((loaded.notes.len(), loaded.skipped), (1, 3));
     // One that still has a name is in the list, so that it can be deleted.
-    let listed = store.list().unwrap();
+    let mut listed = store.list().unwrap();
     assert_eq!((listed.notes.len(), listed.skipped), (2, 2));
+    for (note, _) in &mut listed.notes {
+        note.title = "New name".into();
+        store.save_note(note, None).unwrap();
+    }
     assert!(loaded.notes[0].0.pages[0]
         .items
         .iter()
@@ -790,7 +794,32 @@ fn docx_formulas_become_text() {
     let ends = part("dPr", &(look("begChr", "{") + &look("endChr", "")));
     let index = part("sSub", &(e("H") + &part("sub", &run("2"))));
     let deep = "<m:e>".repeat(70_000) + &run("deep") + &"</m:e>".repeat(70_000);
+    let half = fraction(&run("1"), &run("2"));
+    let power_of = |base: &str, n: &str| part("sSup", &(part("e", base) + &part("sup", &run(n))));
+    let root_of = |inside: &str| part("rad", &part("e", inside));
+    let bar = part("barPr", &look("pos", "top")) + &e("A");
+    let arrow = part("groupChrPr", &look("chr", "→")) + &e("Δ");
+    let choice = part("eqArr", &(e("−x, &amp;x&lt;0") + &e("x, &amp;x≥0")));
+    let new_line = "<m:r><w:br/></m:r>";
+    let was = format!("<w:del>{}</w:del><w:ins>{}</w:ins>", run("2"), run("3"));
     let cases = [
+        // What would look like other numbers or another formula.
+        (run("2") + &half, "2 1/2"),
+        (half.clone() + &half + &run("5"), "1/2 1/2 5"),
+        (half.clone() + &run("x"), "1/2 x"),
+        (half.clone() + &run("(x+1)"), "1/2 (x+1)"),
+        (fraction(&run("1"), &run("2x")), "1/(2x)"),
+        (power_of(&half, "2"), "(1/2)²"),
+        (power_of(&root_of(&run("x")), "2"), "(√x)²"),
+        (root_of(&power("x", "2")), "√(x²)"),
+        (root_of(&run("2")) + &run("x"), "√2 x"),
+        (power_of(&power("x", "2"), "3"), "(x²)³"),
+        (power("e", "x") + &run("y"), "e^x y"),
+        (run("P(") + &part("bar", &bar) + &run(")"), "P(A\u{305})"),
+        (run("A") + &part("groupChr", &arrow) + &run("B"), "A →(Δ) B"),
+        (choice, "−x, x<0; x, x≥0"),
+        (run("x=1") + new_line + &run("2y=3"), "x=1\n2y=3"),
+        (part("sSup", &(e("x") + &part("sup", &was))), "x³"),
         (
             run("y = ") + &power("x", "3") + &run(" − 3x &lt; 1"),
             "y = x³ − 3x < 1",
@@ -825,6 +854,32 @@ fn docx_formulas_become_text() {
     });
     let wanted = cases.iter().map(|(_, text)| format!("Cho {text} nhé"));
     assert_eq!(texts.collect::<Vec<_>>(), wanted.collect::<Vec<_>>());
+}
+
+#[test]
+fn docx_formulas_keep_their_lines_and_pictures() {
+    let run = |text: &str| format!("<m:r><m:t>{text}</m:t></m:r>");
+    let formula = |inside: &str| format!("<m:oMath>{inside}</m:oMath>");
+    let picture = r#"<m:r><w:drawing><a:blip r:embed="gone"/></w:drawing></m:r>"#;
+    let body = [
+        "<m:oMathPara>".into(),
+        formula(&run("x=1")),
+        formula(&(run("y=") + picture)),
+        "</m:oMathPara>".into(),
+        format!("<w:del>{}</w:del>", formula(&run("old"))),
+        "<w:moveFrom><w:r><w:t>moved</w:t></w:r></w:moveFrom>".into(),
+    ];
+    let path = temp_file("formula-lines.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file("word/document.xml", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(format!("<w:p>{}</w:p>", body.concat()).as_bytes())
+        .unwrap();
+    zip.finish().unwrap();
+    let (note, missing) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!((note.pages[0].items.len(), missing), (1, 1));
+    assert!(matches!(&*note.pages[0].items[0], Item::Text { text, .. } if text == "x=1\ny="));
 }
 
 #[test]

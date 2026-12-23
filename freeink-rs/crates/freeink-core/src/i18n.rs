@@ -84,6 +84,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "The file with your notes was lost, so FreeInk opened its backup of {day}." => {
             "Tệp kho ghi chú bị mất nên FreeInk đã mở bản sao lưu ngày {day}."
         }
+        "The file with your notes was lost. A copy may be in {folder}: choose Import and open the newest one. New copies do not go there any more." => {
+            "Tệp kho ghi chú bị mất. Có thể còn bản sao trong {folder}: hãy chọn Nhập tệp và mở bản mới nhất. Bản sao mới không còn được chép vào đó nữa."
+        }
         "Import" => "Nhập tệp",
         "Export" => "Xuất tệp",
         "Export note" => "Xuất ghi chú",
@@ -246,8 +249,8 @@ pub fn tr(lang: Language, key: &str) -> String {
             "Đã lưu vào {file}. Bản khác có sẵn trong tệp giờ là ghi chú \"{title}\""
         }
         "other version" => "bản khác",
-        "{file} was changed elsewhere, so this is its content now. Undo brings back yours" => {
-            "{file} đã được sửa ở nơi khác, nên đây là nội dung mới của tệp. Hoàn tác để lấy lại bản của bạn"
+        "{file} was changed elsewhere, so this is its content now. Undo brings back your pages" => {
+            "{file} đã được sửa ở nơi khác, nên đây là nội dung mới của tệp. Hoàn tác để lấy lại các trang của bạn"
         }
         "The file holds something that FreeInk cannot read, so it was not replaced. Use {mod}+Shift+S to save to another file" => {
             "FreeInk không đọc được nội dung trong tệp nên không ghi đè. Hãy dùng {mod}+Shift+S để lưu vào tệp khác"

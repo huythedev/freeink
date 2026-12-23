@@ -18,12 +18,14 @@ use state::{ActiveTool, FreeInkApp};
 use std::io::Write;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Instant;
 
 impl eframe::App for FreeInkApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let run = catch_unwind(AssertUnwindSafe(|| self.frame(ctx)));
         if let Err(crash) = run {
+            write_crash_log();
             let _ = catch_unwind(AssertUnwindSafe(|| self.save_pending()));
             resume_unwind(crash);
         }
@@ -37,6 +39,7 @@ impl eframe::App for FreeInkApp {
         if self.save_error.is_none() {
             self.updater.apply_on_exit();
         }
+        self.forget_opening();
     }
 }
 
@@ -278,6 +281,9 @@ impl FreeInkApp {
                 ((ctx.available_rect().width() - 44.) / freeink_core::PAGE_W as f32).min(1.),
             );
         }
+        if self.shown.0 != self.current_note().id {
+            self.note_shown(ctx); // opened in the sidebar just now
+        }
         canvas::draw_canvas_and_status(self, ctx);
         ui::modals::draw_modals(self, ctx);
         // Show where the Tab key is.
@@ -306,9 +312,14 @@ impl FreeInkApp {
     }
 }
 
-/// Write down where the app crashed, as nobody sees the console.
-fn log_crashes(data_dir: &Path) {
-    let path = data_dir.join("crash.log");
+/// Where `crash.log` is, and what the last crash was. Some are caught, such as those of a damaged
+/// PDF, so only the one that ends the app goes to the file.
+static CRASH: Mutex<(PathBuf, String)> = Mutex::new((PathBuf::new(), String::new()));
+
+fn remember_crashes(data_dir: &Path) {
+    if let Ok(mut last) = CRASH.lock() {
+        last.0 = data_dir.join("crash.log");
+    }
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |crash| {
         let time = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
@@ -319,16 +330,30 @@ fn log_crashes(data_dir: &Path) {
             std::env::consts::OS,
             time.as_secs(),
         );
-        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() < 100_000);
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .append(small)
-            .truncate(!small)
-            .open(&path);
-        let _ = file.and_then(|mut file| file.write_all(entry.as_bytes()));
+        if let Ok(mut last) = CRASH.lock() {
+            last.1 = entry;
+        }
         usual(crash);
     }));
+}
+
+/// Nobody sees the console.
+fn write_crash_log() {
+    let Ok(mut last) = CRASH.lock() else {
+        return;
+    };
+    let entry = std::mem::take(&mut last.1);
+    if entry.is_empty() || last.0.as_os_str().is_empty() {
+        return;
+    }
+    let small = std::fs::metadata(&last.0).is_ok_and(|m| m.len() < 100_000);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(small)
+        .truncate(!small)
+        .open(&last.0);
+    let _ = file.and_then(|mut file| file.write_all(entry.as_bytes()));
 }
 
 fn main() -> eframe::Result<()> {
@@ -354,7 +379,7 @@ fn main() -> eframe::Result<()> {
         claimed => claimed.flatten(),
     };
     if let Some(dir) = &data_dir {
-        log_crashes(dir);
+        remember_crashes(dir);
     }
     let start = data_dir.as_deref().map(updater::begin);
     let go_back = || data_dir.as_deref().is_some_and(updater::go_back);
@@ -390,23 +415,29 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    let result = eframe::run_native(
-        "FreeInk",
-        options,
-        Box::new(move |cc| {
-            let mut app = FreeInkApp::new(cc, startup_files);
-            let ctx = cc.egui_ctx.clone();
-            app.open_requests = instance
-                .as_ref()
-                .map(|i| i.listen(move || ctx.request_repaint()));
-            app.instance = instance;
-            app.starting = starting;
-            if let Some(updater::Start::CameBack(version)) = start {
-                app.tell_came_back(&version);
-            }
-            Ok(Box::new(app))
-        }),
-    );
+    let run = || {
+        eframe::run_native(
+            "FreeInk",
+            options,
+            Box::new(move |cc| {
+                let mut app = FreeInkApp::new(cc, startup_files);
+                let ctx = cc.egui_ctx.clone();
+                app.open_requests = instance
+                    .as_ref()
+                    .map(|i| i.listen(move || ctx.request_repaint()));
+                app.instance = instance;
+                app.starting = starting;
+                if let Some(updater::Start::CameBack(version)) = start {
+                    app.tell_came_back(&version);
+                }
+                Ok(Box::new(app))
+            }),
+        )
+    };
+    let result = catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|crash| {
+        write_crash_log();
+        resume_unwind(crash)
+    });
     if result.is_err() && go_back() {
         return Ok(());
     }
@@ -427,6 +458,26 @@ mod tests {
     use crate::state::tests::app;
     use egui::{Event, Key, Modifiers};
     use freeink_core::{tr, Language, Page, PageTemplate};
+
+    #[test]
+    fn a_crash_loses_no_earlier_change() {
+        let mut app = app();
+        app.create_note("open".into(), PageTemplate::Blank);
+        let id = app.notes[1].id.clone().unwrap();
+        app.notes[1].title = "changed".into();
+        app.touch_note(&id);
+        app.current_note_mut().pages.clear(); // a mistake that no frame survives
+        let ctx = egui::Context::default();
+        let frame = |ctx: &egui::Context| {
+            eframe::App::update(&mut app, ctx, &mut eframe::Frame::_new_kittest());
+        };
+        let crash = catch_unwind(AssertUnwindSafe(|| {
+            let _ = ctx.run(Default::default(), frame);
+        }));
+        assert!(crash.is_err());
+        let saved = app.store.as_ref().unwrap().list().unwrap().notes;
+        assert!(saved.iter().any(|(note, _)| note.title == "changed"));
+    }
 
     #[test]
     fn the_app_works_from_the_keyboard() {

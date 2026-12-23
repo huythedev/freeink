@@ -338,9 +338,10 @@ impl NotebookStore {
             return self.write_row(note, linked_path);
         }
         let mut open = note.clone();
-        let saved = self
-            .need_pages(&mut open)
-            .and_then(|()| self.write_note(&open, linked_path));
+        if !self.load_pages(&mut open)? {
+            return self.write_row(note, linked_path);
+        }
+        let saved = self.write_note(&open, linked_path);
         self.close_note(&mut open);
         saved
     }

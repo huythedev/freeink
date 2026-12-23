@@ -188,7 +188,7 @@ pub struct FreeInkApp {
     pub starting: Option<PathBuf>,
     pub should_close_for_update: bool,
     /// The open note, and whether a frame with it was shown.
-    shown: (Option<String>, bool),
+    pub shown: (Option<String>, bool),
 
     /// For `paste_requested`.
     pub command_at: Option<f64>,
@@ -262,15 +262,16 @@ impl FreeInkApp {
                 library: store.list()?,
                 store,
                 replaced: None,
+                away: None,
             })
         });
         Self::with_library(opened, startup_files)
     }
 
     fn with_library(opened: Result<OpenedLibrary, IoError>, startup_files: Vec<PathBuf>) -> Self {
-        let (store, library, replaced) = match opened {
-            Ok(opened) => (Ok(opened.store), Some(opened.library), opened.replaced),
-            Err(e) => (Err(e.to_string()), None, None),
+        let (store, library, replaced, away) = match opened {
+            Ok(o) => (Ok(o.store), Some(o.library), o.replaced, o.away),
+            Err(e) => (Err(e.to_string()), None, None, None),
         };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
@@ -434,22 +435,34 @@ impl FreeInkApp {
         for file in startup_files {
             app.import_path(&file);
         }
-        let warning = if app.store.is_err() {
-            Some(app.t("Could not open your saved notes. Changes are not being saved; use Save to .freeink file to keep them."))
-        } else if skipped > 0 {
-            Some(tr_fmt(
-                app.lang,
-                "{count} damaged notes could not be opened. They were left untouched in the database.",
-                &[("count", &skipped.to_string())],
-            ))
-        } else {
-            crashed.map(|title| app.tf("FreeInk closed by itself while it opened \"{title}\". Another note is open now.", "title", title))
-        };
-        if let Some((day, damaged)) = replaced {
-            app.tell_replaced(day, damaged);
+        let mut warnings = Vec::new();
+        let mut damaged_file = None;
+        if app.store.is_err() {
+            warnings.push(app.t("Could not open your saved notes. Changes are not being saved; use Save to .freeink file to keep them."));
         }
-        if let Some(message) = warning {
-            app.show_toast(message, None, None);
+        if let Some((day, damaged)) = replaced {
+            let text = match damaged {
+                Some(_) => "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept.",
+                None => "The file with your notes was lost, so FreeInk opened its backup of {day}.",
+            };
+            warnings.push(app.tf(text, "day", day));
+            damaged_file = damaged;
+        }
+        if let Some(folder) = away {
+            let text = "The file with your notes was lost. A copy may be in {folder}: choose Import and open the newest one. New copies do not go there any more.";
+            warnings.push(app.tf(text, "folder", folder.display()));
+        }
+        if skipped > 0 {
+            let text = "{count} damaged notes could not be opened. They were left untouched in the database.";
+            warnings.push(app.tf(text, "count", skipped));
+        }
+        if let Some(title) = crashed {
+            let text =
+                "FreeInk closed by itself while it opened \"{title}\". Another note is open now.";
+            warnings.push(app.tf(text, "title", title));
+        }
+        if !warnings.is_empty() {
+            app.show_toast(warnings.join(" "), damaged_file, None);
             if let Some(toast) = &mut app.toast {
                 toast.expires_at = Instant::now() + Duration::from_secs(20);
             }

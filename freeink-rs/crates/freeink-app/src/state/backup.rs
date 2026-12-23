@@ -102,14 +102,6 @@ impl FreeInkApp {
         self.backup.report = None;
         self.backup.next = Instant::now();
     }
-
-    pub(super) fn tell_replaced(&mut self, day: String, damaged: Option<PathBuf>) {
-        let text = match damaged {
-            Some(_) => "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept.",
-            None => "The file with your notes was lost, so FreeInk opened its backup of {day}.",
-        };
-        self.show_toast(self.tf(text, "day", day), damaged, None);
-    }
 }
 
 #[cfg(test)]

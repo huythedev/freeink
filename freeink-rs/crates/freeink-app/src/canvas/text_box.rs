@@ -90,6 +90,7 @@ impl FreeInkApp {
         let size = Vec2::new(width, view.height()) + MARGIN * 2.;
         let place = Rect::from_min_size(pos - MARGIN, size);
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(place));
+        let before = sess.text.clone();
         let edit = TextEdit::multiline(&mut sess.text)
             .id(id())
             .margin(MARGIN)
@@ -100,7 +101,7 @@ impl FreeInkApp {
             .hint_text(hint)
             .show(&mut ui);
         let field = &edit.response;
-        changed |= field.changed();
+        changed |= sess.text != before; // Backspace in an empty box counts as a change, too
 
         // Buttons give the keyboard back to the text. Other fields and dialogs keep it.
         let behind_dialog = !ui.memory(|m| m.allows_interaction(ui.layer_id()));

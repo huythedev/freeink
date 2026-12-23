@@ -242,7 +242,7 @@ impl FreeInkApp {
         true
     }
 
-    /// Call this before every frame. The library remembers a note from before its first frame
+    /// Call this before every frame, and before a note that was just opened is drawn. The library remembers a note from before its first frame
     /// until after it, so that one which crashes the app cannot do so at every start.
     pub fn note_shown(&mut self, ctx: &egui::Context) {
         let id = self.current_note().id.clone();
@@ -254,6 +254,13 @@ impl FreeInkApp {
             }
             self.shown = (id, shown);
             ctx.request_repaint();
+        }
+    }
+
+    /// The app ends without a crash.
+    pub fn forget_opening(&self) {
+        if let Ok(st) = &self.store {
+            let _ = st.set_meta(OPENING, "");
         }
     }
 
@@ -597,8 +604,15 @@ mod tests {
         let idx = app.notes.iter().position(|n| n.id == bad).unwrap();
         assert!(app.switch_note(idx));
         app.note_shown(&ctx);
-        let app = restart(app);
+        let mut app = restart(app);
         assert_eq!(app.notes.len(), 2);
         assert_ne!(app.current_note().id, bad);
+
+        // The window was closed before the note was there.
+        let idx = app.notes.iter().position(|n| n.id == bad).unwrap();
+        app.switch_note(idx);
+        app.note_shown(&ctx);
+        app.forget_opening();
+        assert_eq!(restart(app).current_note().id, bad);
     }
 }
