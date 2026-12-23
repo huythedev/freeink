@@ -292,7 +292,7 @@ fn is_small(c: char) -> bool {
     SMALL.iter().any(|digits| digits.contains(c))
 }
 
-fn raised(text: &str) -> String {
+pub(super) fn raised(text: &str) -> String {
     small(text, '^', SMALL[0])
 }
 

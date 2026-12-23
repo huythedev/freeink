@@ -19,9 +19,11 @@ use zip::ZipArchive;
 
 mod formulas;
 mod lists;
+mod notes;
 mod symbols;
 
 use lists::{Lists, Place};
+use notes::Notes;
 
 const MAX_DOCX_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_ZIP_ENTRIES: usize = 5_000;
@@ -81,7 +83,15 @@ pub fn import_docx_file(path: &Path, engine: &mut TextEngine) -> Result<(Note, u
     for part in relations(&mut archive, &main, "/numbering")?.values() {
         lists = Lists::read(&read_text(&mut archive, part)?.unwrap_or_default())?;
     }
-    let blocks = read_blocks(&xml, &styles, &mut lists)?;
+    let mut notes = Notes::default();
+    for (purpose, kind) in [("/footnotes", "w:footnote"), ("/endnotes", "w:endnote")] {
+        for part in relations(&mut archive, &main, purpose)?.values() {
+            let part = read_text(&mut archive, part)?.unwrap_or_default();
+            notes.read(&part, kind)?;
+        }
+    }
+    let mut blocks = read_blocks(&xml, &styles, &mut lists, &mut notes)?;
+    blocks.extend(notes.blocks(&styles, &mut lists)?);
     let used: HashSet<&str> = blocks
         .iter()
         .filter_map(|b| match b {
@@ -426,7 +436,12 @@ impl Paragraph<'_> {
 }
 
 /// The paragraphs, table rows and pictures of the main part.
-fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Block>, IoError> {
+fn read_blocks(
+    xml: &str,
+    styles: &Styles,
+    lists: &mut Lists,
+    notes: &mut Notes,
+) -> Result<Vec<Block>, IoError> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().allow_dangling_amp = true;
     let mut now = Paragraph {
@@ -531,6 +546,9 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                         id: attribute(&e, id).unwrap_or_default(),
                         width: width.take(),
                     });
+                }
+                "w:footnoteReference" | "w:endnoteReference" => {
+                    now.text.extend(notes.mark(&e));
                 }
                 _ => now.text.extend(sign(&e)),
             },

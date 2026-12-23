@@ -910,6 +910,72 @@ fn docx_formulas_keep_their_lines_and_pictures() {
 }
 
 #[test]
+fn docx_footnotes_follow_the_text() {
+    let path = temp_file("footnotes.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let relation = |kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{target}" Type="http://x/{kind}" Target="{target}.xml"/>"#)
+    };
+    let note = |kind: &str, id: i32, inside: &str| {
+        format!(r#"<w:{kind} w:id="{id}"><w:p><w:r><w:{kind}Ref/>{inside}</w:r></w:p></w:{kind}>"#)
+    };
+    let named = |kind: &str, id: i32| format!(r#"<w:{kind}Reference w:id="{id}"/>"#);
+    let text = |text: &str| format!("<w:t>{text}</w:t>");
+    let document = [
+        "<w:p><w:r>".into(),
+        text("Hai"),
+        named("footnote", 7),
+        text(", ba"),
+        named("endnote", 7),
+        text(", hai"),
+        named("footnote", 7),
+        text(", mất"),
+        named("footnote", 99),
+        "</w:r></w:p>".into(),
+        // Named only in what was deleted.
+        format!("<w:p><w:del>{}</w:del></w:p>", named("footnote", 8)),
+    ];
+    let again = text(" chú &amp; thích") + &named("footnote", 7) + &named("footnote", 9);
+    let picture = r#"<a:blip r:embed="p1"/>"#;
+    let footnotes = [
+        note("footnote", -1, "<w:separator/>"),
+        note("footnote", 7, &again) + "<w:footnote/>",
+        note("footnote", 8, &text("deleted")),
+        note("footnote", 9, picture),
+    ];
+    let more = "</w:t></w:r></w:p><w:p><w:r><w:t>hai đoạn";
+    let endnotes = note("endnote", 7, &text(&format!("cuối{more}")));
+    let parts = relation("footnotes", "foot") + &relation("endnotes", "end");
+    for (name, content) in [
+        ("word/document.xml", document.concat()),
+        ("word/_rels/document.xml.rels", parts),
+        ("word/foot.xml", footnotes.concat()),
+        ("word/end.xml", endnotes),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let (note, missing) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let texts = note.pages[0].items.iter().map(|item| match &**item {
+        Item::Text { text, .. } => text.to_string(),
+        _ => String::new(),
+    });
+    let wanted = [
+        "Hai¹, ba², hai¹, mất",
+        "¹ chú & thích¹³",
+        "² cuối",
+        "hai đoạn",
+        "³",
+    ];
+    assert_eq!(
+        (texts.collect::<Vec<_>>(), missing),
+        (wanted.map(String::from).to_vec(), 1)
+    );
+}
+
+#[test]
 fn a_hostile_docx_does_not_hang_the_import() {
     let path = temp_file("hostile.docx");
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
