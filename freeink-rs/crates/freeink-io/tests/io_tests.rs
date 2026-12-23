@@ -258,6 +258,9 @@ fn damaged_rows_are_skipped_and_kept() {
 
     let loaded = store.load_all().unwrap();
     assert_eq!((loaded.notes.len(), loaded.skipped), (1, 3));
+    // One that still has a name is in the list, so that it can be deleted.
+    let listed = store.list().unwrap();
+    assert_eq!((listed.notes.len(), listed.skipped), (2, 2));
     assert!(loaded.notes[0].0.pages[0]
         .items
         .iter()
@@ -358,7 +361,7 @@ fn a_lost_number_takes_only_its_item_and_a_newer_item_is_not_touched() {
         assert!(open().is_none(), "{newer}");
         let mut closed = store.list().unwrap().notes.remove(0).0;
         closed.title = "New name".into();
-        assert!(store.save_note(&closed, None).is_err());
+        store.save_note(&closed, None).unwrap();
         let kept = "SELECT json FROM pages WHERE n = 1";
         let kept: String = raw.query_row(kept, [], |row| row.get(0)).unwrap();
         assert_eq!(kept, page);

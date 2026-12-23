@@ -97,6 +97,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Close" => "Đóng",
         "Create note" => "Tạo ghi chú",
         "Rename" => "Đổi tên",
+        "Damaged" => "Hỏng",
         "Delete" => "Xóa",
         "Duplicate" => "Nhân bản",
         "Add page" => "Thêm trang",

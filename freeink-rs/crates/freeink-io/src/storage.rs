@@ -188,6 +188,7 @@ impl NotebookStore {
     }
 
     /// Every note, closed: a library of handwriting is much larger than the note in use.
+    /// One without a readable first page has no pages.
     pub fn list(&self) -> Result<LoadedLibrary, IoError> {
         let mut stmt = self
             .conn
@@ -211,18 +212,14 @@ impl NotebookStore {
             };
             // Up to 1.2 the pages were in the note itself. The next save moves them out.
             let summary = if note.pages.is_empty() {
-                self.summary(&id)?
+                self.summary(&id)?.unwrap_or_default()
             } else {
-                Some(note.summary())
+                note.summary()
             };
-            if summary.is_none() {
-                skipped += 1;
-                continue;
-            }
             // The row id is the key every save and delete uses.
             note.id = Some(id);
             self.close_note(&mut note);
-            note.closed = summary;
+            note.closed = Some(summary);
             notes.push((note, linked.map(PathBuf::from)));
         }
         Ok(LoadedLibrary {

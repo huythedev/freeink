@@ -7,6 +7,7 @@ use freeink_core::{
 };
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::ImportedImage;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::{new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
@@ -114,9 +115,8 @@ fn keep_near(start: f64, size: f64, page: f64) -> f64 {
     start.clamp(stays - size, page - stays)
 }
 
-pub fn is_selected(selection: &[String], item: &Item) -> bool {
-    item.id()
-        .is_some_and(|id| selection.iter().any(|s| s == id))
+pub fn is_selected(selection: &HashSet<String>, item: &Item) -> bool {
+    item.id().is_some_and(|id| selection.contains(id))
 }
 
 /// Resize handles of a box: corners first, they win on small images.
@@ -446,7 +446,7 @@ impl FreeInkApp {
             locked: false,
             erasures: Vec::new(),
         }));
-        self.selection = vec![id];
+        self.selection = [id].into();
         self.tool = ActiveTool::Lasso;
         self.mark_changed();
         self.rebuild_page();
@@ -474,6 +474,10 @@ mod tests {
     use freeink_core::{Note, PageTemplate, ShapeKind};
     use freeink_ink::InkTool;
     use freeink_input::{InputSource, PointerEvent};
+
+    fn set(ids: &[impl ToString]) -> HashSet<String> {
+        ids.iter().map(ToString::to_string).collect()
+    }
 
     #[test]
     fn a_line_parted_by_the_pixel_eraser_is_taken_part_by_part() {
@@ -566,7 +570,7 @@ mod tests {
         app.live_lasso = vec![(80.0, 580.0), (200.0, 580.0), (200.0, 620.0), (80.0, 620.0)];
         app.finish_gesture(&egui::Context::default());
         assert_eq!(app.current_page().items.len(), 2);
-        assert_eq!(app.selection, ["old"]);
+        assert_eq!(app.selection, set(&["old"]));
         app.delete_selection();
         let right = app.bounds(&app.current_page().items[0]);
         assert!(right.x > 290.0, "{right:?}");
@@ -584,7 +588,7 @@ mod tests {
             (280.0, 320.0),
         ];
         app.finish_gesture(&egui::Context::default());
-        assert_eq!(app.selection, ["ruled"]);
+        assert_eq!(app.selection, set(&["ruled"]));
         app.current_page_mut().items = kept;
 
         // Ink that is all gone leaves nothing behind.
@@ -647,10 +651,10 @@ mod tests {
             items.map(|it| it.id().unwrap().to_string()).collect()
         };
         app.select_all();
-        assert_eq!(app.selection, ["a", "b"]);
+        assert_eq!(app.selection, set(&["a", "b"]));
         app.duplicate_selection();
         let now = ids(&app);
-        assert_eq!((now.len(), &app.selection[..]), (5, &now[3..]));
+        assert_eq!((now.len(), &app.selection), (5, &set(&now[3..])));
         let copy = app.bounds(&app.current_page().items[4]);
         assert_eq!((copy.x, copy.y), (18.0, bottom - 18.0), "stays on the page");
 
@@ -677,7 +681,7 @@ mod tests {
             erasures: Vec::new(),
         };
         app.current_page_mut().items = vec![text.into()];
-        app.selection = vec!["long".into()];
+        app.selection = ["long".into()].into();
         let mut drag = |by: f64| {
             assert!(app.start_drag((120.0, 500.0), 1.0));
             let drag = app.drag.as_mut().unwrap();
@@ -757,7 +761,7 @@ mod tests {
                 }],
             };
             app.current_page_mut().items = vec![picture.into()];
-            app.selection = vec!["p".into()];
+            app.selection = ["p".into()].into();
             for round in 0..30 {
                 let start = app.selection_bounds().unwrap();
                 let (handle, x, y) = handles(start)[handle];

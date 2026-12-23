@@ -194,7 +194,7 @@ mod tests {
             color: "#ffffff".into(),
             erasures: Vec::new(),
         }));
-        app.selection = vec!["box".into()];
+        app.selection = ["box".into()].into();
         let items = app.selected_items();
         let from = app.bounds_of(&items).unwrap();
         let place = |app: &FreeInkApp| app.selection_bounds().unwrap();

@@ -268,6 +268,7 @@ mod tests {
         let link = LinkedFile {
             path: "linked.freeink".into(),
             dirty: false,
+            seen: None,
         };
         app.linked_files.insert(id, link);
         let before = app.current_page().items.len();

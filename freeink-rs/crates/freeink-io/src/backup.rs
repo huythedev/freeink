@@ -208,7 +208,9 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
         Some(Err(e)) => is_damaged(e),
         None => true,
     };
-    let _ = fs::remove_file(suspect);
+    if damaged || matches!(opened, Some(Ok(_))) {
+        let _ = fs::remove_file(suspect);
+    }
     let or_new = |opened: Option<_>| opened.unwrap_or_else(|| open(path, None));
     if !damaged {
         return or_new(opened);

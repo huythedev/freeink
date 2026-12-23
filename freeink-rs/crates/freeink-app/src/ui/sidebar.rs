@@ -194,14 +194,14 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                                 .selectable(false)
                                 .sense(egui::Sense::hover()),
                         );
-                        let pages = app.t(if count == 1 { "page" } else { "pages" });
+                        let pages = match count {
+                            0 => app.t("Damaged"),
+                            1 => format!("1 {}", app.t("page")),
+                            _ => format!("{count} {}", app.t("pages")),
+                        };
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("{count} {pages}"))
-                                    .size(12.)
-                                    .color(muted(ui)),
-                            )
-                            .selectable(false),
+                            egui::Label::new(RichText::new(pages).size(12.).color(muted(ui)))
+                                .selectable(false),
                         );
                     });
                     let mut actions = |ui: &mut egui::Ui| {
