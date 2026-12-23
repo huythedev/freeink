@@ -98,7 +98,8 @@ impl FreeInkApp {
                         ActiveTool::Highlighter => InkTool::Highlighter,
                         _ => InkTool::Pen,
                     };
-                    self.live_stroke = Some(LiveStrokeBuffer::start(self.live_tool, self.pressure));
+                    let stroke = LiveStrokeBuffer::start(self.live_tool, self.pressure, self.ruler);
+                    self.live_stroke = Some(stroke);
                 }
                 if let Some(buf) = &mut self.live_stroke {
                     buf.push(&PointerEvent {
@@ -106,9 +107,6 @@ impl FreeInkApp {
                         y: p.1,
                         ..sample
                     });
-                    if self.ruler {
-                        buf.straighten();
-                    }
                     self.input_count_window += 1;
                 }
             }
@@ -189,7 +187,7 @@ impl FreeInkApp {
         if let Some(before) = self.before_erasing.take() {
             self.history.push(before);
         }
-        if let Some(mut buf) = self.live_stroke.take() {
+        if let Some(buf) = self.live_stroke.take() {
             let pts = buf.finalize();
             if !pts.is_empty() {
                 self.push_history();

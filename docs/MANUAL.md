@@ -23,7 +23,7 @@ Hướng dẫn cho **FreeInk 1.6.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 - **Bút mực, bút chì, bút đánh dấu, văn bản:** mỗi công cụ nhớ màu và độ dày riêng. Bấm **+** cạnh các ô màu để chọn màu khác.
 - **Lực nhấn bút:** nhấn mạnh thì nét đậm. Tắt trong menu **•••** nếu muốn mọi nét đều nhau.
 - **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
-- **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng.
+- **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng, đậm nhạt theo lực bút.
 - **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
 - **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
 - Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to. Trên touchpad, chụm hai ngón để phóng to.
@@ -98,7 +98,7 @@ This guide covers **FreeInk 1.6.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 - **Pen, pencil, highlighter and text** each remember their own color and width. Click **+** next to the colors for any other color.
 - **Pen pressure:** press harder for a wider line. Turn it off in the **•••** menu for lines of one width.
 - **Eraser** — The *Object eraser* removes a whole stroke. The *Pixel eraser* removes only what it touches. If it cuts a stroke in two, you can select or erase either piece. You can also use the eraser end of a pen.
-- **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines.
+- **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines, and pressure still changes their width.
 - **Text:** click the page to type, click existing text to edit it. Finish with `Ctrl + Enter` or a click elsewhere.
 - **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
 - Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page. On a touch screen, two fingers move and zoom the page. On a touchpad, pinch to zoom.

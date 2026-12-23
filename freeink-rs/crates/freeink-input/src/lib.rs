@@ -134,20 +134,26 @@ pub struct LiveStrokeBuffer {
     simulate_velocity: bool,
     /// Off draws every stroke at one width, whatever the pen reports.
     use_pressure: bool,
+    /// Draw one straight line from the first sample to the newest one.
+    ruler: bool,
 }
 
 impl LiveStrokeBuffer {
-    pub fn start(tool: InkTool, use_pressure: bool) -> Self {
+    pub fn start(tool: InkTool, use_pressure: bool, ruler: bool) -> Self {
         Self {
             points: Vec::new(),
             predicted: Vec::new(),
             simulate_velocity: tool != InkTool::Highlighter,
             use_pressure,
+            ruler,
         }
     }
 
     pub fn push(&mut self, ev: &PointerEvent) -> bool {
-        let mut p = if !self.use_pressure {
+        // The speed of a mouse says nothing about a ruled line, and a highlighter has one width.
+        let even = self.ruler && (ev.source != InputSource::Pen || !self.simulate_velocity);
+        let use_pressure = self.use_pressure && !even;
+        let mut p = if !use_pressure {
             0.5
         } else if ev.source == InputSource::Pen {
             clamp(
@@ -165,7 +171,7 @@ impl LiveStrokeBuffer {
             0.5
         };
 
-        let tilt = self.use_pressure && ev.source == InputSource::Pen;
+        let tilt = use_pressure && ev.source == InputSource::Pen;
         let mut tx = if tilt {
             clamp(ev.tilt_x, -90.0, 90.0)
         } else {
@@ -206,7 +212,7 @@ impl LiveStrokeBuffer {
                 t: Some(t),
             },
         );
-        self.predicted = if ev.phase == PointerPhase::Move {
+        self.predicted = if ev.phase == PointerPhase::Move && !self.ruler {
             predict_wet_points(&self.points, 24.0)
         } else {
             Vec::new()
@@ -214,42 +220,69 @@ impl LiveStrokeBuffer {
         added
     }
 
-    /// Make the stroke one straight line to the newest sample, exactly level or upright when
-    /// it nearly is, and as wide as chosen: pressure would change all of it at once.
-    pub fn straighten(&mut self) {
-        let (Some(from), Some(to)) = (self.points.first().copied(), self.points.pop()) else {
-            return;
+    /// One straight line to the newest sample, exactly level or upright when it nearly is. Each
+    /// place on it keeps the pressure with which the pen last passed there.
+    fn ruled(&self) -> Vec<RawSample> {
+        let (Some(from), Some(to)) = (self.points.first(), self.points.last()) else {
+            return Vec::new();
         };
-        let (dx, dy) = ((to.x - from.x).abs(), (to.y - from.y).abs());
-        let end = RawSample {
-            x: if dx < dy * 0.05 { from.x } else { to.x },
-            y: if dy < dx * 0.05 { from.y } else { to.y },
-            t: to.t,
-            ..RawSample::new(0.0, 0.0, 0.5)
+        let (mut dx, mut dy) = (to.x - from.x, to.y - from.y);
+        if dx.abs() < dy.abs() * 0.05 {
+            dx = 0.0;
+        } else if dy.abs() < dx.abs() * 0.05 {
+            dy = 0.0;
+        }
+        let length = dx.hypot(dy);
+        let at = |way: f64, sample: &RawSample| RawSample {
+            x: from.x + dx * way / length.max(1e-9),
+            y: from.y + dy * way / length.max(1e-9),
+            ..*sample
         };
-        let start = RawSample {
-            t: from.t,
-            ..RawSample::new(from.x, from.y, 0.5)
-        };
-        self.points = vec![start, end];
-        self.predicted.clear();
+        let mut line = vec![at(length, to)];
+        let mut last = length;
+        for sample in self.points.iter().rev() {
+            let way = ((sample.x - from.x) * dx + (sample.y - from.y) * dy) / length.max(1e-9);
+            if way <= 0.0 {
+                if length > 0.0 {
+                    line.push(at(0.0, sample));
+                }
+                break;
+            }
+            // Closer ones would make steps in the width.
+            if way < last - 1.0 {
+                line.push(at(way, sample));
+                last = way;
+            }
+        }
+        line.reverse();
+        let force = |s: &RawSample| (s.p, s.tx, s.ty);
+        if line.iter().all(|s| force(s) == force(to)) {
+            let ends = 1..line.len().max(2) - 1;
+            line.drain(ends);
+        }
+        line
+    }
+
+    /// The real samples, or the line that the ruler makes of them.
+    fn drawn(&self) -> Vec<RawSample> {
+        if self.ruler {
+            self.ruled()
+        } else {
+            self.points.clone()
+        }
     }
 
     /// Samples to draw while the pen is down. Timestamps are stripped as in `finalize`:
     /// they switch on a filter that saved strokes never get, and predicted points have
     /// none, so the whole stroke would jump whenever a prediction came or went.
     pub fn wet_points(&self) -> Vec<RawSample> {
-        self.points
-            .iter()
-            .chain(&self.predicted)
-            .map(|s| RawSample { t: None, ..*s })
-            .collect()
+        let points = self.drawn().into_iter().chain(self.predicted.clone());
+        points.map(|s| RawSample { t: None, ..s }).collect()
     }
 
     /// The stroke to keep: without the times, which only the pressure of a mouse needs.
-    pub fn finalize(&mut self) -> Vec<RawSample> {
-        self.predicted.clear();
-        let points = self.points.drain(..);
+    pub fn finalize(self) -> Vec<RawSample> {
+        let points = self.drawn().into_iter();
         points
             .map(|s| RawSample { t: None, ..s }.rounded())
             .collect()
@@ -260,31 +293,87 @@ impl LiveStrokeBuffer {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_ruler_makes_one_straight_line() {
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
-        for (i, (x, y)) in [(10., 10.), (40., 60.), (90., 30.), (210., 14.)]
-            .into_iter()
-            .enumerate()
-        {
+    /// What the ruler makes of samples with a place and a pressure.
+    fn ruled(source: InputSource, tool: InkTool, samples: &[(f64, f64, f64)]) -> Vec<RawSample> {
+        let mut buf = LiveStrokeBuffer::start(tool, true, true);
+        for (i, &(x, y, pressure)) in samples.iter().enumerate() {
             buf.push(&PointerEvent {
                 pointer_id: 1,
-                source: InputSource::Pen,
+                source,
                 phase: PointerPhase::Move,
                 x,
                 y,
-                pressure: 0.2 * i as f64,
-                tilt_x: 30.0,
+                pressure,
+                tilt_x: 0.0,
                 tilt_y: 0.0,
                 twist: 0.0,
                 eraser_tip: false,
                 time_ms: i as f64 * 5.0,
             });
-            buf.straighten();
         }
-        let line = [(10., 10.), (210., 10.)].map(|(x, y)| RawSample::new(x, y, 0.5));
-        assert_eq!(buf.wet_points(), line);
-        assert_eq!(buf.finalize(), line);
+        let wet = buf.wet_points();
+        let kept = buf.finalize();
+        assert_eq!(
+            wet.len(),
+            kept.len(),
+            "the line changes when the pen is lifted"
+        );
+        kept
+    }
+
+    #[test]
+    fn the_ruler_makes_one_straight_line_and_keeps_the_pressure() {
+        let line = |points: &[(f64, f64, f64)]| -> Vec<RawSample> {
+            let points = points.iter().map(|&(x, y, p)| RawSample::new(x, y, p));
+            points.collect()
+        };
+        // Too far, back again, and nearly level.
+        let way = [
+            (10., 10., 0.2),
+            (60., 14., 0.8),
+            (110., 5., 0.4),
+            (300., 9., 1.0),
+            (210., 14., 0.6),
+        ];
+        let wanted = [
+            (10., 10., 0.2),
+            (60., 10., 0.8),
+            (110., 10., 0.4),
+            (210., 10., 0.6),
+        ];
+        assert_eq!(ruled(InputSource::Pen, InkTool::Pen, &way), line(&wanted));
+        // A mouse has no pressure, and a highlighter does not show it.
+        let even = line(&[(10., 10., 0.5), (210., 10., 0.5)]);
+        assert_eq!(ruled(InputSource::Mouse, InkTool::Pen, &way), even);
+        assert_eq!(ruled(InputSource::Pen, InkTool::Highlighter, &way), even);
+        // The line turns to the other side: what is behind its start is gone.
+        let turned = [
+            (100., 50., 0.3),
+            (200., 50., 0.9),
+            (100., 50., 0.5),
+            (0., 50., 0.7),
+        ];
+        let wanted = [(100., 50., 0.5), (0., 50., 0.7)];
+        assert_eq!(
+            ruled(InputSource::Pen, InkTool::Pen, &turned),
+            line(&wanted)
+        );
+        // Slanted, and a dot.
+        let slanted = ruled(
+            InputSource::Pen,
+            InkTool::Pen,
+            &[(0., 0., 0.2), (40., 20., 0.9), (60., 80., 0.4)],
+        );
+        assert_eq!(
+            slanted,
+            line(&[(0., 0., 0.2), (24., 32., 0.9), (60., 80., 0.4)])
+        );
+        let dot = ruled(
+            InputSource::Pen,
+            InkTool::Pen,
+            &[(5., 5., 0.2), (5., 5., 0.8)],
+        );
+        assert_eq!(dot, line(&[(5., 5., 0.8)]));
     }
 
     #[test]
@@ -356,7 +445,7 @@ mod tests {
 
     #[test]
     fn live_buffer_preserves_pen_lift_pressure_and_strips_time() {
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true, false);
         buf.push(&PointerEvent {
             pointer_id: 1,
             source: InputSource::Pen,
@@ -403,7 +492,7 @@ mod tests {
                 })
                 .fold(f64::INFINITY, f64::min)
         }
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true, false);
         let mut previous: Vec<SplinePoint> = Vec::new();
         for i in 0..400 {
             let s = i as f64;
@@ -435,7 +524,7 @@ mod tests {
     #[test]
     fn pressure_off_ignores_force_tilt_and_speed() {
         for source in [InputSource::Pen, InputSource::Mouse] {
-            let mut buf = LiveStrokeBuffer::start(InkTool::Pen, false);
+            let mut buf = LiveStrokeBuffer::start(InkTool::Pen, false, false);
             for i in 0..5 {
                 buf.push(&PointerEvent {
                     pointer_id: 1,
@@ -461,7 +550,7 @@ mod tests {
 
     #[test]
     fn mouse_velocity_pressure_thins_fast_strokes() {
-        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true);
+        let mut buf = LiveStrokeBuffer::start(InkTool::Pen, true, false);
         buf.push(&PointerEvent {
             pointer_id: 1,
             source: InputSource::Mouse,
