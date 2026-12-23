@@ -262,23 +262,17 @@ impl FreeInkApp {
                 library: store.list()?,
                 store,
                 replaced: None,
+                lost: false,
                 away: None,
-                no_good_copy: false,
             })
         });
         Self::with_library(opened, startup_files)
     }
 
     fn with_library(opened: Result<OpenedLibrary, IoError>, startup_files: Vec<PathBuf>) -> Self {
-        let (store, library, replaced, away, no_good_copy) = match opened {
-            Ok(o) => (
-                Ok(o.store),
-                Some(o.library),
-                o.replaced,
-                o.away,
-                o.no_good_copy,
-            ),
-            Err(e) => (Err(e.to_string()), None, None, None, false),
+        let (store, library, replaced, lost, away) = match opened {
+            Ok(o) => (Ok(o.store), Some(o.library), o.replaced, o.lost, o.away),
+            Err(e) => (Err(e.to_string()), None, None, false, None),
         };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
@@ -455,11 +449,14 @@ impl FreeInkApp {
             warnings.push(app.tf(text, "day", day));
             damaged_file = damaged;
         }
+        if lost {
+            let text =
+                "The file with your notes was lost, and no backup with notes could be opened.";
+            warnings.push(app.t(text));
+        }
         if let Some(folder) = away {
-            let text = "The file with your notes was lost. A copy may be in {folder}: choose Import and open the newest one. New copies do not go there any more.";
+            let text = "There may be a good one in {folder}: connect its drive, choose Import and open the newest one. New backups do not go there any more.";
             warnings.push(app.tf(text, "folder", folder.display()));
-        } else if no_good_copy {
-            warnings.push(app.t("The file with your notes was lost, and its backups are damaged."));
         }
         if skipped > 0 {
             let text = "{count} damaged notes could not be opened. They were left untouched in the database.";

@@ -290,9 +290,12 @@ mod tests {
         window.write("x");
         window.saved();
         assert!(window.app.current_link().unwrap().dirty);
-        window.app.text_edit.as_mut().unwrap().text.clear();
+        window.press(Key::Backspace, Modifiers::NONE);
+        assert_eq!(window.typed(), "");
         window.app.commit_text_edit();
         assert!(!window.app.current_link().unwrap().dirty);
+        let library = window.app.store.as_ref().unwrap().load_all().unwrap();
+        assert_eq!(library.notes[0].0.pages[0].items.len(), before);
         // But not if the title has changed meanwhile.
         window.click(pos2(800., 600.));
         window.write("x");

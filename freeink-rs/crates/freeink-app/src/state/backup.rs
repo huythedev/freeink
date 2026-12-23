@@ -130,7 +130,7 @@ mod tests {
             .toast
             .unwrap()
             .message
-            .contains("backups are damaged"));
+            .contains("no backup with notes could be opened"));
         assert!(start().toast.is_none(), "told once");
         std::fs::remove_dir_all(dir).unwrap();
     }

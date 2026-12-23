@@ -30,10 +30,10 @@ pub struct OpenedLibrary {
     /// The day of the copy that had to replace the library, and where the damaged one is now. A lost
     /// one is nowhere.
     pub replaced: Option<(String, Option<PathBuf>)>,
-    /// A lost library had copies in this folder, too, but it cannot be reached.
+    /// The library was lost, and none of its copies could be used.
+    pub lost: bool,
+    /// Then this is the second folder, which gets no more copies. It may only be away.
     pub away: Option<PathBuf>,
-    /// The library was lost, and all its copies are damaged.
-    pub no_good_copy: bool,
 }
 
 fn folder(library: &Path) -> PathBuf {
@@ -222,7 +222,7 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
     let mut copies_everywhere = backups(path);
     copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
     copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
-    let no_good_copy = lost && !copies_everywhere.is_empty();
+    let had_copies = !copies_everywhere.is_empty();
     let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
         let opened = or_new(opened)?;
         let away = second_folder(path).filter(|_| lost);
@@ -232,8 +232,8 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
             let _ = set_second_folder(path, None);
         }
         return Ok(OpenedLibrary {
+            lost: lost && (had_copies || away.is_some()),
             away,
-            no_good_copy,
             ..opened
         });
     };
@@ -282,8 +282,8 @@ fn open(
         store,
         library,
         replaced,
+        lost: false,
         away: None,
-        no_good_copy: false,
     })
 }
 
