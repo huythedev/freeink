@@ -2,8 +2,8 @@ use crate::pdf_pages::PdfPictures;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family, FontSystem,
-    LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight, Wrap,
+    Attrs, Buffer, BufferLine, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family,
+    FontSystem, LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight, Wrap,
 };
 use freeink_core::parse_rgba8;
 use std::cell::RefCell;
@@ -138,14 +138,12 @@ fn only_latin(c: char) -> char {
 
 /// cosmic-text loses letters of a word that is wider than the box and runs against the direction
 /// of its paragraph, such as a long Latin word in a Hebrew text.
-fn lost_letters(buffer: &Buffer) -> bool {
-    buffer.lines.iter().any(|line| {
-        let visible = |start: usize| !line.text()[start..].starts_with(char::is_whitespace);
-        let shaped = line.shape_opt().iter().flat_map(|shape| &shape.spans);
-        let shaped = shaped.flat_map(|span| &span.words).flat_map(|w| &w.glyphs);
-        let shown = line.layout_opt().iter().flatten().flat_map(|l| &l.glyphs);
-        shaped.filter(|g| visible(g.start)).count() != shown.filter(|g| visible(g.start)).count()
-    })
+fn lost_letters(line: &BufferLine) -> bool {
+    let visible = |start: usize| !line.text()[start..].starts_with(char::is_whitespace);
+    let shaped = line.shape_opt().iter().flat_map(|shape| &shape.spans);
+    let shaped = shaped.flat_map(|span| &span.words).flat_map(|w| &w.glyphs);
+    let shown = line.layout_opt().iter().flatten().flat_map(|l| &l.glyphs);
+    shaped.filter(|g| visible(g.start)).count() != shown.filter(|g| visible(g.start)).count()
 }
 
 /// Where each line of `buffer` begins in its text, in bytes.
@@ -223,11 +221,11 @@ impl TextEngine {
             });
         borrowed.set_text(text, attrs, Shaping::Advanced);
         borrowed.shape_until_scroll(true);
-        if lost_letters(&buffer) {
-            // Lines that end inside a word keep them all.
-            let mut borrowed = buffer.borrow_with(&mut self.font_system);
-            borrowed.set_wrap(Wrap::Glyph);
-            borrowed.shape_until_scroll(true);
+        for line in buffer.lines.iter_mut().filter(|line| lost_letters(line)) {
+            // This paragraph keeps them all if its lines may end inside a word.
+            line.reset_layout();
+            let width = Some(width.max(20.0));
+            line.layout(&mut self.font_system, size, width, Wrap::Glyph, None, 8);
         }
         buffer
     }
@@ -434,6 +432,14 @@ mod tests {
                 assert_eq!(letters(&shown), letters(text), "{text:?} {width}");
             }
         }
+        // The other paragraphs still end their lines between words.
+        let (long, plain) = ("\u{5d0} extraordinarily", "one two three four five six");
+        let mut lines = |text: &str| {
+            let buffer = engine.layout(text, 80.0, 22.0, 400);
+            let last = buffer.lines.last().unwrap().layout_opt().as_ref().unwrap();
+            last.iter().map(|l| l.glyphs.len()).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&format!("{long}\n{plain}")), lines(plain));
     }
 
     #[test]
