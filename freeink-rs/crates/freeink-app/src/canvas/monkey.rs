@@ -213,7 +213,7 @@ impl Monkey {
 
     fn step(&mut self) {
         use Modifiers as M;
-        match self.random.next(34) {
+        match self.random.next(37) {
             0..=8 => self.draw(),
             9 => self.pinch(),
             10..=12 => {
@@ -365,6 +365,30 @@ impl Monkey {
                 self.app.selection = id.into_iter().collect();
                 self.take();
             }
+            33 => self.restart(),
+            34 => {
+                self.log.push("undo and redo, several".into());
+                for _ in 0..self.random.next(8) {
+                    self.app.undo();
+                }
+                for _ in 0..self.random.next(8) {
+                    self.app.redo();
+                }
+            }
+            35 => {
+                self.log.push("change a text".into());
+                let texts = self.app.current_page().items.iter();
+                let texts = texts.filter(|it| matches!(***it, Item::Text { .. }));
+                let places: Vec<_> = texts.map(|it| self.app.bounds(it)).collect();
+                if !places.is_empty() {
+                    let b = places[self.random.next(places.len())];
+                    let ctx = self.ctx.clone();
+                    self.app.open_text_box(&ctx, b.x + 6., b.y + 6.);
+                    let what = [" thêm", "\n\n", "x\u{85}ع", "\u{2029}", "🇻🇳 ∫"];
+                    let what = what[self.random.next(what.len())];
+                    self.show(vec![Event::Paste(what.into())], M::NONE);
+                }
+            }
             _ => {
                 self.log.push("layers".into());
                 if !self.app.selection.is_empty() {
@@ -379,6 +403,33 @@ impl Monkey {
         self.show(vec![], M::NONE);
     }
 
+    /// The app ends without a warning, right after it saved.
+    fn restart(&mut self) {
+        self.log.push("restart".into());
+        self.show(vec![], Modifiers::NONE); // the open note was shown
+        self.app.save_pending();
+        assert_eq!(self.app.save_error, None);
+        let (open, count) = (self.app.current_note().id.clone(), self.app.notes.len());
+        let typed = self
+            .app
+            .text_edit
+            .as_ref()
+            .map(|t| t.text.trim().to_string());
+        let store = std::mem::replace(&mut self.app.store, Err("gone".into()));
+        self.app = FreeInkApp::with_store(store.map_err(freeink_io::IoError::Invalid), vec![]);
+        self.ctx = egui::Context::default();
+        crate::ui::configure(&self.ctx, &self.app.resources);
+        assert_eq!(
+            (&self.app.current_note().id, self.app.notes.len()),
+            (&open, count)
+        );
+        let mut texts = self.app.current_note().pages.iter().flat_map(|p| &p.items);
+        if let Some(typed) = typed.filter(|t| !t.is_empty()) {
+            let has = |it: &std::sync::Arc<Item>| matches!(&**it, Item::Text { text, .. } if text.trim() == typed);
+            assert!(texts.any(has), "text that was being typed");
+        }
+    }
+
     fn check(&mut self) {
         let app = &mut self.app;
         let pages = app.current_note().pages.len();
@@ -391,9 +442,9 @@ impl Monkey {
         }
 
         // What is on the screen is what a new drawing of the page would show.
-        let idx = app.current_page_idx;
         app.commit_text_edit();
         self.show(vec![], Modifiers::NONE);
+        let idx = self.app.current_page_idx;
         while self.app.views[&idx].waiting {
             std::thread::sleep(std::time::Duration::from_millis(5)); // a PDF page is being drawn
             self.show(vec![], Modifiers::NONE);
