@@ -3,6 +3,7 @@
 use eframe::egui::{self, Vec2};
 use freeink_core::{HistorySnapshot, Note, Page, PageSnapshot, PageTemplate};
 use freeink_io::IoError;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::{new_id, now_ms, FreeInkApp};
@@ -44,7 +45,7 @@ impl FreeInkApp {
         }
     }
 
-    fn restore_snapshot(&mut self, snap: HistorySnapshot) {
+    pub(crate) fn restore_snapshot(&mut self, snap: HistorySnapshot) {
         let restored = snap.pages.into_iter().map(|p| Page {
             id: None,
             template: p.template,
@@ -121,6 +122,13 @@ impl FreeInkApp {
         let changed: Vec<_> = links.filter(|(_, l)| l.dirty).map(|(id, _)| id).collect();
         if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&changed)) {
             let _ = st.set_meta("changed_links", &json);
+        }
+        let links = self.linked_files.iter();
+        let versions: HashMap<_, _> = links
+            .filter_map(|(id, l)| Some((id, l.seen.as_ref()?)))
+            .collect();
+        if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&versions)) {
+            let _ = st.set_meta("linked_versions", &json);
         }
         let mut error = None;
         for note in &self.notes {
@@ -487,6 +495,16 @@ mod tests {
         let raw = rusqlite::Connection::open(&path).unwrap();
         raw.execute("UPDATE pages SET json = 'x' WHERE n = 1", [])
             .unwrap();
+        // It can get another name, which neither touches its pages nor stops the others.
+        app.notes[1].title = "still damaged".into();
+        let id = app.notes[1].id.clone().unwrap();
+        app.touch_note(&id);
+        app.save_pending();
+        assert!(app.save_error.is_none() && app.unsaved.is_empty());
+        let row = "SELECT title || (SELECT json FROM pages WHERE note_id = id AND n = 1)
+             FROM notes WHERE id = ?1";
+        let row = raw.query_row(row, [&id], |row| row.get::<_, String>(0));
+        assert_eq!(row.unwrap(), "still damagedx");
         app.toast = None;
         assert!(!app.switch_note(1) && app.toast.is_some());
         assert_eq!(app.current_note().title, "open");

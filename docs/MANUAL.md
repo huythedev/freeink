@@ -44,7 +44,7 @@ Hướng dẫn cho **FreeInk 1.5.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 ### 5. Tệp liên kết và khôi phục
 
-FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk ưu tiên bản trên máy. Hãy lưu một bản sao riêng để giữ cả hai.
+FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk vẫn hiện bản trên máy. Nếu sau đó bạn nhấn `Ctrl + S`, bản của bạn được ghi vào tệp, còn bản từ máy kia nằm trong danh sách thành một ghi chú riêng, tên có thêm “(bản khác)”.
 
 FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ tối đa ba bản. Nếu các bản sao chiếm tổng cộng hơn 1 GB, FreeInk chỉ giữ hai bản. Nếu thư viện bị hỏng, FreeInk tự mở bản tốt mới nhất và giữ lại tệp hỏng.
 
@@ -119,7 +119,7 @@ This guide covers **FreeInk 1.5.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 ### 5. Linked files and recovery
 
-Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps those edits. Save a separate copy to keep both versions.
+Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps showing those. When you then press `Ctrl + S`, your version goes into the file, and the version from the other computer stays in your list as a note of its own, with “(other version)” in its name.
 
 FreeInk copies all notes once a day while it is open and keeps up to three copies, or two if they take more than 1 GB together. If the library is damaged or its file is gone, FreeInk opens the newest good copy by itself. It keeps a damaged file.
 

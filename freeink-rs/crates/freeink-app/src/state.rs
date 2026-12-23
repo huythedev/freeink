@@ -2,7 +2,8 @@
 
 use eframe::egui::{TextureHandle, Vec2};
 use freeink_core::{
-    hex_to_hsv, tr, tr_fmt, tr_message, HistoryStack, Language, Note, Page, PageTemplate, ShapeKind,
+    hex_to_hsv, tr, tr_fmt, tr_message, HistorySnapshot, HistoryStack, Language, Note, Page,
+    PageTemplate, ShapeKind,
 };
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use freeink_input::{InputSource, LiveStrokeBuffer, PalmRejector, PenQueue, PointerEvent};
@@ -53,6 +54,8 @@ pub enum ActiveTool {
 pub struct LinkedFile {
     pub path: PathBuf,
     pub dirty: bool,
+    /// The `fingerprint` of the file when it was last read or written here.
+    pub seen: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -145,8 +148,9 @@ pub struct FreeInkApp {
     pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
     pub drawing: Option<InputSource>,
-    /// The object eraser already took something in this gesture.
-    pub erased: bool,
+    /// The pages before the object eraser took the first thing in this gesture. They become an
+    /// undo step when it ends.
+    pub before_erasing: Option<HistorySnapshot>,
     /// Where the object eraser was last.
     pub erase_from: (f64, f64),
     /// Tool of the gesture in progress: the pen's eraser end overrides `tool`.
@@ -274,6 +278,11 @@ impl FreeInkApp {
             .ok()
             .and_then(|st| serde_json::from_str(&st.get_meta("changed_links").ok()??).ok())
             .unwrap_or_default();
+        let mut versions: HashMap<String, String> = store
+            .as_ref()
+            .ok()
+            .and_then(|st| serde_json::from_str(&st.get_meta("linked_versions").ok()??).ok())
+            .unwrap_or_default();
         let mut initial_current_id: Option<String> = None;
 
         let mut skipped = 0;
@@ -282,8 +291,12 @@ impl FreeInkApp {
             skipped = library.skipped;
             for (note, linked) in library.notes {
                 if let (Some(id), Some(path)) = (&note.id, linked) {
-                    let dirty = changed.contains(id);
-                    linked_files.insert(id.clone(), LinkedFile { path, dirty });
+                    let link = LinkedFile {
+                        path,
+                        dirty: changed.contains(id),
+                        seen: versions.remove(id),
+                    };
+                    linked_files.insert(id.clone(), link);
                 }
                 notes.push(note);
             }
@@ -345,7 +358,7 @@ impl FreeInkApp {
             copied: None,
             drag: None,
             drawing: None,
-            erased: false,
+            before_erasing: None,
             erase_from: (0.0, 0.0),
             gesture_tool: ActiveTool::Pen,
             pen_queue: PenQueue::default(),

@@ -128,8 +128,8 @@ impl FreeInkApp {
             return;
         };
         // One undo brings back everything a swipe took.
-        if !std::mem::replace(&mut self.erased, true) {
-            self.push_history();
+        if self.before_erasing.is_none() {
+            self.before_erasing = Some(self.snapshot());
         }
         let gone = self.current_page_mut().items.remove(idx);
         self.mark_changed();
@@ -534,6 +534,7 @@ mod tests {
         let left = app.bounds(&app.current_page().items[0]);
         assert_eq!(app.current_page().items.len(), 2);
         assert!(left.x < 110.0 && left.x + left.w < 310.0, "{left:?}");
+        app.finish_gesture(&egui::Context::default());
         app.undo();
         assert_eq!(app.current_page().items.len(), 3);
 
@@ -587,6 +588,36 @@ mod tests {
         // Ink that is all gone leaves nothing behind.
         erase(&mut app, [(280.0, 600.0), (520.0, 600.0)]);
         assert!(app.current_page().items.is_empty());
+    }
+
+    #[test]
+    fn a_swipe_of_the_eraser_that_two_fingers_take_back_leaves_undo_and_redo_alone() {
+        let mut app = app();
+        app.create_note("n".into(), PageTemplate::Blank);
+        app.text_edit = crate::state::tests::typing(None, "words");
+        app.commit_text_edit();
+        app.duplicate_page();
+        app.go_to_page(0);
+        app.undo();
+        let before = app.current_page().items.clone();
+        for keep in [false, true] {
+            app.gesture_tool = ActiveTool::ObjectEraser;
+            app.drawing = Some(InputSource::Touch);
+            app.erase_object((15.0, 20.0), false);
+            assert!(app.current_page().items.is_empty());
+            if keep {
+                app.finish_gesture(&egui::Context::default());
+                assert!(!app.history.can_redo());
+                app.undo();
+            } else {
+                app.discard_gesture();
+                assert!(app.history.can_redo(), "the page can still come back");
+                app.redo();
+                assert_eq!(app.current_note().pages.len(), 2);
+                app.undo();
+            }
+            assert_eq!(app.current_page().items, before);
+        }
     }
 
     #[test]
@@ -686,6 +717,68 @@ mod tests {
                         picture: None,
                     };
                     assert_eq!(drag.target(), picture, "{handle:?} {keep_aspect}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_opens_again_after_it_was_moved_and_resized_a_lot() {
+        // Up to 1.5.0 a picture could be saved without a size.
+        let sizes = [
+            (0.0, 50.0),
+            (50.0, 0.0),
+            (0.0, 0.0),
+            (400.0, 300.0),
+            (300.0, 12_000.0),
+        ];
+        for ((w, h), handle, keep_aspect) in sizes
+            .into_iter()
+            .flat_map(|size| (0..8).map(move |handle| (size, handle)))
+            .flat_map(|(size, handle)| [true, false].map(|keep| (size, handle, keep)))
+        {
+            let mut app = app();
+            let (x, y) = (100.0, 100.0);
+            let picture = Item::Image {
+                id: Some("p".into()),
+                src: "data:image/png;base64,".into(),
+                x,
+                y,
+                w,
+                h,
+                locked: false,
+                erasures: vec![ErasureMask {
+                    width: 20.0,
+                    points: vec![freeink_core::MaskPoint { x: 101.0, y: 101.0 }],
+                    aspect: None,
+                    even: true,
+                }],
+            };
+            app.current_page_mut().items = vec![picture.into()];
+            app.selection = vec!["p".into()];
+            for round in 0..30 {
+                let start = app.selection_bounds().unwrap();
+                let (handle, x, y) = handles(start)[handle];
+                let (middle_x, middle_y) = (start.x + start.w / 2.0, start.y + start.h / 2.0);
+                let out = ((x - middle_x).signum() * 5e3, (y - middle_y).signum() * 5e3);
+                // Larger, and then half out of the page, which makes room to grow again.
+                for (handle, (dx, dy)) in [(Some(handle), out), (None, (-out.0, -out.1))] {
+                    app.drag = Some(Drag {
+                        handle,
+                        start: app.selection_bounds().unwrap(),
+                        from: (0.0, 0.0),
+                        to: (dx, dy),
+                        keep_aspect,
+                        page_height: 1056.0,
+                        moved: true,
+                        picture: None,
+                    });
+                    app.finish_drag();
+                    let b = app.selection_bounds().unwrap();
+                    let page = serde_json::to_value(app.current_page()).unwrap();
+                    let opens = freeink_core::validate_page(&page).is_ok();
+                    let how = format!("{w} x {h}, {handle:?}, {keep_aspect}, {round}: {b:?}");
+                    assert!(opens && b.w >= 1.0 && b.h >= 1.0, "{how}");
                 }
             }
         }

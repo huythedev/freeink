@@ -111,7 +111,6 @@ impl FreeInkApp {
             ActiveTool::ObjectEraser if phase == PointerPhase::Up => {}
             ActiveTool::ObjectEraser => {
                 if down {
-                    self.erased = false;
                     self.erase_from = (px, py);
                     self.erase_object((px, py), false);
                     return;
@@ -167,10 +166,9 @@ impl FreeInkApp {
 
     /// Drop the gesture in progress, such as what a palm drew before the pen arrived.
     pub fn discard_gesture(&mut self) {
-        let erasing = self.gesture_tool == ActiveTool::ObjectEraser && self.drawing.is_some();
         self.drawing = None;
-        if erasing && std::mem::take(&mut self.erased) {
-            self.undo();
+        if let Some(before) = self.before_erasing.take() {
+            self.restore_snapshot(before);
         }
         self.live_stroke = None;
         self.live_erase_pts.clear();
@@ -183,6 +181,9 @@ impl FreeInkApp {
     /// The pointer was lifted: turn the live gesture into page content.
     pub(crate) fn finish_gesture(&mut self, ctx: &egui::Context) {
         self.drawing = None;
+        if let Some(before) = self.before_erasing.take() {
+            self.history.push(before);
+        }
         if let Some(mut buf) = self.live_stroke.take() {
             let pts = buf.finalize();
             if !pts.is_empty() {

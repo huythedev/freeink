@@ -1,14 +1,52 @@
 //! Open files, and save notes as `.freeink` files.
 
-use freeink_core::{Item, Note, Page, ValidatedBackup};
+use freeink_core::{tr_fmt, Item, Note, Page, ValidatedBackup};
 use freeink_io::{
     import_docx_file, import_image_file, import_pdf_file, load_backup, load_freeink_file,
     save_library_backup, save_note_file, IoError,
 };
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;
 
 use super::{doc_stem, new_id, now_ms, FreeInkApp, LinkedFile, OLD_LIBRARY};
+
+/// Tells whether a file is still the one that was read or written here. Its time does not: cloud
+/// programs change that on files they only looked at.
+fn fingerprint(path: &Path) -> std::io::Result<String> {
+    let hash = Sha256::digest(std::fs::read(path)?);
+    Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether two paths lead to one file: letter case, accents and links can differ. A file on a
+/// drive that is not connected has only its path.
+fn is_same_file(a: &Path, b: &Path) -> bool {
+    let place = |path: &Path| std::fs::canonicalize(path).ok();
+    a == b || place(a).is_some_and(|a| place(b) == Some(a))
+}
+
+fn file_name(path: &Path) -> &str {
+    let name = path.file_name().and_then(|s| s.to_str());
+    name.unwrap_or("file.freeink")
+}
+
+fn same_content(a: &Note, b: &Note) -> bool {
+    // Ids are made up while loading.
+    let content = |note: &Note| -> Vec<Page> {
+        let bare = |it: &Arc<Item>| {
+            let mut it = Item::clone(it);
+            it.set_id(None);
+            Arc::new(it)
+        };
+        let pages = note.pages.iter().map(|p| Page {
+            id: None,
+            items: p.items.iter().map(bare).collect(),
+            ..p.clone()
+        });
+        pages.collect()
+    };
+    a.title == b.title && content(a) == content(b)
+}
 
 impl FreeInkApp {
     pub fn smart_save(&mut self) {
@@ -16,21 +54,7 @@ impl FreeInkApp {
         self.persist_current_note();
         if let Some(id) = self.current_note().id.clone() {
             if let Some(path) = self.linked_files.get(&id).map(|l| l.path.clone()) {
-                let note = self.current_note().clone();
-                match save_note_file(&path, &note) {
-                    Ok(()) => {
-                        if let Some(link) = self.linked_files.get_mut(&id) {
-                            link.dirty = false;
-                        }
-                        self.persist_current_note();
-                        let name = path
-                            .file_name()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("file.freeink");
-                        self.show_toast(self.tf("Saved to {file}", "file", name), Some(path), None);
-                    }
-                    Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
-                }
+                self.save_linked(&id, &path);
                 return;
             }
         }
@@ -50,6 +74,71 @@ impl FreeInkApp {
         );
     }
 
+    fn save_linked(&mut self, id: &str, path: &Path) {
+        let name = file_name(path);
+        if self.reload_linked(path) {
+            let text =
+                "{file} was changed elsewhere, so this is its content now. Undo brings back yours";
+            self.show_toast(self.tf(text, "file", name), None, None);
+            return;
+        }
+        let saved = self.keep_other_version(id, path).and_then(|other| {
+            save_note_file(path, self.current_note()).map_err(|e| e.to_string())?;
+            Ok(other)
+        });
+        match saved {
+            Ok(other) => {
+                if let Some(link) = self.linked_files.get_mut(id) {
+                    link.dirty = false;
+                    link.seen = fingerprint(path).ok();
+                }
+                self.persist_current_note();
+                let message = match other {
+                    None => self.tf("Saved to {file}", "file", name),
+                    Some(title) => tr_fmt(
+                        self.lang,
+                        "Saved to {file}. The other version that was in it is now the note \"{title}\"",
+                        &[("file", name), ("title", &title)],
+                    ),
+                };
+                self.show_toast(message, Some(path.to_path_buf()), None);
+            }
+            Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
+        }
+    }
+
+    /// Another PC may have written to the linked file since. Before the open note replaces that
+    /// version, it becomes a note of its own. Returns its title.
+    fn keep_other_version(&mut self, id: &str, path: &Path) -> Result<Option<String>, String> {
+        let now = match fingerprint(path) {
+            Ok(now) => Some(now),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(IoError::from(e).to_string()),
+        };
+        if self.linked_files.get(id).is_some_and(|l| l.seen == now) {
+            return Ok(None);
+        }
+        let Ok(ValidatedBackup::Note(mut note)) = load_freeink_file(path) else {
+            let text = "The file holds something that FreeInk cannot read, so it was not replaced. Use {mod}+Shift+S to save to another file";
+            return Err(self.tf(text, "mod", crate::ui::topbar::MOD));
+        };
+        if same_content(&note, self.current_note()) {
+            return Ok(None);
+        }
+        note.id = Some(new_id());
+        note.title = format!("{} ({})", note.title, self.t("other version"));
+        (note.created, note.modified) = (now_ms(), now_ms());
+        let store = self.store.as_ref().map_err(String::clone)?;
+        store.save_note(&note, None).map_err(|e| e.to_string())?;
+        store.close_note(&mut note);
+        let title = note.title.clone();
+        self.notes.insert(self.current_note_idx + 1, note);
+        if let Some(link) = self.linked_files.get_mut(id) {
+            link.seen = now; // or the next try would keep it again
+        }
+        Ok(Some(title))
+    }
+
     pub fn save_as_freeink(&mut self, link: bool) {
         self.commit_text_edit();
         let default_name = format!("{}.freeink", doc_stem(&self.current_note().title));
@@ -60,18 +149,23 @@ impl FreeInkApp {
         else {
             return;
         };
-        let note = self.current_note().clone();
-        match save_note_file(&path, &note) {
+        self.save_to(&path, link);
+    }
+
+    fn save_to(&mut self, path: &Path, link: bool) {
+        let linked = self.current_link().map(|l| &l.path);
+        if linked.is_some_and(|l| is_same_file(l, path)) {
+            self.smart_save();
+            return;
+        }
+        match save_note_file(path, self.current_note()) {
             Ok(()) => {
                 if link {
-                    self.link_file(&path);
+                    self.link_file(path);
                 }
                 self.persist_current_note();
-                let name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("file.freeink");
-                self.show_toast(self.tf("Saved \"{file}\"", "file", name), Some(path), None);
+                let message = self.tf("Saved \"{file}\"", "file", file_name(path));
+                self.show_toast(message, Some(path.to_path_buf()), None);
             }
             Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
         }
@@ -82,12 +176,14 @@ impl FreeInkApp {
         let Some(id) = self.current_note().id.clone() else {
             return;
         };
-        for (other, _) in self.linked_files.extract_if(|_, l| l.path == path) {
+        let same = |_: &String, l: &mut LinkedFile| is_same_file(&l.path, path);
+        for (other, _) in self.linked_files.extract_if(same) {
             self.unsaved.insert(other);
         }
         let link = LinkedFile {
             path: path.to_path_buf(),
             dirty: false,
+            seen: fingerprint(path).ok(),
         };
         self.linked_files.insert(id, link);
     }
@@ -162,7 +258,7 @@ impl FreeInkApp {
                 if let Some((idx, _)) = self.notes.iter().enumerate().find(|(_, n)| {
                     n.id.as_deref()
                         .and_then(|id| self.linked_files.get(id))
-                        .is_some_and(|l| l.path == path)
+                        .is_some_and(|l| is_same_file(&l.path, path))
                 }) {
                     if !self.switch_note(idx) {
                         return;
@@ -176,6 +272,8 @@ impl FreeInkApp {
                     );
                     return;
                 }
+                // First, so that a change while the file is read is noticed later.
+                let seen = fingerprint(path).ok();
                 // The app makes copies of its library by itself.
                 let mut damaged = 0;
                 let loaded = if ext == "db" {
@@ -198,6 +296,7 @@ impl FreeInkApp {
                                 LinkedFile {
                                     path: path.to_path_buf(),
                                     dirty: false,
+                                    seen,
                                 },
                             );
                         }
@@ -276,30 +375,22 @@ impl FreeInkApp {
     }
 
     /// Another PC may have changed the file of the open note since. Unsaved changes here win.
-    fn reload_linked(&mut self, path: &Path) {
-        if self.current_link().is_none_or(|l| l.dirty) {
-            return;
-        }
+    /// Returns whether the note changed.
+    fn reload_linked(&mut self, path: &Path) -> bool {
+        let Some(id) = self.current_note().id.clone() else {
+            return false;
+        };
+        let now = fingerprint(path).ok();
+        let link = self.linked_files.get_mut(&id);
+        let Some(link) = link.filter(|l| !l.dirty && l.seen != now) else {
+            return false;
+        };
         let Ok(ValidatedBackup::Note(file)) = load_freeink_file(path) else {
-            return;
+            return false;
         };
-        // Ids are made up while loading.
-        let content = |pages: &[Page]| -> Vec<Page> {
-            let bare = |it: &Arc<Item>| {
-                let mut it = Item::clone(it);
-                it.set_id(None);
-                Arc::new(it)
-            };
-            let pages = pages.iter().map(|p| Page {
-                id: None,
-                items: p.items.iter().map(bare).collect(),
-                ..p.clone()
-            });
-            pages.collect()
-        };
-        let note = self.current_note();
-        if note.title == file.title && content(&note.pages) == content(&file.pages) {
-            return;
+        link.seen = now;
+        if same_content(self.current_note(), &file) {
+            return false;
         }
         self.push_history();
         let note = self.current_note_mut();
@@ -311,6 +402,7 @@ impl FreeInkApp {
         self.selection.clear();
         self.rebuild_all_pages();
         self.persist_current_note();
+        true
     }
 }
 
@@ -324,11 +416,7 @@ mod tests {
         let mut app = app();
         let id = app.current_note().id.clone().unwrap();
         let path = std::env::temp_dir().join(format!("{id}.freeink"));
-        let link = LinkedFile {
-            path: path.clone(),
-            dirty: false,
-        };
-        app.linked_files.insert(id, link);
+        app.link_file(&path);
         app.persist_current_note();
         let restart =
             |app: FreeInkApp| FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
@@ -397,6 +485,101 @@ mod tests {
         assert_eq!(app.notes.len(), 4);
         drop(app);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_another_pc_changed_is_never_replaced_without_a_word() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
+        app.save_to(&path, true);
+        let other_pc = |title: &str| {
+            let note = Note::new("n".into(), title, freeink_core::PageTemplate::Dots, 1);
+            save_note_file(&path, &note).unwrap();
+        };
+        let title_in_file = || match load_freeink_file(&path).unwrap() {
+            ValidatedBackup::Note(note) => note.title,
+            _ => unreachable!(),
+        };
+        let edit = |app: &mut FreeInkApp, title: &str| {
+            app.current_note_mut().title = title.into();
+            app.mark_changed();
+        };
+        let toast = |app: &FreeInkApp| app.toast.as_ref().unwrap().message.clone();
+
+        // Only the time is new. Also after a restart, that is still the file from here.
+        let same = std::fs::read(&path).unwrap();
+        std::fs::write(&path, same).unwrap();
+        app.persist_current_note();
+        let mut app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+        edit(&mut app, "mine");
+        app.smart_save();
+        assert_eq!((app.notes.len(), title_in_file()), (1, "mine".into()));
+
+        // Both changed: both stay, once, and also in the library.
+        other_pc("theirs");
+        edit(&mut app, "mine 2");
+        app.smart_save();
+        app.smart_save();
+        assert_eq!(app.current_note().title, "mine 2");
+        assert_eq!(title_in_file(), "mine 2");
+        let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+        let copies = saved
+            .iter()
+            .filter(|(n, _)| n.title == "theirs (other version)");
+        assert_eq!((app.notes.len(), copies.count()), (2, 1));
+
+        // Nothing new here: the note follows the file, and undo leads back.
+        other_pc("theirs 2");
+        app.save_to(&path, false);
+        assert_eq!(app.current_note().title, "theirs 2");
+        assert!(toast(&app).contains("changed elsewhere") && app.history.can_undo());
+        assert_eq!((app.notes.len(), title_in_file()), (2, "theirs 2".into()));
+
+        // A file that cannot be read, or a version that cannot be kept, stays.
+        edit(&mut app, "mine 3");
+        std::fs::write(&path, "half of a file").unwrap();
+        app.smart_save();
+        assert!(toast(&app).contains("not replaced"), "{}", toast(&app));
+        assert_eq!(std::fs::read(&path).unwrap(), b"half of a file");
+        other_pc("theirs 3");
+        app.store = Err("disk full".into());
+        app.smart_save();
+        assert!(toast(&app).contains("disk full") && app.current_link().unwrap().dirty);
+        assert_eq!((app.notes.len(), title_in_file()), (2, "theirs 3".into()));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn one_file_is_one_note_however_its_path_is_written() {
+        let dir = std::env::temp_dir().join(format!("freeink-app-{}", new_id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("a.freeink");
+        save_note_file(&path, &Note::welcome("w".into(), 1)).unwrap();
+        // Letter case makes no difference on Windows, and on most Macs.
+        let mut others = vec![dir.join("A.FREEINK")];
+        others.retain(|other| other.exists());
+        #[cfg(unix)]
+        {
+            let link = dir.join("link");
+            std::os::unix::fs::symlink(&dir, &link).unwrap();
+            others.push(link.join("a.freeink"));
+        }
+        let mut app = app();
+        app.import_path(&path);
+        for other in others {
+            app.import_path(&other);
+            assert_eq!((app.notes.len(), app.linked_files.len()), (2, 1));
+            assert_eq!(app.current_link().unwrap().path, path, "as it was opened");
+            app.switch_note(1);
+            app.save_to(&other, true);
+            assert_eq!(app.linked_files.len(), 1, "the other note lost its file");
+            app.link_file(&path);
+            app.switch_note(0);
+            app.save_to(&path, true);
+        }
+        // Without the drive, a file has only its path.
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(is_same_file(&path, &path) && !is_same_file(&path, &dir));
     }
 
     #[test]

@@ -238,6 +238,16 @@ pub fn tr(lang: Language, key: &str) -> String {
         "{count} damaged notes were left out" => "đã bỏ qua {count} ghi chú bị hỏng",
         "Could not save notes before updating" => "Không thể lưu ghi chú trước khi cập nhật",
         "Saved to {file}" => "Đã lưu vào {file}",
+        "Saved to {file}. The other version that was in it is now the note \"{title}\"" => {
+            "Đã lưu vào {file}. Bản khác có sẵn trong tệp giờ là ghi chú \"{title}\""
+        }
+        "other version" => "bản khác",
+        "{file} was changed elsewhere, so this is its content now. Undo brings back yours" => {
+            "{file} đã được sửa ở nơi khác, nên đây là nội dung mới của tệp. Hoàn tác để lấy lại bản của bạn"
+        }
+        "The file holds something that FreeInk cannot read, so it was not replaced. Use {mod}+Shift+S to save to another file" => {
+            "FreeInk không đọc được nội dung trong tệp nên không ghi đè. Hãy dùng {mod}+Shift+S để lưu vào tệp khác"
+        }
         "Saved \"{file}\"" => "Đã lưu \"{file}\"",
         "Saved in FreeInk · {mod}+Shift+S to save as .freeink" => "Đã lưu trong FreeInk · {mod}+Shift+S để lưu thành tệp .freeink",
         "Backed up {count} notes" => "Đã sao lưu {count} ghi chú",
