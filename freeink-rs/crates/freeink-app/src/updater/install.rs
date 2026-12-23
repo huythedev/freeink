@@ -159,11 +159,10 @@ pub(super) fn swap(swap: &Swap) -> std::io::Result<Child> {
     Command::new("/bin/sh").args(["-c", &script]).spawn()
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests {
     use super::*;
 
-    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn the_new_version_takes_the_place_after_the_app_ends() {
         let dir = std::env::temp_dir().join(format!("cập nhật's & thử {}", uuid::Uuid::new_v4()));
