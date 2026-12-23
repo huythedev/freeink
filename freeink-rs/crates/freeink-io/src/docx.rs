@@ -17,6 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 use zip::ZipArchive;
 
+mod formulas;
 mod lists;
 
 use lists::{Lists, Place};
@@ -446,6 +447,9 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                 if rows == 0 {
                     now.end_row();
                 }
+            }
+            Event::Start(e) if e.name().as_ref() == "m:oMath" && depth > 0 => {
+                now.text.push_str(&formulas::read(&mut reader)?);
             }
             Event::End(e) if e.name().as_ref() == "w:t" => in_text = false,
             Event::Text(e) if in_text => now.text.push_str(&e),

@@ -768,6 +768,63 @@ fn docx_lists_keep_their_numbers_and_tables_their_rows() {
 
 /// Looking for names that are there twice took a minute for a tag like this one.
 #[test]
+fn docx_formulas_become_text() {
+    let run = |text: &str| format!("<m:r><m:rPr/><m:t>{text}</m:t></m:r>");
+    let part = |name: &str, inside: &str| format!("<m:{name}>{inside}</m:{name}>");
+    let look = |name: &str, value: &str| format!(r#"<m:{name} m:val="{value}"/>"#);
+    let e = |text: &str| part("e", &run(text));
+    let power = |base: &str, n: &str| part("sSup", &(e(base) + &part("sup", &run(n))));
+    let root = part("rad", &(part("deg", "") + &e("x + 1")));
+    let fraction = |top: &str, bottom: &str| part("f", &(part("num", top) + &part("den", bottom)));
+    let limit = part("limLow", &(e("lim") + &part("lim", &run("x→0"))));
+    let sum = [
+        part("naryPr", &look("chr", "∑")),
+        part("sub", &run("i=1")),
+        part("sup", &run("n")),
+        e("i"),
+    ];
+    let lines = part("eqArr", &(e("x+y=1") + &e("x−y=2")));
+    let ends = part("dPr", &(look("begChr", "{") + &look("endChr", "")));
+    let index = part("sSub", &(e("H") + &part("sub", &run("2"))));
+    let deep = "<m:e>".repeat(70_000) + &run("deep") + &"</m:e>".repeat(70_000);
+    let cases = [
+        (
+            run("y = ") + &power("x", "3") + &run(" − 3x &lt; 1"),
+            "y = x³ − 3x < 1",
+        ),
+        (fraction(&run("a+b"), &run("2")), "(a+b)/2"),
+        (fraction(&root, &power("x", "n+1")), "(√(x + 1))/(x^(n+1))"),
+        (part("nary", &sum.concat()), "∑_(i=1)^n i"),
+        (
+            part("func", &(part("fName", &limit) + &e("x"))),
+            "lim_(x→0) x",
+        ),
+        (part("d", &(ends + &part("e", &lines))), "{x+y=1; x−y=2"),
+        (index + &run("O"), "H₂O"),
+        (part("d", &e("a, b")), "(a, b)"),
+        (deep, "deep"),
+    ];
+    let body = cases.iter().map(|(formula, _)| {
+        format!("<w:p><w:r><w:t>Cho </w:t></w:r><m:oMath>{formula}</m:oMath><w:r><w:t> nhé</w:t></w:r></w:p>")
+    });
+    let path = temp_file("formulas.docx");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file("word/document.xml", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(body.collect::<String>().as_bytes()).unwrap();
+    zip.finish().unwrap();
+    let (note, _) = import_docx_file(&path, &mut TextEngine::new()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let items = note.pages.iter().flat_map(|p| &p.items);
+    let texts = items.map(|item| match &**item {
+        Item::Text { text, .. } => text.to_string(),
+        _ => String::new(),
+    });
+    let wanted = cases.iter().map(|(_, text)| format!("Cho {text} nhé"));
+    assert_eq!(texts.collect::<Vec<_>>(), wanted.collect::<Vec<_>>());
+}
+
+#[test]
 fn a_hostile_docx_does_not_hang_the_import() {
     let path = temp_file("hostile.docx");
     let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());

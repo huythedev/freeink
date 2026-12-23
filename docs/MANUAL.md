@@ -32,7 +32,7 @@ Hướng dẫn cho **FreeInk 1.5.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 - **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. Bấm đúp vào tệp `.freeink` cũng mở được. Với PDF, bấm chuột phải rồi chọn **Mở bằng ▸ FreeInk**.
 - **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. Ghi chú giữ một bản sao không còn mật khẩu. PDF trên 300 MB chưa mở được.
-- **Word (.docx):** thành văn bản sửa được, giữ ảnh, số thứ tự và dấu đầu dòng. Mỗi hàng của bảng thành một dòng. Bố cục phức tạp và một số ảnh kiểu cũ (WMF, EMF) không được giữ.
+- **Word (.docx):** thành văn bản sửa được, giữ ảnh, số thứ tự và dấu đầu dòng. Mỗi hàng của bảng thành một dòng, công thức toán thành chữ như `y = (x+1)/x²`. Bố cục phức tạp và một số ảnh kiểu cũ (WMF, EMF) không được giữ.
 - **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
 
 ### 4. Lưu, xuất, in
@@ -107,7 +107,7 @@ This guide covers **FreeInk 1.5.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 - **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. You can also double-click a `.freeink` file, or right-click a PDF and choose **Open with ▸ FreeInk**.
 - **PDF:** write right on its pages. They keep their full quality when you export. If a PDF has a password, FreeInk asks for it. The note keeps a copy without the password. PDFs over 300 MB cannot be opened yet.
-- **Word (.docx):** becomes text you can edit, with its pictures and the numbers and bullets of lists. Each row of a table becomes one line. Complex layouts and some old kinds of pictures (WMF, EMF) are not kept.
+- **Word (.docx):** becomes text you can edit, with its pictures and the numbers and bullets of lists. Each row of a table becomes one line, and formulas become text such as `y = (x+1)/x²`. Complex layouts and some old kinds of pictures (WMF, EMF) are not kept.
 - **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
 
 ### 4. Save, export, print
