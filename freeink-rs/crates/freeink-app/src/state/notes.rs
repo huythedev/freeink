@@ -85,6 +85,9 @@ impl FreeInkApp {
         if let Some(link) = self.linked_files.get_mut(id) {
             link.dirty = true;
         }
+        if let Some(text) = &mut self.text_edit {
+            text.link_was_saved = false; // something else changed
+        }
         self.unsaved.insert(id.to_string());
         let now = Instant::now();
         let since = *self.unsaved_since.get_or_insert(now);

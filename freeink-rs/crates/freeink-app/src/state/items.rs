@@ -24,6 +24,8 @@ pub struct TextEditSession {
     pub text: String,
     /// Where the box was last shown, in screen points.
     pub rect: Rect,
+    /// The linked file has everything but this text.
+    pub link_was_saved: bool,
 }
 
 impl TextEditSession {
@@ -463,6 +465,13 @@ impl FreeInkApp {
             self.push_history();
             self.current_page_mut().items = items;
             self.mark_changed();
+        } else if sess.link_was_saved && self.current_link().is_some_and(|l| l.dirty) {
+            // The text was typed and taken away again.
+            let id = self.current_note().id.clone();
+            if let Some(link) = id.and_then(|id| self.linked_files.get_mut(&id)) {
+                link.dirty = false;
+            }
+            self.save_pending();
         }
     }
 }

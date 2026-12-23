@@ -263,15 +263,22 @@ impl FreeInkApp {
                 store,
                 replaced: None,
                 away: None,
+                no_good_copy: false,
             })
         });
         Self::with_library(opened, startup_files)
     }
 
     fn with_library(opened: Result<OpenedLibrary, IoError>, startup_files: Vec<PathBuf>) -> Self {
-        let (store, library, replaced, away) = match opened {
-            Ok(o) => (Ok(o.store), Some(o.library), o.replaced, o.away),
-            Err(e) => (Err(e.to_string()), None, None, None),
+        let (store, library, replaced, away, no_good_copy) = match opened {
+            Ok(o) => (
+                Ok(o.store),
+                Some(o.library),
+                o.replaced,
+                o.away,
+                o.no_good_copy,
+            ),
+            Err(e) => (Err(e.to_string()), None, None, None, false),
         };
         let mut notes = Vec::new();
         let mut linked_files = HashMap::new();
@@ -451,6 +458,8 @@ impl FreeInkApp {
         if let Some(folder) = away {
             let text = "The file with your notes was lost. A copy may be in {folder}: choose Import and open the newest one. New copies do not go there any more.";
             warnings.push(app.tf(text, "folder", folder.display()));
+        } else if no_good_copy {
+            warnings.push(app.t("The file with your notes was lost, and its backups are damaged."));
         }
         if skipped > 0 {
             let text = "{count} damaged notes could not be opened. They were left untouched in the database.";
@@ -549,6 +558,7 @@ pub(crate) mod tests {
             color: "#000000".into(),
             text: text.into(),
             rect: egui::Rect::NOTHING,
+            link_was_saved: false,
         })
     }
 

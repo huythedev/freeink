@@ -19,6 +19,7 @@ impl FreeInkApp {
         self.commit_text_edit();
         // Ctrl+Z in the box must not bring back the text of the box before.
         TextEditState::default().store(ctx, id());
+        let link_was_saved = self.current_link().is_some_and(|l| !l.dirty);
         let mut items = self.current_page().items.iter().rev();
         let existing = items.find_map(|it| match &**it {
             Item::Text {
@@ -41,6 +42,7 @@ impl FreeInkApp {
                 color: color.clone(),
                 text: text.clone(),
                 rect: Rect::NOTHING,
+                link_was_saved,
             }),
             _ => None,
         });
@@ -62,6 +64,7 @@ impl FreeInkApp {
             color: self.color.clone(),
             text: String::new(),
             rect: Rect::NOTHING,
+            link_was_saved,
         });
     }
 
@@ -130,7 +133,11 @@ impl FreeInkApp {
         let enter = |i: &egui::InputState| i.modifiers.command && i.key_pressed(egui::Key::Enter);
         let done = field.has_focus() && ui.input(enter);
         if changed {
+            let link_was_saved = sess.link_was_saved;
             self.touch_current();
+            if let Some(sess) = &mut self.text_edit {
+                sess.link_was_saved = link_was_saved;
+            }
         }
         if done {
             self.commit_text_edit();
@@ -278,6 +285,24 @@ mod tests {
         window.click(pos2(800., 600.));
         window.show(vec![]);
         assert!(window.app.unsaved.is_empty(), "nothing typed yet");
+
+        // Typed, saved and deleted again: the linked file misses nothing.
+        window.write("x");
+        window.saved();
+        assert!(window.app.current_link().unwrap().dirty);
+        window.app.text_edit.as_mut().unwrap().text.clear();
+        window.app.commit_text_edit();
+        assert!(!window.app.current_link().unwrap().dirty);
+        // But not if the title has changed meanwhile.
+        window.click(pos2(800., 600.));
+        window.write("x");
+        window.app.touch_current();
+        window.app.text_edit.as_mut().unwrap().text.clear();
+        window.app.commit_text_edit();
+        assert!(window.app.current_link().unwrap().dirty);
+        let id = window.app.current_note().id.clone().unwrap();
+        window.app.linked_files.get_mut(&id).unwrap().dirty = false;
+        window.click(pos2(800., 600.));
         window.write("một");
         let note = window.saved();
         assert!(has_text(&note, "một"));

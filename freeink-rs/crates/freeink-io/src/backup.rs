@@ -32,6 +32,8 @@ pub struct OpenedLibrary {
     pub replaced: Option<(String, Option<PathBuf>)>,
     /// A lost library had copies in this folder, too, but it cannot be reached.
     pub away: Option<PathBuf>,
+    /// The library was lost, and all its copies are damaged.
+    pub no_good_copy: bool,
 }
 
 fn folder(library: &Path) -> PathBuf {
@@ -220,6 +222,7 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
     let mut copies_everywhere = backups(path);
     copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
     copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
+    let no_good_copy = lost && !copies_everywhere.is_empty();
     let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
         let opened = or_new(opened)?;
         let away = second_folder(path).filter(|_| lost);
@@ -228,7 +231,11 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
             // out the old ones there.
             let _ = set_second_folder(path, None);
         }
-        return Ok(OpenedLibrary { away, ..opened });
+        return Ok(OpenedLibrary {
+            away,
+            no_good_copy,
+            ..opened
+        });
     };
     drop(opened);
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -276,6 +283,7 @@ fn open(
         library,
         replaced,
         away: None,
+        no_good_copy: false,
     })
 }
 

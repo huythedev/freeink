@@ -122,6 +122,16 @@ mod tests {
             assert!(toast.message.contains(text), "{}", toast.message);
             assert_eq!(toast.reveal_path.is_some(), !damage.is_empty());
         }
+        std::fs::remove_file(&library).unwrap();
+        for copy in freeink_io::backups(&library) {
+            std::fs::write(copy, vec![7; 9000]).unwrap();
+        }
+        assert!(start()
+            .toast
+            .unwrap()
+            .message
+            .contains("backups are damaged"));
+        assert!(start().toast.is_none(), "told once");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

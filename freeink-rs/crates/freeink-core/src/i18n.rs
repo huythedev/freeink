@@ -84,6 +84,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "The file with your notes was lost, so FreeInk opened its backup of {day}." => {
             "Tệp kho ghi chú bị mất nên FreeInk đã mở bản sao lưu ngày {day}."
         }
+        "The file with your notes was lost, and its backups are damaged." => {
+            "Tệp kho ghi chú bị mất, và các bản sao lưu của nó đều bị hỏng."
+        }
         "The file with your notes was lost. A copy may be in {folder}: choose Import and open the newest one. New copies do not go there any more." => {
             "Tệp kho ghi chú bị mất. Có thể còn bản sao trong {folder}: hãy chọn Nhập tệp và mở bản mới nhất. Bản sao mới không còn được chép vào đó nữa."
         }
