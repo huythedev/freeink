@@ -263,6 +263,13 @@ fn tags(xml: &str, mut each: impl FnMut(&BytesStart)) -> Result<(), IoError> {
     }
 }
 
+/// The same text box again for old programs, what a paragraph was before a change, and what was
+/// deleted or moved away.
+fn is_left_out(tag: &BytesStart) -> bool {
+    let left_out = ["mc:Fallback", "w:pPrChange", "w:del", "w:moveFrom"];
+    left_out.contains(&tag.name().as_ref())
+}
+
 /// The files that one `part` of the archive uses for a purpose such as "/image", by their ids.
 fn relations(
     archive: &mut ZipArchive<File>,
@@ -416,14 +423,15 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
         row: None,
     };
     let mut in_text = false;
+    // Formulas in a paragraph of their own are on a line each.
+    let mut formula_lines = false;
     // Text boxes are inside a paragraph and have their own. So have tables in the cell of another.
     let (mut depth, mut rows) = (0, 0);
     let mut width = None;
     let mut level = 0;
     loop {
         match reader.read_event().map_err(malformed)? {
-            // The same text box again for old programs, and what a paragraph was before a change.
-            Event::Start(e) if matches!(e.name().as_ref(), "mc:Fallback" | "w:pPrChange") => {
+            Event::Start(e) if is_left_out(&e) => {
                 let end = e.to_end().into_owned();
                 reader.read_to_end(end.name()).map_err(malformed)?;
             }
@@ -449,8 +457,18 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                 }
             }
             Event::Start(e) if e.name().as_ref() == "m:oMath" && depth > 0 => {
-                now.text.push_str(&formulas::read(&mut reader)?);
+                let (text, pictures) = formulas::read(&mut reader)?;
+                now.text.push_str(&text);
+                if formula_lines {
+                    now.text.push('\n');
+                }
+                for id in pictures {
+                    now.finish();
+                    now.add(Block::Picture { id, width: None });
+                }
             }
+            Event::Start(e) if e.name().as_ref() == "m:oMathPara" => formula_lines = true,
+            Event::End(e) if e.name().as_ref() == "m:oMathPara" => formula_lines = false,
             Event::End(e) if e.name().as_ref() == "w:t" => in_text = false,
             Event::Text(e) if in_text => now.text.push_str(&e),
             // Such as `&amp;` or `&#233;`.
