@@ -80,7 +80,7 @@ impl eframe::App for FreeInkApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.may_close() {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.may_close(ctx) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
 

@@ -1,13 +1,14 @@
-use crate::state::{handles, is_selected, ActiveTool, FreeInkApp, TextEditSession, PAGE_MARGIN};
+use crate::state::{handles, is_selected, ActiveTool, FreeInkApp, PAGE_MARGIN};
 use crate::ui::{bar, divider, draw_lines, icon_button, menu_arrow, menu_title, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use freeink_core::{parse_rgba8, BoxRect, Item, Page, ResizeHandle, ShapeKind, PAGE_W};
+use freeink_core::{parse_rgba8, BoxRect, Page, ResizeHandle, ShapeKind, PAGE_W};
 use freeink_ink::{RawSample, StrokeStyle};
 use freeink_input::{InputSource, PointerEvent, PointerPhase};
 use freeink_render::render_items;
 use std::time::Instant;
 
 mod gesture;
+mod text_box;
 
 use gesture::pointer_events;
 
@@ -264,7 +265,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             });
             let panning = (app.tool == ActiveTool::Hand || space) && app.drawing.is_none();
             let before = (app.pan, app.zoom);
-            if resp.hovered() {
+            // Also over the text box, which lies on the page.
+            if resp.contains_pointer() {
                 let center = fingers.map(|t| t.center_pos).or(pointer);
                 app.zoom_at(
                     app.zoom * zoom,
@@ -322,8 +324,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                         && ctx
                             .layer_id_at(pos)
                             .is_none_or(|layer| layer == ui.layer_id());
+                    let typing = app.text_edit.as_ref();
+                    let in_text = typing.is_some_and(|t| t.rect.contains(pos));
                     let moving = panning || fingers.is_some();
-                    if (moving && !sample.eraser_tip) || popup_open || !on_canvas {
+                    if (moving && !sample.eraser_tip) || popup_open || !on_canvas || in_text {
                         continue;
                     }
                     // Drawing goes to the page that was pressed.
@@ -340,6 +344,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     app.drawing = Some(sample.source);
                 }
                 if app.drawing != Some(sample.source) {
+                    continue;
+                }
+                if sample.phase == PointerPhase::Cancel {
+                    app.discard_gesture();
                     continue;
                 }
                 if sample.phase == PointerPhase::Hover {
@@ -401,54 +409,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
                 let height = app.current_page().height();
                 if (0.0..=PAGE_W).contains(&px) && (0.0..=height).contains(&py) {
-                    app.commit_text_edit();
-                    if let Some(existing) = app
-                        .current_page()
-                        .items
-                        .iter()
-                        .rev()
-                        .find(|it| matches!(***it, Item::Text { .. }) && app.hits(it, px, py))
-                    {
-                        if let Item::Text {
-                            id,
-                            x,
-                            y,
-                            w,
-                            size,
-                            weight,
-                            color,
-                            text,
-                            ..
-                        } = &**existing
-                        {
-                            let (size, color) = (*size, color.clone());
-                            app.text_edit = Some(TextEditSession {
-                                item_id: id.clone(),
-                                x: *x,
-                                y: *y,
-                                w: *w,
-                                size,
-                                weight: *weight,
-                                color: color.clone(),
-                                text: text.clone(),
-                            });
-                            app.set_color(&color);
-                            app.width = size;
-                            app.rebuild_page(); // without the text that is being changed
-                        }
-                    } else {
-                        let x = px.min(PAGE_W - 180.0);
-                        app.text_edit = Some(TextEditSession {
-                            item_id: None,
-                            x,
-                            y: py.min((height - 60.0).max(0.0)),
-                            w: 280.0_f64.min(PAGE_W - x),
-                            size: app.width,
-                            weight: 400,
-                            color: app.color.clone(),
-                            text: String::new(),
-                        });
-                    }
+                    app.open_text_box(ctx, px, py);
                 }
             }
 
@@ -562,44 +523,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 ));
             }
 
-            // Inline Text Editor (native egui TextEdit -> full Vietnamese IME via winit!)
-            let hint = app.t("Type your note…");
-            let dark = app.current_page().template == freeink_core::PageTemplate::Dark;
-            let paper = if dark {
-                Color32::from_rgb(36, 51, 64)
-            } else {
-                Color32::WHITE
-            };
-            if let Some(sess) = &mut app.text_edit {
-                if app.tool == ActiveTool::Text {
-                    // The color and size controls change the text being typed.
-                    sess.color.clone_from(&app.color);
-                    sess.size = app.width;
-                }
-                let [r, g, b, _] = parse_rgba8(&sess.color);
-                let pos = page_rect.left_top() + Vec2::new(sess.x as f32, sess.y as f32) * app.zoom;
-                let width = (sess.w as f32 * app.zoom).max(160.0);
-                let mut done = false;
-                egui::Area::new(egui::Id::new("inline_text_edit"))
-                    .fixed_pos(pos - Vec2::new(4., 2.)) // its inner margin
-                    .show(ctx, |ui| {
-                        let te = ui.add(
-                            egui::TextEdit::multiline(&mut sess.text)
-                                .desired_width(width)
-                                .font(egui::FontId::proportional(sess.size as f32 * app.zoom))
-                                .text_color(Color32::from_rgb(r, g, b))
-                                .background_color(paper)
-                                .hint_text(hint),
-                        );
-                        te.request_focus();
-                        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
-                            done = true;
-                        }
-                    });
-                if done {
-                    app.commit_text_edit();
-                }
-            }
+            app.show_text_box(ui, avail, page_rect);
 
             // Performance HUD
             if app.show_hud {

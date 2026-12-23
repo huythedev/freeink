@@ -5,7 +5,7 @@ use super::*;
 use crate::state::new_id;
 use crate::state::tests::app;
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, RawInput};
-use freeink_core::{Note, PageTemplate, ValidatedBackup};
+use freeink_core::{Item, Note, PageTemplate, ValidatedBackup};
 use freeink_io::{import_image_rgba, load_freeink_file, save_note_file};
 use serde_json::Value;
 

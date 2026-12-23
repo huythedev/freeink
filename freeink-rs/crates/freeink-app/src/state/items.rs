@@ -1,6 +1,6 @@
 //! Everything on a page: select, move, erase, type and insert.
 
-use eframe::egui::TextureHandle;
+use eframe::egui::{Rect, TextureHandle};
 use freeink_core::{
     hit_item, ink_distance, item_bounds, move_item, resize_box, split_ink, stroke_bounds, BoxRect,
     ErasureMask, Item, ResizeHandle, PAGE_W,
@@ -12,7 +12,8 @@ use std::sync::Arc;
 use super::{new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
 
 pub struct TextEditSession {
-    pub item_id: Option<String>,
+    /// A new text has its id from the start, so every save writes the same item.
+    pub item_id: String,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -20,6 +21,51 @@ pub struct TextEditSession {
     pub weight: u16,
     pub color: String,
     pub text: String,
+    /// Where the box was last shown, in screen points.
+    pub rect: Rect,
+}
+
+impl TextEditSession {
+    /// Put the typed text among the items of its page. Returns whether that changed them.
+    pub fn write_to(&self, items: &mut Vec<Arc<Item>>) -> bool {
+        let empty = self.text.trim().is_empty();
+        let Some(i) = items.iter().position(|it| it.id() == Some(&self.item_id)) else {
+            if !empty {
+                items.push(Arc::new(Item::Text {
+                    id: Some(self.item_id.clone()),
+                    text: self.text.clone(),
+                    x: self.x,
+                    y: self.y,
+                    w: self.w,
+                    size: self.size,
+                    weight: self.weight,
+                    color: self.color.clone(),
+                    erasures: Vec::new(),
+                }));
+            }
+            return !empty;
+        };
+        if matches!(&*items[i], Item::Text { text, size, color, .. }
+            if *text == self.text && *size == self.size && *color == self.color)
+        {
+            return false; // opened and closed without a change
+        }
+        if empty {
+            items.remove(i);
+        } else if let Item::Text {
+            text,
+            w,
+            size,
+            color,
+            ..
+        } = Arc::make_mut(&mut items[i])
+        {
+            text.clone_from(&self.text);
+            color.clone_from(&self.color);
+            (*w, *size) = (self.w, self.size);
+        }
+        true
+    }
 }
 
 /// The selection being moved or resized. The page changes once, when the drag ends; until
@@ -412,55 +458,11 @@ impl FreeInkApp {
             return;
         };
         self.rebuild_page();
-        let trimmed = sess.text.trim();
-        let same = |it: &Arc<Item>| {
-            it.id() == sess.item_id.as_deref()
-                && matches!(&**it, Item::Text { text, size, color, .. }
-                    if *text == sess.text && *size == sess.size && *color == sess.color)
-        };
-        if sess.item_id.is_some() && self.current_page().items.iter().any(same) {
-            return; // opened and closed without a change
-        }
-        if let Some(existing_id) = sess.item_id {
+        let mut items = self.current_page().items.clone();
+        if sess.write_to(&mut items) {
             self.push_history();
-            let page = self.current_page_mut();
-            if trimmed.is_empty() {
-                page.items
-                    .retain(|it| it.id() != Some(existing_id.as_str()));
-            } else if let Some(Item::Text {
-                text,
-                w,
-                size,
-                color,
-                ..
-            }) = page
-                .items
-                .iter_mut()
-                .find(|it| it.id() == Some(existing_id.as_str()))
-                .map(Arc::make_mut)
-            {
-                *text = sess.text;
-                *w = sess.w;
-                *size = sess.size;
-                *color = sess.color;
-            }
+            self.current_page_mut().items = items;
             self.mark_changed();
-            self.rebuild_page();
-        } else if !trimmed.is_empty() {
-            self.push_history();
-            self.current_page_mut().items.push(Arc::new(Item::Text {
-                id: Some(new_id()),
-                text: sess.text,
-                x: sess.x,
-                y: sess.y,
-                w: sess.w,
-                size: sess.size,
-                weight: sess.weight,
-                color: sess.color,
-                erasures: Vec::new(),
-            }));
-            self.mark_changed();
-            self.rebuild_page();
         }
     }
 }

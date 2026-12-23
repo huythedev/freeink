@@ -522,7 +522,7 @@ pub(crate) mod tests {
 
     pub(crate) fn typing(item_id: Option<String>, text: &str) -> Option<TextEditSession> {
         Some(TextEditSession {
-            item_id,
+            item_id: item_id.unwrap_or_else(new_id),
             x: 10.0,
             y: 10.0,
             w: 200.0,
@@ -530,6 +530,7 @@ pub(crate) mod tests {
             weight: 400,
             color: "#000000".into(),
             text: text.into(),
+            rect: egui::Rect::NOTHING,
         })
     }
 

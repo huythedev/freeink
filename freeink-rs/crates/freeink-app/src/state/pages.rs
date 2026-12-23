@@ -107,7 +107,7 @@ impl FreeInkApp {
         let wait = self.drawing.is_some();
         // What is being moved or typed is shown above the page.
         let dragged = self.drag.as_ref().is_some_and(|d| d.moved);
-        let typed = self.text_edit.as_ref().and_then(|t| t.item_id.as_deref());
+        let typed = self.text_edit.as_ref().map(|t| t.item_id.as_str());
         if idx == self.current_page_idx && (dragged || typed.is_some()) {
             let mut rest = page.clone();
             rest.items.retain(|it| {
@@ -205,7 +205,13 @@ impl FreeInkApp {
     /// Keep the pages in reach of the viewport.
     pub fn clamp_pan(&mut self) {
         let pages = self.current_note().pages.len();
-        let height = self.page_top(pages) - PAGE_GAP * self.zoom + PAGE_MARGIN * 2.0;
+        let mut end = self.page_top(pages) - PAGE_GAP * self.zoom;
+        if let Some(text) = &self.text_edit {
+            // A long text may go on below the last page.
+            let top = self.page_top(self.current_page_idx) + text.y as f32 * self.zoom;
+            end = end.max(top + text.rect.height());
+        }
+        let height = end + PAGE_MARGIN * 2.0;
         let width = PAGE_W as f32 * self.zoom + PAGE_MARGIN * 2.0;
         let extra = (Vec2::new(width, height) - self.view_size).max(Vec2::ZERO);
         self.pan.x = self.pan.x.clamp(-extra.x / 2.0, extra.x / 2.0);

@@ -42,6 +42,11 @@ pub(super) fn pointer_events(ctx: &egui::Context, pen: &PenQueue) -> Vec<Pointer
                         button: egui::PointerButton::Primary,
                         ..
                     } => (PointerPhase::Up, pos),
+                    // The system took the finger away, as Windows does with a palm. After a
+                    // normal lift this comes too, when the gesture has ended.
+                    egui::Event::PointerGone if source == InputSource::Touch => {
+                        (PointerPhase::Cancel, egui::Pos2::ZERO)
+                    }
                     _ => return None,
                 };
                 Some(PointerEvent {

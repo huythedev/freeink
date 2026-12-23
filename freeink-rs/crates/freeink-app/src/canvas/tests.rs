@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::new_id;
 use crate::state::tests::{app, typing};
-use freeink_core::{Note, PageTemplate};
+use freeink_core::{Item, Note, PageTemplate};
 use freeink_io::{import_image_rgba, save_note_file};
 use std::time::Duration;
 
@@ -641,4 +641,68 @@ fn text_boxes_near_the_right_edge_are_wide_enough() {
     }
     let text = app.text_edit.as_ref().expect("a click starts a text box");
     assert!(text.w >= 180. && text.x + text.w <= PAGE_W);
+}
+
+#[test]
+fn a_finger_taken_away_by_the_system_draws_nothing_and_closing_keeps_the_stroke() {
+    use egui::{pos2, vec2, Event, PointerButton, RawInput, Rect, TouchPhase};
+    let mut app = app();
+    let ctx = egui::Context::default();
+    crate::ui::configure(&ctx, &app.resources);
+    let frame = |app: &mut FreeInkApp, events| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1420., 920.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
+    };
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![]);
+    let before = app.current_page().items.len();
+    let (from, to) = (pos2(800., 600.), pos2(860., 620.));
+    let touch = |phase, pos| Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let draw = |app: &mut FreeInkApp| {
+        let start = vec![
+            touch(TouchPhase::Start, from),
+            Event::PointerMoved(from),
+            button(from, true),
+        ];
+        frame(app, start);
+        let next = vec![touch(TouchPhase::Move, to), Event::PointerMoved(to)];
+        frame(app, next);
+        assert!(app.drawing.is_some());
+    };
+    draw(&mut app);
+    let cancel = vec![touch(TouchPhase::Cancel, to), Event::PointerGone];
+    frame(&mut app, cancel);
+    assert!(app.drawing.is_none(), "saving and shortcuts go on");
+    assert_eq!(app.current_page().items.len(), before);
+
+    // A normal lift also ends with the pointer gone.
+    draw(&mut app);
+    let lift = vec![
+        touch(TouchPhase::End, to),
+        button(to, false),
+        Event::PointerGone,
+    ];
+    frame(&mut app, lift);
+    assert_eq!(app.current_page().items.len(), before + 1);
+
+    draw(&mut app);
+    assert!(app.may_close(&ctx));
+    let saved = app.store.as_ref().unwrap().load_all().unwrap().notes;
+    assert_eq!(saved[0].0.pages[0].items.len(), before + 2);
 }

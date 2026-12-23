@@ -130,12 +130,19 @@ impl FreeInkApp {
         if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&versions)) {
             let _ = st.set_meta("linked_versions", &json);
         }
+        // The text box stays open. Undo still takes the whole text as one step when it closes.
+        let typed = self.text_edit.as_ref().map(|text| {
+            let mut note = self.current_note().clone();
+            text.write_to(&mut note.pages[self.current_page_idx].items);
+            note
+        });
         let mut error = None;
         for note in &self.notes {
             let Some(id) = note.id.as_deref().filter(|id| self.unsaved.contains(*id)) else {
                 continue;
             };
             let link = self.linked_files.get(id).map(|l| l.path.as_path());
+            let note = typed.as_ref().filter(|n| n.id == note.id).unwrap_or(note);
             let result = match &self.store {
                 Ok(st) => st.save_note(note, link).map_err(|e| e.to_string()),
                 Err(e) => Err(e.clone()),
@@ -274,7 +281,10 @@ impl FreeInkApp {
     }
 
     /// Save before the window closes. If that fails, ask before anything is lost.
-    pub fn may_close(&mut self) -> bool {
+    pub fn may_close(&mut self, ctx: &egui::Context) -> bool {
+        if self.drawing.is_some() {
+            self.finish_gesture(ctx);
+        }
         self.commit_text_edit();
         self.save_pending();
         if self.save_error.is_none() {
