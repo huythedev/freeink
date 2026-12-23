@@ -218,7 +218,7 @@ impl FreeInkApp {
                 let shape_kind = self.shape_kind;
                 let width = self.width;
                 let color = self.color.clone();
-                self.current_page_mut().items.push(Arc::new(Item::Shape {
+                let item = Item::Shape {
                     id: Some(new_id()),
                     shape: shape_kind,
                     x,
@@ -228,9 +228,10 @@ impl FreeInkApp {
                     width,
                     color,
                     erasures: Vec::new(),
-                }));
+                };
+                self.rebuild_around(self.bounds(&item));
+                self.current_page_mut().items.push(Arc::new(item));
                 self.mark_changed();
-                self.rebuild_page();
             }
         }
         self.finish_drag();

@@ -442,3 +442,65 @@ fn an_erased_item_looks_the_same_where_nothing_was_erased() {
         assert!(whole.data().iter().zip(erased.data()).all(same), "{item:?}");
     }
 }
+
+#[test]
+fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
+    let line = |tool, y: f64| Item::Stroke {
+        id: None,
+        ink_version: 2,
+        tool,
+        color: "#c02040".into(),
+        width: 6.0,
+        smoothing: None,
+        points: (0..60)
+            .map(|i| RawSample::new(80.0 + 9.0 * f64::from(i), y + f64::from(i % 7), 0.5))
+            .collect(),
+        cut: [0.0; 2],
+        erasures: Vec::new(),
+    };
+    let arrow = Item::Shape {
+        id: None,
+        shape: ShapeKind::Arrow,
+        x: 300.0,
+        y: 500.0,
+        x2: 310.0,
+        y2: 230.0,
+        width: 8.0,
+        color: "#208040".into(),
+        erasures: Vec::new(),
+    };
+    let text = Item::Text {
+        id: None,
+        text: "Many words that reach under the ink ".repeat(6),
+        x: 90.0,
+        y: 150.0,
+        w: 300.0,
+        size: 24.0,
+        weight: 400,
+        color: "#203040".into(),
+        erasures: Vec::new(),
+    };
+    let mut page = Page::new(PageTemplate::Ruled);
+    let far = line(InkTool::Pen, 900.0);
+    let gone = line(InkTool::Pen, 200.0);
+    let items = [text, gone, line(InkTool::Highlighter, 210.0), arrow, far];
+    page.items = items.map(std::sync::Arc::new).into();
+    let mut resources = RenderResources::new();
+    for scale in [0.9, 1.6] {
+        let mut page = page.clone();
+        let mut part = WetDrySurface::new(scale);
+        part.rebuild_dry(&page, &mut resources, true);
+        let before = part.dry.clone();
+        let gone = page.items.remove(1);
+        let Item::Stroke { points, .. } = &*gone else {
+            unreachable!()
+        };
+        let bounds = freeink_core::stroke_bounds(points, 6.0, InkTool::Pen);
+        let rect = part.rect_around(bounds).unwrap();
+        part.rebuild_part(&page, rect, &mut resources);
+        let mut whole = WetDrySurface::new(scale);
+        whole.rebuild_dry(&page, &mut resources, true);
+        assert!(part.dry.data() == whole.dry.data(), "at {scale}");
+        assert!(part.dry.data() != before.data());
+    }
+}

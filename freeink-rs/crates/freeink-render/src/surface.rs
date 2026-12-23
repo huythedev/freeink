@@ -1,11 +1,12 @@
 //! A page on screen: finished items below, the stroke being drawn above.
 
 use crate::draw::{
-    draw_item, draw_item_with_resources, draw_page_background, draw_stroke_on_pixmap, stroke_blend,
+    draw_item, draw_item_with_resources, draw_page_background, draw_stroke_on_pixmap, item_rect,
+    stroke_blend,
 };
 use crate::page_pixels;
 use crate::resources::RenderResources;
-use freeink_core::{stroke_bounds, Item, Page, PageTemplate, PAGE_H};
+use freeink_core::{stroke_bounds, BoxRect, Item, Page, PageTemplate, PAGE_H};
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use tiny_skia::{BlendMode, Pixmap};
 
@@ -29,6 +30,21 @@ impl DirtyRect {
             w: x1 - x0,
             h: y1 - y0,
         }
+    }
+
+    fn meets(self, other: Self) -> bool {
+        self.x < other.x + other.w
+            && other.x < self.x + self.w
+            && self.y < other.y + other.h
+            && other.y < self.y + self.h
+    }
+
+    /// The pixels that something with these bounds can touch.
+    pub(crate) fn around(b: BoxRect, scale: f32, pixmap: &Pixmap) -> Option<Self> {
+        let pad = 24.0;
+        let (w, h) = (b.w + pad * 2.0, b.h + pad * 2.0);
+        let (max_w, max_h) = (pixmap.width(), pixmap.height());
+        Self::from_page_box(b.x - pad, b.y - pad, w, h, scale, max_w, max_h)
     }
 
     pub fn from_page_box(
@@ -134,6 +150,35 @@ impl WetDrySurface {
         }
         self.clear_wet();
         done
+    }
+
+    pub fn rect_around(&self, bounds: BoxRect) -> Option<DirtyRect> {
+        DirtyRect::around(bounds, self.scale, &self.dry)
+    }
+
+    /// Draw a part of the page again, with only the items that reach into it.
+    pub fn rebuild_part(&mut self, page: &Page, part: DirtyRect, resources: &mut RenderResources) {
+        let (w, h) = (self.dry.width(), self.dry.height());
+        let mut fresh = Pixmap::new(w, h).expect("allocate dry pixmap");
+        draw_page_background(&mut fresh, page, self.scale, resources, true);
+        for item in &page.items {
+            let rect = item_rect(item, self.scale, &fresh, Some(resources));
+            if rect.is_some_and(|r| r.meets(part)) {
+                draw_item_with_resources(
+                    &mut fresh,
+                    item,
+                    page.template,
+                    self.scale,
+                    Some(resources),
+                );
+            }
+        }
+        let stride = w as usize * 4;
+        for y in part.y..part.y + part.h {
+            let start = y as usize * stride + part.x as usize * 4;
+            let row = start..start + part.w as usize * 4;
+            self.dry.data_mut()[row.clone()].copy_from_slice(&fresh.data()[row]);
+        }
     }
 
     fn clear_rect_bytes(pixmap: &mut Pixmap, rect: DirtyRect) {

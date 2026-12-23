@@ -1,7 +1,7 @@
 //! The pages on screen: their pictures, scrolling and zoom.
 
 use eframe::egui::{self, TextureHandle, Vec2};
-use freeink_core::{Page, PAGE_W};
+use freeink_core::{BoxRect, Page, PAGE_W};
 use freeink_render::{DirtyRect, WetDrySurface};
 use std::time::{Duration, Instant};
 
@@ -11,6 +11,8 @@ pub struct PageView {
     pub surface: WetDrySurface,
     pub texture: Option<TextureHandle>,
     stale: bool,
+    /// The only part that changed, when the rest of the page is not stale.
+    changed: Option<DirtyRect>,
     /// The PDF behind the page is still being drawn.
     pub waiting: bool,
 }
@@ -21,6 +23,7 @@ impl PageView {
             surface: WetDrySurface::new(scale),
             texture: None,
             stale: true,
+            changed: None,
             waiting: false,
         }
     }
@@ -51,6 +54,17 @@ impl FreeInkApp {
         }
     }
 
+    /// Redraw only what is around `bounds`: on a full page this is many times faster.
+    pub fn rebuild_around(&mut self, bounds: BoxRect) {
+        if let Some(view) = self.views.get_mut(&self.current_page_idx) {
+            let part = view.surface.rect_around(bounds);
+            view.changed = match (view.changed, part) {
+                (Some(a), Some(b)) => Some(a.union(b)),
+                (a, b) => a.or(b),
+            };
+        }
+    }
+
     /// Redraw every page: the note or the page order changed.
     pub fn rebuild_all_pages(&mut self) {
         for view in self.views.values_mut() {
@@ -71,7 +85,15 @@ impl FreeInkApp {
             .views
             .entry(idx)
             .or_insert_with(|| PageView::new(scale));
-        if !view.stale {
+        let changed = view.changed.take();
+        if !view.stale && view.surface.scale == scale && !view.waiting {
+            if let Some(part) = changed {
+                view.surface.rebuild_part(page, part, &mut self.resources);
+                view.upload(ctx, part);
+                return true;
+            }
+        }
+        if !view.stale && changed.is_none() {
             if view.surface.scale == scale {
                 return false;
             }

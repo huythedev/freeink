@@ -346,7 +346,6 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     app.finish_gesture(ctx); // the pen left without a release
                     continue;
                 }
-                app.prepare_page(ctx, app.current_page_idx);
                 if let Some(drag) = &mut app.drag {
                     let corner = !matches!(
                         drag.handle,

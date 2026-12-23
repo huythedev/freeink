@@ -407,6 +407,21 @@ fn draw_shape_on_pixmap(
     }
 }
 
+/// The pixels an item can touch, with room for letters and arrow heads that reach out.
+pub(crate) fn item_rect(
+    item: &Item,
+    scale: f32,
+    pixmap: &Pixmap,
+    resources: Option<&RenderResources>,
+) -> Option<DirtyRect> {
+    let b = item_bounds(item, &|text, width, size, weight| {
+        resources.map_or(0.0, |r| {
+            r.text.borrow_mut().height(text, width, size, weight)
+        })
+    });
+    DirtyRect::around(b, scale, pixmap)
+}
+
 pub fn draw_item_with_resources(
     pixmap: &mut Pixmap,
     item: &Item,
@@ -502,17 +517,7 @@ pub fn draw_item_with_resources(
         draw_unmasked(pixmap, resources, (0, 0));
         return;
     }
-    let b = item_bounds(item, &|text, width, size, weight| {
-        let text_height = |r: &&mut RenderResources| {
-            let mut fonts = r.text.borrow_mut();
-            fonts.height(text, width, size, weight)
-        };
-        resources.as_ref().map_or(0.0, text_height)
-    });
-    let pad = 24.0; // for letters and arrow heads that reach out
-    let (w, h) = (b.w + pad * 2.0, b.h + pad * 2.0);
-    let (max_w, max_h) = (pixmap.width(), pixmap.height());
-    let part = DirtyRect::from_page_box(b.x - pad, b.y - pad, w, h, scale, max_w, max_h);
+    let part = item_rect(item, scale, pixmap, resources.as_deref());
     let layer = part.and_then(|part| Some((part, Pixmap::new(part.w, part.h)?)));
     if let Some((part, mut scratch)) = layer {
         draw_unmasked(&mut scratch, resources, (part.x, part.y));
