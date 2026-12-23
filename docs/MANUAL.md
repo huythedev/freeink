@@ -46,11 +46,11 @@ Hướng dẫn cho **FreeInk 1.5.2**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 FreeInk tự lưu vào thư viện trên máy. Với một ghi chú đã liên kết, nhấn `Ctrl + S` để ghi thay đổi vào tệp trước khi chép sang máy khác. Nếu bạn chỉnh tệp trên máy khác, mở lại tệp để đọc thay đổi. Khi bản trên máy còn thay đổi chưa ghi ra tệp, FreeInk vẫn hiện bản trên máy. Nếu sau đó bạn nhấn `Ctrl + S`, bản của bạn được ghi vào tệp, còn bản từ máy kia nằm trong danh sách thành một ghi chú riêng, tên có thêm “(bản khác)”.
 
-FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ tối đa ba bản. Nếu các bản sao chiếm tổng cộng hơn 1 GB, FreeInk chỉ giữ hai bản. Nếu thư viện bị hỏng, FreeInk tự mở bản tốt mới nhất và giữ lại tệp hỏng.
+FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi ứng dụng đang mở và giữ tối đa ba bản. Nếu các bản sao chiếm tổng cộng hơn 1 GB, FreeInk chỉ giữ hai bản. Nếu thư viện bị hỏng hoặc tệp của nó bị mất, FreeInk tự mở bản tốt mới nhất. Tệp hỏng vẫn được giữ lại.
 
 Các bản này nằm trên cùng máy. Để ghi chú vẫn còn khi ổ đĩa hỏng, bấm **Lưu ▸ Sao lưu tự động…**, rồi **Chọn thư mục…** trên ổ USB hoặc trong thư mục đám mây. FreeInk sẽ chép thêm mỗi bản sao vào đó. Nếu ổ USB chưa cắm, FreeInk báo một lần rồi thử lại mỗi giờ.
 
-Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện hoặc một bản sao lưu tự động (`.db`). FreeInk thêm các ghi chú vào danh sách hiện có. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
+Để khôi phục, dùng **Nhập tệp** và chọn bản sao lưu thư viện hoặc một bản sao lưu tự động (`.db`). FreeInk thêm các ghi chú vào danh sách hiện có. Ghi chú không đọc được sẽ bị bỏ qua và FreeInk báo số lượng, giống như khi sao lưu mọi ghi chú. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng. Nếu báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.
 
 ### 6. Cập nhật
 

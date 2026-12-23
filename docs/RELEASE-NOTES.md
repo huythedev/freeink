@@ -15,7 +15,7 @@
 **PDF and Word**
 
 - **Writing on an exported PDF again keeps the first ink.** Before, the second export lost it. If that happened to you, export the original note once more.
-- **Formulas in Word files become text**, such as `y = (x+1)/x²`. Before, they were missing without a word. Lists from Pandoc and similar programs keep their numbers.
+- **Formulas made with the equation tool of Word become text**, such as `y = (x+1)/x²`. Before, they were missing without a word. Lists from Pandoc and similar programs keep their numbers.
 
 **Writing and editing**
 
@@ -50,7 +50,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 **PDF và Word**
 
 - **Viết tiếp lên PDF đã xuất vẫn giữ nét cũ.** Trước đây, lần xuất thứ hai làm mất nét của lần đầu. Nếu bạn từng gặp, hãy xuất lại từ ghi chú gốc.
-- **Công thức trong tệp Word thành chữ**, như `y = (x+1)/x²`. Trước đây, chúng biến mất mà không báo. Danh sách từ Pandoc và các chương trình tương tự giữ được số thứ tự.
+- **Công thức tạo bằng công cụ phương trình của Word thành chữ**, như `y = (x+1)/x²`. Trước đây, chúng biến mất mà không báo. Danh sách từ Pandoc và các chương trình tương tự giữ được số thứ tự.
 
 **Viết và sửa**
 

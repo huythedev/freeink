@@ -239,6 +239,7 @@ impl FreeInkApp {
             let _ = st.set_meta("current_note_id", id);
         }
         self.rebuild_all_pages();
+        self.learn_linked_version();
         true
     }
 
@@ -264,8 +265,8 @@ impl FreeInkApp {
         }
     }
 
-    /// Go on to the next note if the app crashed while it opened this one. Returns its title.
-    pub(super) fn pass_over_crash(&mut self, idx: &mut usize) -> Option<String> {
+    /// Go on to the next note if the app crashed while it opened this one. Returns its id and title.
+    pub(super) fn pass_over_crash(&mut self, idx: &mut usize) -> Option<(Option<String>, String)> {
         let id = self.store.as_ref().ok()?.get_meta(OPENING).ok()??;
         let crashed = self.notes.iter().position(|n| n.id.as_ref() == Some(&id))?;
         if self.notes.len() == 1 {
@@ -274,7 +275,7 @@ impl FreeInkApp {
             self.notes.push(note);
         }
         *idx = (crashed + 1) % self.notes.len();
-        Some(self.notes[crashed].title.clone())
+        Some((Some(id), self.notes[crashed].title.clone()))
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {

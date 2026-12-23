@@ -107,6 +107,24 @@ impl FreeInkApp {
         }
     }
 
+    /// FreeInk 1.5.1 did not remember what it wrote to a linked file. If the file is like the note,
+    /// it holds no other version.
+    pub(super) fn learn_linked_version(&mut self) {
+        let link = self.current_link().filter(|l| !l.dirty && l.seen.is_none());
+        let Some(path) = link.map(|l| l.path.clone()) else {
+            return;
+        };
+        let now = fingerprint(&path).ok();
+        let file = load_freeink_file(&path);
+        if matches!(file, Ok(ValidatedBackup::Note(file)) if same_content(self.current_note(), &file))
+        {
+            let id = self.current_note().id.clone();
+            if let Some(link) = id.and_then(|id| self.linked_files.get_mut(&id)) {
+                link.seen = now;
+            }
+        }
+    }
+
     /// Another PC may have written to the linked file since. Before the open note replaces that
     /// version, it becomes a note of its own. Returns its title.
     fn keep_other_version(&mut self, id: &str, path: &Path) -> Result<Option<String>, String> {
@@ -215,6 +233,8 @@ impl FreeInkApp {
             .collect();
         match save_library_backup(path, &notes) {
             Ok(left_out) => {
+                self.unlink(path);
+                self.save_pending();
                 let saved = notes.len() - left_out;
                 let damaged = self.notes.len() - saved;
                 let message = self.count_notes("Backed up {count} notes", saved, damaged);
@@ -457,6 +477,27 @@ mod tests {
         app.undo();
         assert!(!app.current_page().items.is_empty());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_link_of_the_version_before_makes_no_second_note() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!("freeink-app-{}.freeink", new_id()));
+        app.save_to(&path, true);
+        let store = app.store.as_ref().unwrap();
+        store.set_meta("linked_versions", "{}").unwrap();
+        let mut app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+        app.current_note_mut().title = "edited".into();
+        app.mark_changed();
+        app.smart_save();
+        assert_eq!(app.notes.len(), 1);
+
+        // A backup of all notes in that file is no version of this note.
+        app.back_up_to(&path);
+        assert!(app.linked_files.is_empty());
+        app.import_path(&path);
+        assert_eq!(app.notes.len(), 2);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

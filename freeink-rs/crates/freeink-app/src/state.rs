@@ -456,7 +456,8 @@ impl FreeInkApp {
             let text = "{count} damaged notes could not be opened. They were left untouched in the database.";
             warnings.push(app.tf(text, "count", skipped));
         }
-        if let Some(title) = crashed {
+        // A file at the start may have opened that note again.
+        if let Some((_, title)) = crashed.filter(|(id, _)| app.current_note().id != *id) {
             let text =
                 "FreeInk closed by itself while it opened \"{title}\". Another note is open now.";
             warnings.push(app.tf(text, "title", title));

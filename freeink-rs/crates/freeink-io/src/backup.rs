@@ -221,13 +221,14 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
     copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
     copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
     let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
+        let opened = or_new(opened)?;
         let away = second_folder(path).filter(|_| lost);
         if away.is_some() {
             // It may be on a drive that is not connected. Copies of the new library would push
             // out the old ones there.
             let _ = set_second_folder(path, None);
         }
-        return or_new(opened).map(|opened| OpenedLibrary { away, ..opened });
+        return Ok(OpenedLibrary { away, ..opened });
     };
     drop(opened);
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -409,6 +410,14 @@ mod tests {
         fs::rename(&drive, &away).unwrap();
         fs::remove_file(&backups(&library)[0]).unwrap();
         fs::remove_file(&library).unwrap();
+
+        // A start that fails does not forget the drive.
+        fs::create_dir(library.with_extension("db-wal")).unwrap();
+        fs::write(&library, "").unwrap();
+        let failed = open_library(&library).is_err();
+        fs::remove_dir(library.with_extension("db-wal")).unwrap();
+        fs::remove_file(&library).unwrap();
+        assert!(failed && second_folder(&library).is_some());
 
         let opened = open_library(&library).unwrap();
         assert!(opened.library.notes.is_empty());
