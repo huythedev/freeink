@@ -187,6 +187,8 @@ pub struct FreeInkApp {
     /// The folder of the notes, until the window was shown for the first time.
     pub starting: Option<PathBuf>,
     pub should_close_for_update: bool,
+    /// The open note, and whether a frame with it was shown.
+    shown: (Option<String>, bool),
 
     /// For `paste_requested`.
     pub command_at: Option<f64>,
@@ -307,7 +309,7 @@ impl FreeInkApp {
             notes.push(Note::welcome(new_id(), now_ms()));
         }
 
-        let current_note_idx = initial_current_id
+        let mut current_note_idx = initial_current_id
             .as_deref()
             .and_then(|cid| notes.iter().position(|n| n.id.as_deref() == Some(cid)))
             .unwrap_or(0);
@@ -411,6 +413,7 @@ impl FreeInkApp {
             updater: crate::updater::UpdaterController::new(),
             starting: None,
             should_close_for_update: false,
+            shown: Default::default(),
             command_at: None,
             v_pressed: false,
             show_hud: false,
@@ -426,6 +429,7 @@ impl FreeInkApp {
         if is_new_library {
             app.persist_current_note();
         }
+        let crashed = app.pass_over_crash(&mut current_note_idx);
         app.activate_note(current_note_idx);
         for file in startup_files {
             app.import_path(&file);
@@ -439,7 +443,7 @@ impl FreeInkApp {
                 &[("count", &skipped.to_string())],
             ))
         } else {
-            None
+            crashed.map(|title| app.tf("FreeInk closed by itself while it opened \"{title}\". Another note is open now.", "title", title))
         };
         if let Some((day, damaged)) = replaced {
             app.tell_replaced(day, damaged);

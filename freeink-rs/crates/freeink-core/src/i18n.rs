@@ -226,6 +226,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Could not open your saved notes. Changes are not being saved; use Save to .freeink file to keep them." => {
             "Không thể mở ghi chú đã lưu. Thay đổi chưa được lưu; hãy dùng Lưu thành tệp .freeink để giữ lại."
         }
+        "FreeInk closed by itself while it opened \"{title}\". Another note is open now." => {
+            "FreeInk đã tự đóng khi mở \"{title}\". Giờ một ghi chú khác đang mở."
+        }
         "{count} damaged notes could not be opened. They were left untouched in the database." => {
             "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trong cơ sở dữ liệu."
         }

@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 
 use super::{new_id, now_ms, FreeInkApp};
 
+/// The note that is about to be shown for the first time.
+const OPENING: &str = "opening_note_id";
+
 impl FreeInkApp {
     pub fn snapshot(&self) -> HistorySnapshot {
         let n = self.current_note();
@@ -237,6 +240,34 @@ impl FreeInkApp {
         }
         self.rebuild_all_pages();
         true
+    }
+
+    /// Call this before every frame. The library remembers a note from before its first frame
+    /// until after it, so that one which crashes the app cannot do so at every start.
+    pub fn note_shown(&mut self, ctx: &egui::Context) {
+        let id = self.current_note().id.clone();
+        let shown = self.shown.0 == id;
+        if self.shown != (id.clone(), true) {
+            if let Ok(st) = &self.store {
+                let id = id.as_deref().filter(|_| !shown);
+                let _ = st.set_meta(OPENING, id.unwrap_or_default());
+            }
+            self.shown = (id, shown);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Go on to the next note if the app crashed while it opened this one. Returns its title.
+    pub(super) fn pass_over_crash(&mut self, idx: &mut usize) -> Option<String> {
+        let id = self.store.as_ref().ok()?.get_meta(OPENING).ok()??;
+        let crashed = self.notes.iter().position(|n| n.id.as_ref() == Some(&id))?;
+        if self.notes.len() == 1 {
+            let note = Note::new(new_id(), "Untitled note", PageTemplate::Ruled, now_ms());
+            self.unsaved.extend(note.id.clone());
+            self.notes.push(note);
+        }
+        *idx = (crashed + 1) % self.notes.len();
+        Some(self.notes[crashed].title.clone())
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {
@@ -541,5 +572,33 @@ mod tests {
         assert_eq!((app.notes.len(), app.notes[1].summary().0), (2, 2));
         drop((app, raw));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_note_that_crashes_the_app_does_not_open_at_every_start() {
+        let ctx = egui::Context::default();
+        let restart =
+            |app: FreeInkApp| FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
+        let mut app = app();
+        let bad = app.current_note().id.clone();
+        app.note_shown(&ctx);
+        app.note_shown(&ctx);
+        let mut app = restart(app);
+        assert_eq!((app.notes.len(), &app.current_note().id), (1, &bad));
+
+        // It crashes in the first frame, and there is no other note.
+        app.note_shown(&ctx);
+        let mut app = restart(app);
+        assert_eq!(app.notes.len(), 2);
+        assert_ne!(app.current_note().id, bad);
+        assert!(app.toast.is_some());
+
+        // Opening it again crashes again. Now there is another one.
+        let idx = app.notes.iter().position(|n| n.id == bad).unwrap();
+        assert!(app.switch_note(idx));
+        app.note_shown(&ctx);
+        let app = restart(app);
+        assert_eq!(app.notes.len(), 2);
+        assert_ne!(app.current_note().id, bad);
     }
 }

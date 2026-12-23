@@ -15,11 +15,40 @@ mod ui;
 mod updater;
 
 use state::{ActiveTool, FreeInkApp};
-use std::path::PathBuf;
+use std::io::Write;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 impl eframe::App for FreeInkApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let run = catch_unwind(AssertUnwindSafe(|| self.frame(ctx)));
+        if let Err(crash) = run {
+            let _ = catch_unwind(AssertUnwindSafe(|| self.save_pending()));
+            resume_unwind(crash);
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.save_settings();
+        self.commit_text_edit();
+        self.persist_current_note();
+        self.finish_printing();
+        if self.save_error.is_none() {
+            self.updater.apply_on_exit();
+        }
+    }
+}
+
+/// Whether the keyboard writes into a text field. A focused button does not count.
+fn typing(ctx: &egui::Context) -> bool {
+    let focused = ctx.memory(|m| m.focused());
+    focused.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+}
+
+impl FreeInkApp {
+    fn frame(&mut self, ctx: &egui::Context) {
+        self.note_shown(ctx);
         let now = Instant::now();
         self.frame_ms = now.duration_since(self.last_frame_at).as_secs_f64() * 1000.0;
         self.last_frame_at = now;
@@ -92,24 +121,6 @@ impl eframe::App for FreeInkApp {
         }
     }
 
-    fn on_exit(&mut self) {
-        self.save_settings();
-        self.commit_text_edit();
-        self.persist_current_note();
-        self.finish_printing();
-        if self.save_error.is_none() {
-            self.updater.apply_on_exit();
-        }
-    }
-}
-
-/// Whether the keyboard writes into a text field. A focused button does not count.
-fn typing(ctx: &egui::Context) -> bool {
-    let focused = ctx.memory(|m| m.focused());
-    focused.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
-}
-
-impl FreeInkApp {
     fn shortcuts(&mut self, i: &egui::InputState, typing: bool) {
         let last_page = self.current_note().pages.len() - 1;
         if i.modifiers.command && i.key_pressed(egui::Key::S) {
@@ -295,6 +306,31 @@ impl FreeInkApp {
     }
 }
 
+/// Write down where the app crashed, as nobody sees the console.
+fn log_crashes(data_dir: &Path) {
+    let path = data_dir.join("crash.log");
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |crash| {
+        let time = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let trace = std::backtrace::Backtrace::force_capture();
+        let entry = format!(
+            "FreeInk {} on {}, {} s after 1970\n{crash}\n{trace}\n",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            time.as_secs(),
+        );
+        let small = std::fs::metadata(&path).is_ok_and(|m| m.len() < 100_000);
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(small)
+            .truncate(!small)
+            .open(&path);
+        let _ = file.and_then(|mut file| file.write_all(entry.as_bytes()));
+        usual(crash);
+    }));
+}
+
 fn main() -> eframe::Result<()> {
     if std::env::args().nth(1).as_deref() == Some(updater::CHECK) {
         return Ok(());
@@ -317,6 +353,9 @@ fn main() -> eframe::Result<()> {
         Some(None) => return Ok(()),
         claimed => claimed.flatten(),
     };
+    if let Some(dir) = &data_dir {
+        log_crashes(dir);
+    }
     let start = data_dir.as_deref().map(updater::begin);
     let go_back = || data_dir.as_deref().is_some_and(updater::go_back);
     if start == Some(updater::Start::Broken) && go_back() {
