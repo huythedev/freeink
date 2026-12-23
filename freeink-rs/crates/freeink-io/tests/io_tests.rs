@@ -76,7 +76,7 @@ fn a_damaged_library_is_replaced_by_its_newest_copy() {
     assert_eq!(names(&copies).len(), 3);
     assert_eq!(names(&copies)[1], "freeink-2020-01-04.db");
     let copy = backups(&library).remove(0);
-    assert_eq!(load_backup(&copy).unwrap(), std::slice::from_ref(&note));
+    assert_eq!(load_backup(&copy).unwrap(), (vec![note.clone()], 0));
     let written = std::fs::metadata(&copy).unwrap().modified().unwrap();
     back_up_daily(&library).unwrap();
     let after = std::fs::metadata(&copy).unwrap().modified().unwrap();
@@ -92,6 +92,7 @@ fn a_damaged_library_is_replaced_by_its_newest_copy() {
         assert!(back_up_daily(&library).is_err() || backups(&library)[0] == copy);
         let opened = open_library(&library).unwrap();
         let (from, damaged) = opened.replaced.unwrap();
+        let damaged = damaged.unwrap();
         assert!(copy.ends_with(format!("freeink-{from}.db")));
         assert_eq!(std::fs::read(damaged.clone()).unwrap(), bytes, "it is kept");
         assert_eq!(opened.library.notes.len(), 1);
@@ -289,6 +290,105 @@ fn a_note_opens_without_a_picture_that_lost_its_size() {
     let mut loaded = store.load_all().unwrap();
     assert_eq!((loaded.notes.len(), loaded.skipped), (1, 0));
     assert_eq!(loaded.notes.remove(0).0.pages[0].items, whole);
+}
+
+#[test]
+fn a_lost_number_takes_only_its_item_and_a_newer_item_is_not_touched() {
+    let path = temp_file("lost.db");
+    let store = NotebookStore::open_path(&path).unwrap();
+    let mut note = Note::welcome("n".into(), 1);
+    note.pages = vec![note.pages[0].clone(); 3];
+    store.save_note(&note, None).unwrap();
+    let raw = rusqlite::Connection::open(&path).unwrap();
+    let put = |item: &str| {
+        let good = r#"{"kind":"text","text":"null","x":1.0,"y":1.0}"#;
+        let page = format!(r#"{{"template":"dots","items":[{good},{item}]}}"#);
+        raw.execute("UPDATE pages SET json = ?1 WHERE n = 1", [&page])
+            .unwrap();
+        page
+    };
+    let open = || store.load_all().unwrap().notes.pop().map(|(note, _)| note);
+    for lost in [
+        r#"{"kind":"stroke","points":[{"x":null,"y":1.0}]}"#,
+        r#"{"kind":"shape","x":1.0,"y":1.0,"x2":1.0,"y2":null}"#,
+        r#"{"kind":"text","text":"a","x":1.0,"y":null}"#,
+        r#"{"kind":"image","src":"","x":1.0,"y":1.0,"w":5.0,"h":null}"#,
+    ] {
+        put(lost);
+        let pages = open().expect(lost).pages;
+        assert_eq!((pages.len(), pages[1].items.len()), (3, 1), "{lost}");
+    }
+    // Only the mark is lost, not the picture.
+    put(
+        r#"{"kind":"image","src":"","x":1.0,"y":1.0,"w":5.0,"h":5.0,"erasures":[
+        {"width":null,"points":[{"x":1.0,"y":1.0}]},{"width":2.0,"points":[{"x":1.0,"y":1.0}]}]}"#,
+    );
+    let pages = open().unwrap().pages;
+    assert_eq!(pages[1].items[1].erasures().len(), 1);
+
+    for newer in [
+        r#"{"kind":"sticker","x":null,"y":1.0}"#,
+        r#"{"kind":"stroke","tool":"brush","points":[{"x":null,"y":1.0}]}"#,
+    ] {
+        let page = put(newer);
+        assert!(open().is_none(), "{newer}");
+        let mut closed = store.list().unwrap().notes.remove(0).0;
+        closed.title = "New name".into();
+        assert!(store.save_note(&closed, None).is_err());
+        let kept = "SELECT json FROM pages WHERE n = 1";
+        let kept: String = raw.query_row(kept, [], |row| row.get(0)).unwrap();
+        assert_eq!(kept, page);
+    }
+    drop((raw, store));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn one_odd_note_does_not_stop_the_others_and_is_counted() {
+    let dir = temp_file("odd");
+    std::fs::create_dir(&dir).unwrap();
+    let mut odd = Note::welcome("odd".into(), 1);
+    odd.pages[0].items.push(stroke(1e7, 2));
+    let good = |i| Note::welcome(format!("good{i}"), 1);
+    let notes = [good(1), odd.clone(), good(2)];
+
+    let file = dir.join("all.freeink");
+    assert_eq!(save_library_backup(&file, &notes).unwrap(), 1);
+    let Ok(ValidatedBackup::LibraryBackup(saved)) = load_freeink_file(&file) else {
+        panic!("the backup must open");
+    };
+    assert_eq!(saved.len(), 2);
+    // With no good note there is nothing to save, and the file stays.
+    assert!(save_library_backup(&file, std::slice::from_ref(&odd)).is_err());
+    assert!(save_library_backup(&file, &[]).is_err());
+    assert!(load_freeink_file(&file).is_ok());
+
+    let copy = dir.join("copy.db");
+    let store = NotebookStore::open_path(&copy).unwrap();
+    for note in &notes {
+        store.save_note(note, None).unwrap();
+    }
+    let mut without_pdf = Note::welcome("pdf".into(), 1);
+    without_pdf.pages[0].pdf = Some(freeink_core::PdfPage {
+        file: "gone".into(),
+        page: 0,
+        height: 1000.0,
+        data: None,
+    });
+    store.save_note(&without_pdf, None).unwrap();
+    store
+        .save_note(&Note::welcome("damaged".into(), 1), None)
+        .unwrap();
+    let raw = rusqlite::Connection::open(&copy).unwrap();
+    raw.execute("UPDATE pages SET json = 'x' WHERE note_id = 'damaged'", [])
+        .unwrap();
+    let (restored, left_out) = load_backup(&copy).unwrap();
+    assert_eq!((restored.len(), left_out), (2, 3));
+    raw.execute("DELETE FROM notes WHERE id LIKE 'good%'", [])
+        .unwrap();
+    assert!(load_backup(&copy).is_err());
+    drop((raw, store));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

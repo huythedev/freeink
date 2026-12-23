@@ -11,6 +11,10 @@ use freeink_ink::{
 
 /// A part goes on this far under the mark that cut it, so that its end looks as before.
 const HIDDEN: f64 = 8.0;
+/// A damaged library may hold any number, and cutting such a line would take forever. A line that is
+/// longer than a thousand pages, or wider than one, stays whole: the marks still cover it.
+const LONGEST: f64 = 1e6;
+const WIDEST: f64 = 1e3;
 
 /// One eraser mark, as it is drawn.
 struct Mark<'a> {
@@ -78,7 +82,10 @@ fn steps(points: &[RawSample], style: &StrokeStyle, marks: &[Mark]) -> Vec<Step>
         covered(0.0) && (1..=sides as i32).all(|k| covered(k.into()) && covered((-k).into()))
     };
     let line = middle_line(points, style);
-    let Some((first, r)) = line.first() else {
+    let length = |l: &[(RawSample, f64)]| (l[1].0.x - l[0].0.x).hypot(l[1].0.y - l[0].0.y);
+    let possible =
+        line.windows(2).map(length).sum::<f64>() < LONGEST && line.iter().all(|(_, r)| *r < WIDEST);
+    let Some((first, r)) = line.first().filter(|_| possible) else {
         return Vec::new();
     };
     let side = |a: &RawSample, b: &RawSample| {

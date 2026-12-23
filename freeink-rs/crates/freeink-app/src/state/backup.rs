@@ -103,15 +103,35 @@ impl FreeInkApp {
         self.backup.next = Instant::now();
     }
 
-    pub(super) fn tell_replaced(&mut self, day: String, damaged: PathBuf) {
-        let text = "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept.";
-        self.show_toast(self.tf(text, "day", day), Some(damaged), None);
+    pub(super) fn tell_replaced(&mut self, day: String, damaged: Option<PathBuf>) {
+        let text = match damaged {
+            Some(_) => "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept.",
+            None => "The file with your notes was lost, so FreeInk opened its backup of {day}.",
+        };
+        self.show_toast(self.tf(text, "day", day), damaged, None);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_library_is_not_called_damaged() {
+        let dir = std::env::temp_dir().join(format!("freeink-app-lost-{}", super::super::new_id()));
+        std::fs::create_dir(&dir).unwrap();
+        let library = dir.join("freeink.db");
+        let start = || FreeInkApp::with_library(freeink_io::open_library(&library), Vec::new());
+        drop(start());
+        freeink_io::back_up_daily(&library).unwrap();
+        for (damage, text) in [("", "was lost"), ("damaged", "damaged file was kept")] {
+            std::fs::write(&library, damage).unwrap();
+            let toast = start().toast.unwrap();
+            assert!(toast.message.contains(text), "{}", toast.message);
+            assert_eq!(toast.reveal_path.is_some(), !damage.is_empty());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn a_backup_problem_is_told_once_until_it_is_solved() {

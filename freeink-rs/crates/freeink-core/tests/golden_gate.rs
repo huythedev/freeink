@@ -1,7 +1,7 @@
 use freeink_core::{
     erase_items, fitted_image, hex_to_hsv, hsv_to_hex, normalize_hex, parse_backup,
     parse_page_range, place_image, resize_box, stroke_bounds, transform_image, BoxRect,
-    ErasureMask, Item, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
+    ErasureMask, Item, MaskPoint, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample};
 use serde_json::Value;
@@ -263,19 +263,46 @@ fn replay_color_picker_golden_fixtures() {
     }
 }
 
-/// Up to 1.5.0 the app made such notes, and then could not save them as files.
+/// Up to 1.5.1 the app made such notes, and then could not save them as files.
 #[test]
-fn notes_with_a_far_text_or_a_picture_without_a_size_open() {
+fn notes_with_a_far_text_or_a_picture_of_an_odd_size_open() {
     let page = serde_json::json!({ "items": [
         { "kind": "text", "text": "long", "x": 100.0, "y": -22_705.8 },
         { "kind": "stroke", "points": [{ "x": 5.0, "y": -21_000.0 }] },
         { "kind": "image", "src": "data:image/png;base64,", "x": 0.0, "y": 500.0,
           "w": 0.0, "h": 0.17,
           "erasures": [{ "width": 0.0, "aspect": null, "points": [{ "x": 0.0, "y": 500.0 }] }] },
+        { "kind": "image", "src": "data:image/png;base64,", "x": 0.0, "y": 0.0,
+          "w": 50.0, "h": 60_000.0 },
     ] });
     let page = freeink_core::validate_page(&page).unwrap();
     let freeink_core::Item::Image { w, h, .. } = &*page.items[2] else {
         panic!("not a picture");
     };
     assert_eq!((*w, *h), (1.0, 1.0));
+}
+
+/// The library is read without the checks of a file, so it may hold any number.
+#[test]
+fn a_line_without_end_is_not_cut() {
+    for (end, width) in [(1e300, 3.0), (1e9, 3.0), (100.0, 1e12)] {
+        let mut line = Item::Shape {
+            id: None,
+            shape: freeink_core::ShapeKind::Rect,
+            x: 0.0,
+            y: 0.0,
+            x2: end,
+            y2: 100.0,
+            width,
+            color: "#000000".into(),
+            erasures: Vec::new(),
+        };
+        line.erasures_mut().push(ErasureMask {
+            width: width * 7.0,
+            points: vec![MaskPoint { x: 50.0, y: 0.0 }],
+            aspect: None,
+            even: true,
+        });
+        assert_eq!(freeink_core::split_ink(&line, String::new), None);
+    }
 }

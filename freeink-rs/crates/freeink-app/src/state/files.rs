@@ -102,22 +102,33 @@ impl FreeInkApp {
         else {
             return;
         };
+        self.back_up_to(&path);
+    }
+
+    fn back_up_to(&mut self, path: &Path) {
         // One damaged note must not stop the others from being backed up.
         let notes: Vec<Note> = (0..self.notes.len())
             .filter_map(|i| self.complete_note(i).ok())
             .collect();
-        let damaged = self.notes.len() - notes.len();
-        match save_library_backup(&path, &notes) {
-            Ok(()) => {
-                let mut message = self.tf("Backed up {count} notes", "count", notes.len());
-                if damaged > 0 {
-                    let left_out = "{count} damaged notes were left out";
-                    message = format!("{message} · {}", self.tf(left_out, "count", damaged));
-                }
-                self.show_toast(message, Some(path), None);
+        match save_library_backup(path, &notes) {
+            Ok(left_out) => {
+                let saved = notes.len() - left_out;
+                let damaged = self.notes.len() - saved;
+                let message = self.count_notes("Backed up {count} notes", saved, damaged);
+                self.show_toast(message, Some(path.into()), None);
             }
             Err(e) => self.show_toast(format!("Backup failed: {e}"), None, None),
         }
+    }
+
+    /// The message with the number of notes, and how many `damaged` ones are missing.
+    fn count_notes(&self, message: &str, count: usize, damaged: usize) -> String {
+        let message = self.tf(message, "count", count);
+        if damaged == 0 {
+            return message;
+        }
+        let left_out = "{count} damaged notes were left out";
+        format!("{message} · {}", self.tf(left_out, "count", damaged))
     }
 
     pub fn open_file_dialog(&mut self) {
@@ -166,8 +177,12 @@ impl FreeInkApp {
                     return;
                 }
                 // The app makes copies of its library by itself.
+                let mut damaged = 0;
                 let loaded = if ext == "db" {
-                    load_backup(path).map(ValidatedBackup::LibraryBackup)
+                    load_backup(path).map(|(notes, left_out)| {
+                        damaged = left_out;
+                        ValidatedBackup::LibraryBackup(notes)
+                    })
                 } else {
                     load_freeink_file(path)
                 };
@@ -201,11 +216,8 @@ impl FreeInkApp {
                         }
                         self.save_pending();
                         self.activate_note(0);
-                        self.show_toast(
-                            self.tf("Restored {count} notes from backup", "count", count),
-                            None,
-                            None,
-                        );
+                        let text = "Restored {count} notes from backup";
+                        self.show_toast(self.count_notes(text, count, damaged), None, None);
                     }
                     Err(e) => self.show_toast(e.to_string(), None, None),
                 }
@@ -349,6 +361,42 @@ mod tests {
         app.undo();
         assert!(!app.current_page().items.is_empty());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_backup_without_all_notes_says_so() {
+        let dir = std::env::temp_dir().join(format!("freeink-app-{}", new_id()));
+        std::fs::create_dir(&dir).unwrap();
+        let library = dir.join("freeink.db");
+        let store = freeink_io::NotebookStore::open_path(&library);
+        let mut app = FreeInkApp::with_store(store, Vec::new());
+        app.create_note("odd".into(), freeink_core::PageTemplate::Ruled);
+        let far = Item::Shape {
+            id: None,
+            shape: freeink_core::ShapeKind::Line,
+            x: 1e7,
+            y: 0.0,
+            x2: 0.0,
+            y2: 0.0,
+            width: 3.0,
+            color: "#000000".into(),
+            erasures: Vec::new(),
+        };
+        app.current_page_mut().items.push(Arc::new(far));
+        app.persist_current_note();
+        let left_out = "1 damaged notes were left out";
+        let said = |app: &FreeInkApp| app.toast.as_ref().unwrap().message.clone();
+
+        app.back_up_to(&dir.join("all.freeink"));
+        assert_eq!(said(&app), format!("Backed up 1 notes · {left_out}"));
+        app.import_path(&library);
+        let restored = format!("Restored 1 notes from backup · {left_out}");
+        assert_eq!(said(&app), restored);
+        app.import_path(&dir.join("all.freeink"));
+        assert_eq!(said(&app), "Restored 1 notes from backup");
+        assert_eq!(app.notes.len(), 4);
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

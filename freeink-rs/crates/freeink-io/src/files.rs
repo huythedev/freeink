@@ -98,14 +98,36 @@ fn pdfs_as_text(notes: &[Note]) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Write a `.freeink` file, but only one that opens again.
-fn write_notes(path: &Path, notes: &[Note], envelope: &impl Serialize) -> Result<(), IoError> {
+/// Whether the note would open again from a file.
+fn check_note(note: &Note) -> Result<(), IoError> {
+    check_pdfs(note)?;
+    for page in &note.pages {
+        validate_page(&serde_json::to_value(page)?)?;
+    }
+    Ok(())
+}
+
+/// The notes that would open again from a file, and how many would not: one of those must not stop
+/// the others. It is an error if there is no good one.
+pub(crate) fn good_notes(
+    notes: impl Iterator<Item = Result<Note, IoError>>,
+) -> Result<(Vec<Note>, usize), IoError> {
+    let mut good = Vec::new();
+    let mut left_out = 0;
+    let mut problem = IoError::Invalid("Backup contains no notes".into());
     for note in notes {
-        check_pdfs(note)?;
-        for page in &note.pages {
-            validate_page(&serde_json::to_value(page)?)?;
+        match note.and_then(|note| check_note(&note).map(|()| note)) {
+            Ok(note) => good.push(note),
+            Err(e) => (left_out, problem) = (left_out + 1, e),
         }
     }
+    if good.is_empty() {
+        return Err(problem);
+    }
+    Ok((good, left_out))
+}
+
+fn write_file(path: &Path, envelope: &impl Serialize) -> Result<(), IoError> {
     let bytes = serde_json::to_vec(envelope)?;
     if bytes.len() as u64 > MAX_NOTE_BYTES {
         return Err(IoError::Invalid(
@@ -115,7 +137,9 @@ fn write_notes(path: &Path, notes: &[Note], envelope: &impl Serialize) -> Result
     write_atomic(path, &bytes)
 }
 
+/// Write a `.freeink` file, but only one that opens again.
 pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
+    check_note(note)?;
     let envelope = SingleNoteEnvelope {
         app: "FreeInk".into(),
         version: 2,
@@ -123,19 +147,22 @@ pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
         pdfs: pdfs_as_text(std::slice::from_ref(note)),
         note: note.clone(),
     };
-    write_notes(path, std::slice::from_ref(note), &envelope)
+    write_file(path, &envelope)
 }
 
-pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<(), IoError> {
+/// Write the notes that open again into one file. Returns how many had to be left out.
+pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<usize, IoError> {
+    let (notes, left_out) = good_notes(notes.iter().cloned().map(Ok))?;
     let envelope = LibraryBackupEnvelope {
         app: "FreeInk".into(),
         version: 2,
         kind: "library-backup".into(),
         exported: iso_timestamp(),
-        pdfs: pdfs_as_text(notes),
-        notes: notes.to_vec(),
+        pdfs: pdfs_as_text(&notes),
+        notes,
     };
-    write_notes(path, notes, &envelope)
+    write_file(path, &envelope)?;
+    Ok(left_out)
 }
 
 pub fn load_freeink_file(path: &Path) -> Result<ValidatedBackup, IoError> {

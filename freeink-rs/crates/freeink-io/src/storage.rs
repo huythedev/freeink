@@ -1,10 +1,10 @@
 use crate::backup::report_damage;
 use crate::IoError;
 use directories::ProjectDirs;
-use freeink_core::{Note, Page, PageTemplate};
+use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
 use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
-use serde::Deserialize;
+use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -37,14 +37,36 @@ fn without_pdfs(pages: &[Page]) -> Vec<Page> {
     pages
 }
 
-/// Up to 1.5.0 a picture could lose its place and size while it was resized. Nobody could see it any
-/// more, but it kept the whole note from opening.
-fn without_lost_pictures(json: &str) -> serde_json::Result<Page> {
+/// Up to 1.5.0 a picture could lose its place and size while it was resized. They were saved as
+/// `null`, which keeps the whole note from opening. Nobody could see such an item or eraser mark any
+/// more, so only that is left out.
+fn without_lost_items(json: &str) -> serde_json::Result<Page> {
     let mut page: Value = serde_json::from_str(json)?;
     if let Some(items) = page.get_mut("items").and_then(Value::as_array_mut) {
-        items.retain(|item| item["kind"] != "image" || !item["w"].is_null());
+        items.retain_mut(|item| {
+            if let Some(marks) = item.get_mut("erasures").and_then(Value::as_array_mut) {
+                marks.retain(|mark| !is_lost::<ErasureMask>(mark));
+            }
+            !is_lost::<Item>(item)
+        });
     }
     serde_json::from_value(page)
+}
+
+/// Whether lost numbers are all that keeps this from being read. An item that only a newer version
+/// knows is not lost.
+fn is_lost<T: DeserializeOwned>(json: &Value) -> bool {
+    fn fill(json: &mut Value) {
+        match json {
+            Value::Null => *json = 0.into(),
+            Value::Array(list) => list.iter_mut().for_each(fill),
+            Value::Object(fields) => fields.values_mut().for_each(fill),
+            _ => {}
+        }
+    }
+    let mut filled = json.clone();
+    fill(&mut filled);
+    T::deserialize(json).is_err() && T::deserialize(filled).is_ok()
 }
 
 /// The value of a row, or `None` if it is damaged.
@@ -243,7 +265,7 @@ impl NotebookStore {
         let read = |json: &Option<String>| {
             let json = json.as_ref()?;
             let page = serde_json::from_str(json);
-            page.or_else(|_| without_lost_pictures(json)).ok()
+            page.or_else(|_| without_lost_items(json)).ok()
         };
         let Some(pages) = rows.par_iter().map(read).collect::<Option<Vec<Page>>>() else {
             return Ok(false);

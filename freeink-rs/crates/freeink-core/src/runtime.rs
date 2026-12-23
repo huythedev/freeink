@@ -177,6 +177,7 @@ where
 }
 
 /// How far from its page an item may be. A long text reaches far above it when its end is on it.
+/// A picture may be as large.
 const FAR: f64 = 1e6;
 
 fn check_number(
@@ -351,9 +352,9 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     src: src.into(),
                     x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
                     y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
-                    // Up to 1.5.0 a picture could be saved without a size.
-                    w: check_number(raw_item.get("w"), Some(1.0), 0.0, 10000.0)?.max(1.0),
-                    h: check_number(raw_item.get("h"), Some(1.0), 0.0, 10000.0)?.max(1.0),
+                    // Up to 1.5.0 a picture could be saved without a size, up to 1.5.1 with a huge one.
+                    w: check_number(raw_item.get("w"), Some(1.0), 0.0, FAR)?.max(1.0),
+                    h: check_number(raw_item.get("h"), Some(1.0), 0.0, FAR)?.max(1.0),
                     locked: raw_item
                         .get("locked")
                         .and_then(Value::as_bool)

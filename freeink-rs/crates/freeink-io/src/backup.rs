@@ -1,9 +1,11 @@
 //! A copy of the whole library once a day, for when it is damaged or something was deleted.
 
+use crate::files::good_notes;
 use crate::{write_atomic, IoError, LoadedLibrary, NotebookStore};
-use freeink_core::{check_pdfs, validate_page, Note};
+use freeink_core::Note;
 use rusqlite::ErrorCode;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,8 +24,9 @@ const SUSPECT: &str = "check-library.tmp";
 pub struct OpenedLibrary {
     pub store: NotebookStore,
     pub library: LoadedLibrary,
-    /// The day of the copy that had to replace a damaged library, and where that one is now.
-    pub replaced: Option<(String, PathBuf)>,
+    /// The day of the copy that had to replace the library, and where the damaged one is now. A lost
+    /// one is nowhere.
+    pub replaced: Option<(String, Option<PathBuf>)>,
 }
 
 fn folder(library: &Path) -> PathBuf {
@@ -181,7 +184,7 @@ fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     copied
 }
 
-/// Open a library. The newest good copy replaces a damaged one, which is kept.
+/// Open a library. The newest good copy replaces a lost or a damaged one, which is kept.
 pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
     // The computer stopped while a copy took the place of the library.
     let files = fs::read_dir(path.with_file_name("")).into_iter().flatten();
@@ -190,21 +193,33 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
             return restore(path, &file.path(), rest);
         }
     }
-    let opened = open(path, None);
+    // Gone or empty. Opening it would begin a new library, and delete the `-wal` of the lost one.
+    let lost = match fs::metadata(path) {
+        Ok(file) => file.len() == 0,
+        Err(e) => e.kind() == ErrorKind::NotFound,
+    };
+    let opened = (!lost).then(|| open(path, None));
     let suspect = folder(path).join(SUSPECT);
     let damaged = match &opened {
-        Ok(opened) => suspect.exists() && !opened.store.is_intact(),
-        Err(e) => is_damaged(e),
+        Some(Ok(opened)) => suspect.exists() && !opened.store.is_intact(),
+        Some(Err(e)) => is_damaged(e),
+        None => true,
     };
     let _ = fs::remove_file(suspect);
+    let or_new = |opened: Option<_>| opened.unwrap_or_else(|| open(path, None));
     if !damaged {
-        return opened;
+        return or_new(opened);
     }
     let mut copies_everywhere = backups(path);
     copies_everywhere.extend(second_folder(path).iter().flat_map(|f| copies(f)));
     copies_everywhere.sort_by_key(|copy| std::cmp::Reverse(day(copy)));
     let Some(copy) = copies_everywhere.into_iter().find(|copy| is_good(copy)) else {
-        return opened;
+        if lost {
+            // It may be on a drive that is only away. Copies of the new library would push out
+            // the old ones there.
+            let _ = set_second_folder(path, None);
+        }
+        return or_new(opened);
     };
     drop(opened);
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -214,8 +229,8 @@ pub fn open_library(path: &Path) -> Result<OpenedLibrary, IoError> {
     restore(path, &new, &rest)
 }
 
-/// Put a complete copy in the place of a damaged library. Its name is `restore-<time>-<day>`, so
-/// that the next start can go on from any step: without a library the app would begin a new one.
+/// Put a complete copy in the place of a damaged or lost library. Its name is
+/// `restore-<time>-<day>`, so that the next start can go on from any step.
 fn restore(path: &Path, new: &Path, name: &str) -> Result<OpenedLibrary, IoError> {
     let (time, day) = name.split_once('-').unwrap_or((name, ""));
     let damaged = path.with_file_name(format!("damaged-{time}.db"));
@@ -227,10 +242,14 @@ fn restore(path: &Path, new: &Path, name: &str) -> Result<OpenedLibrary, IoError
         }
     }
     fs::rename(new, path)?;
-    open(path, Some((day.into(), damaged)))
+    let kept = fs::metadata(&damaged).is_ok_and(|file| file.len() > 0);
+    open(path, Some((day.into(), kept.then_some(damaged))))
 }
 
-fn open(path: &Path, replaced: Option<(String, PathBuf)>) -> Result<OpenedLibrary, IoError> {
+fn open(
+    path: &Path,
+    replaced: Option<(String, Option<PathBuf>)>,
+) -> Result<OpenedLibrary, IoError> {
     let store = NotebookStore::open_path(path)?;
     let library = store.list()?;
     Ok(OpenedLibrary {
@@ -240,10 +259,11 @@ fn open(path: &Path, replaced: Option<(String, PathBuf)>) -> Result<OpenedLibrar
     })
 }
 
-/// Whether every byte of a copy can be read and the app can open it.
+/// Whether every byte of a copy can be read and the app can open notes in it.
 fn is_good(copy: &Path) -> bool {
     let store = NotebookStore::open_read_only(copy);
-    store.is_ok_and(|store| store.is_intact() && store.load_all().is_ok())
+    let has_notes = |store: &NotebookStore| store.load_all().is_ok_and(|l| !l.notes.is_empty());
+    store.is_ok_and(|store| store.is_intact() && has_notes(&store))
 }
 
 fn is_damaged(error: &IoError) -> bool {
@@ -254,22 +274,13 @@ fn is_damaged(error: &IoError) -> bool {
     e.sqlite_error_code().is_some_and(|c| damaged.contains(&c))
 }
 
-/// The notes in a copy, with their PDFs.
-pub fn load_backup(path: &Path) -> Result<Vec<Note>, IoError> {
+/// The notes in a copy, with their PDFs, and how many damaged ones had to be left out.
+pub fn load_backup(path: &Path) -> Result<(Vec<Note>, usize), IoError> {
     let store = NotebookStore::open_read_only(path)?;
-    let mut notes = Vec::new();
-    for (mut note, _) in store.load_all()?.notes {
-        store.load_pdfs(&mut note)?;
-        check_pdfs(&note)?;
-        for page in &note.pages {
-            validate_page(&serde_json::to_value(page)?)?;
-        }
-        notes.push(note);
-    }
-    if notes.is_empty() {
-        return Err(IoError::Invalid("Backup contains no notes".into()));
-    }
-    Ok(notes)
+    let library = store.load_all()?;
+    let whole = |(mut note, _)| store.load_pdfs(&mut note).map(|()| note);
+    let (notes, left_out) = good_notes(library.notes.into_iter().map(whole))?;
+    Ok((notes, left_out + library.skipped))
 }
 
 #[cfg(test)]
@@ -295,6 +306,85 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_lost_or_empty_library_comes_back_from_its_newest_good_copy() {
+        for empty in [false, true] {
+            for only_in_second in [false, true] {
+                let (dir, library) = library();
+                set_second_folder(&library, Some(&dir)).unwrap();
+                copy_to_second_folder(&library).unwrap();
+                let copy = backups(&library).remove(0);
+                if only_in_second {
+                    fs::remove_file(&copy).unwrap();
+                }
+                // Newer, but without notes.
+                let new = dir.join("backups/freeink-2999-01-01.db");
+                drop(NotebookStore::open_path(&new).unwrap());
+                fs::remove_file(&library).unwrap();
+                if empty {
+                    fs::write(&library, "").unwrap();
+                }
+                fs::write(dir.join("freeink.db-wal"), "last notes").unwrap();
+
+                let opened = open_library(&library).unwrap();
+                assert_eq!(opened.library.notes[0].0.id.as_deref(), Some("good"));
+                assert_eq!(opened.replaced, Some((day(&copy), None)), "nothing to show");
+                let lost = |name: &String| name.starts_with("damaged-") && name.ends_with("-wal");
+                let wal = names(&dir).into_iter().find(lost).unwrap();
+                assert_eq!(fs::read(dir.join(wal)).unwrap(), b"last notes");
+                drop(opened);
+                assert!(open_library(&library).unwrap().replaced.is_none());
+                fs::remove_dir_all(dir).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_library_begins_when_there_is_no_good_copy() {
+        for empty in [false, true] {
+            let (dir, library) = library();
+            fs::write(&backups(&library)[0], "damaged").unwrap();
+            fs::remove_file(&library).unwrap();
+            if empty {
+                fs::write(&library, "").unwrap();
+            }
+            let opened = open_library(&library).unwrap();
+            assert!(opened.replaced.is_none() && opened.library.notes.is_empty());
+            let note = Note::welcome("new".into(), 1);
+            opened.store.save_note(&note, None).unwrap();
+            drop(opened);
+            assert_eq!(open_library(&library).unwrap().library.notes.len(), 1);
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_new_library_leaves_the_copies_on_a_drive_that_was_away() {
+        let (dir, library) = library();
+        let (drive, away) = (dir.join("drive"), dir.join("away"));
+        fs::create_dir(&drive).unwrap();
+        set_second_folder(&library, Some(&drive)).unwrap();
+        copy_to_second_folder(&library).unwrap();
+        let old = names(&drive.join("FreeInk backup"));
+        fs::rename(&drive, &away).unwrap();
+        fs::remove_file(&backups(&library)[0]).unwrap();
+        fs::remove_file(&library).unwrap();
+
+        assert!(open_library(&library).unwrap().library.notes.is_empty());
+        fs::rename(&away, &drive).unwrap();
+        for day in ["2999-01-01", "2999-01-02", "2999-01-03"] {
+            fs::write(dir.join(format!("backups/freeink-{day}.db")), "new").unwrap();
+            copy_to_second_folder(&library).unwrap();
+        }
+        assert_eq!(names(&drive.join("FreeInk backup")), old);
+        // When it is chosen again, it gets a folder of its own.
+        set_second_folder(&library, Some(&drive)).unwrap();
+        assert!(backup_folders(&library)[1]
+            .path
+            .ends_with("FreeInk backup 2"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -360,7 +450,7 @@ mod tests {
             }
             let opened = open_library(&library).unwrap();
             assert_eq!(opened.library.notes.len(), 1, "after {step} steps");
-            assert_eq!(opened.replaced, Some((day, dir.join("damaged-5.db"))));
+            assert_eq!(opened.replaced, Some((day, Some(dir.join("damaged-5.db")))));
             drop(opened.store);
             let kept = ["damaged-5.db", "damaged-5.db-shm", "damaged-5.db-wal"];
             assert_eq!(names(&dir)[1..4], kept);

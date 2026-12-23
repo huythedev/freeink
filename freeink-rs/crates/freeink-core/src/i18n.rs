@@ -81,6 +81,9 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Your notes were damaged, so FreeInk opened its backup of {day}. The damaged file was kept." => {
             "Kho ghi chú bị hỏng nên FreeInk đã mở bản sao lưu ngày {day}. Tệp hỏng vẫn được giữ lại."
         }
+        "The file with your notes was lost, so FreeInk opened its backup of {day}." => {
+            "Tệp kho ghi chú bị mất nên FreeInk đã mở bản sao lưu ngày {day}."
+        }
         "Import" => "Nhập tệp",
         "Export" => "Xuất tệp",
         "Export note" => "Xuất ghi chú",

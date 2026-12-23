@@ -121,11 +121,11 @@ This guide covers **FreeInk 1.5.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 Autosave updates your local library. For a linked note, press `Ctrl + S` before copying the file to another computer. Reopen the file to see changes made elsewhere. If you also have local edits waiting to be written, FreeInk keeps those edits. Save a separate copy to keep both versions.
 
-FreeInk copies all notes once a day while it is open and keeps up to three copies, or two if they take more than 1 GB together. If the library is damaged, FreeInk opens the newest good copy by itself and keeps the damaged file.
+FreeInk copies all notes once a day while it is open and keeps up to three copies, or two if they take more than 1 GB together. If the library is damaged or its file is gone, FreeInk opens the newest good copy by itself. It keeps a damaged file.
 
 These copies are on the same computer. To keep your notes when its disk breaks, choose **Save ▸ Automatic backup…** and then **Choose folder…** on a USB drive or in a cloud folder. FreeInk also puts each copy there. If the drive is not connected, FreeInk tells you once and tries again every hour.
 
-To restore a library, choose **Import** and open the backup or an automatic copy (`.db`). FreeInk adds the notes to your existing list. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
+To restore a library, choose **Import** and open the backup or an automatic copy (`.db`). FreeInk adds the notes to your existing list. It leaves out notes that it cannot read and tells you how many, as **Back up all notes…** does. Importing the same backup twice can create duplicates. If saving fails, save a separate file for the open note before quitting.
 
 ### 6. Updates
 
