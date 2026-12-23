@@ -3,12 +3,13 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use cosmic_text::{
     Attrs, Buffer, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family, FontSystem,
-    LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight,
+    LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight,
 };
 use freeink_core::parse_rgba8;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use tiny_skia::{BlendMode, ColorU8, FilterQuality, Pixmap, PixmapPaint, Transform as Placement};
 
@@ -110,6 +111,42 @@ fn decode(src: &str) -> Option<Pixmap> {
     Some(pixmap)
 }
 
+/// cosmic-text panics at a line that holds paragraphs of both directions, and cuts lines only at
+/// `\r` and `\n`. These blanks do not end a paragraph, and are as long, so positions stay right.
+fn without_paragraph_ends(c: char) -> char {
+    match c {
+        '\u{1c}'..='\u{1e}' => ' ',
+        '\u{85}' => '\u{a0}',
+        '\u{2029}' => '\u{2028}',
+        c => c,
+    }
+}
+
+/// Only Latin letters and their punctuation. Signs of the same length stand for the rest, and
+/// nothing for the marks that change the direction of a text.
+fn only_latin(c: char) -> char {
+    match c {
+        '\0'..='\u{24f}' | '\u{1e00}'..='\u{1eff}' | '\u{2010}'..='\u{2027}' => {
+            without_paragraph_ends(c)
+        }
+        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => '\u{2060}',
+        c if c.len_utf8() == 2 => '¤',
+        c if c.len_utf8() == 3 => '\u{fffd}',
+        _ => '\u{1f532}',
+    }
+}
+
+/// Where each line of `buffer` begins in its text, in bytes.
+fn line_starts(buffer: &Buffer) -> Vec<usize> {
+    let mut at = 0;
+    let lines = buffer.lines.iter().map(|line| {
+        let start = at;
+        at += line.text().len() + line.ending().as_str().len();
+        start
+    });
+    lines.collect()
+}
+
 /// Font units per em of `TextCluster` outlines.
 pub const TEXT_EM: f32 = 1000.0;
 
@@ -147,7 +184,20 @@ impl TextEngine {
         }
     }
 
+    /// The lines of `text`. A text that the library cannot handle must not end the app, which
+    /// draws the note again at every start: it is shown with signs for its rare letters.
     fn layout(&mut self, text: &str, width: f32, size: f32, weight: u16) -> Buffer {
+        for shown in [without_paragraph_ends, only_latin] {
+            let text: String = text.chars().map(shown).collect();
+            let shape = || self.shape(&text, width, size, weight);
+            if let Ok(buffer) = catch_unwind(AssertUnwindSafe(shape)) {
+                return buffer;
+            }
+        }
+        self.shape("", width, size, weight)
+    }
+
+    fn shape(&mut self, text: &str, width: f32, size: f32, weight: u16) -> Buffer {
         let metrics = Metrics::new(size, (size * 1.44).max(6.0));
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         let mut borrowed = buffer.borrow_with(&mut self.font_system);
@@ -165,7 +215,7 @@ impl TextEngine {
     }
 
     /// How much of `text` fits into `limit`: its length in bytes, and its height. Always at
-    /// least one line.
+    /// least one line, or one letter where a line has less than that.
     pub fn fit(
         &mut self,
         text: &str,
@@ -175,13 +225,17 @@ impl TextEngine {
         limit: f64,
     ) -> (usize, f64) {
         let buffer = self.layout(text, width as f32, (size as f32).max(4.0), weight);
+        let lines = line_starts(&buffer);
         let mut height = 0.0;
         for run in buffer.layout_runs() {
             let bottom = f64::from(run.line_top + run.line_height);
             if bottom > limit && height > 0.0 {
-                let before = text.split_inclusive('\n').take(run.line_i);
                 let start = run.glyphs.iter().map(|g| g.start).min().unwrap_or(0);
-                return (before.map(str::len).sum::<usize>() + start, height);
+                let start = lines[run.line_i] + start;
+                // The accents of a letter may be on the next line.
+                if start > 0 {
+                    return (start, height);
+                }
             }
             height = bottom;
         }
@@ -208,9 +262,16 @@ impl TextEngine {
     pub fn outlines(&mut self, text: &str, width: f64, size: f64, weight: u16) -> Vec<TextCluster> {
         let size = (size as f32).max(4.0);
         let buffer = self.layout(text, width as f32, size, weight);
+        let lines = line_starts(&buffer);
+        let mut starts: Vec<usize> = Vec::new();
+        for run in buffer.layout_runs() {
+            starts.extend(run.glyphs.iter().map(|g| lines[run.line_i] + g.start));
+        }
+        starts.sort_unstable();
         let mut out: Vec<TextCluster> = Vec::new();
         for LayoutRun {
-            text,
+            line_i,
+            text: line,
             glyphs,
             line_y,
             ..
@@ -236,8 +297,16 @@ impl TextEngine {
                     );
                     outline.extend(commands.unwrap_or(&[]).iter().map(|c| c.transform(&shift)));
                 }
+                // The library mixes up the ends in a text with a forced direction, so a letter
+                // ends at the latest where the next one starts.
+                let LayoutGlyph { start, end, .. } = cluster[0];
+                let end = if end > start { end } else { line.len() };
+                let (start, mut end) = (lines[line_i] + start, lines[line_i] + end);
+                if let Some(next) = starts.get(starts.partition_point(|s| *s <= start)) {
+                    end = end.min(*next);
+                }
                 out.push(TextCluster {
-                    text: text[cluster[0].start..cluster[0].end].into(),
+                    text: text[start..end].into(),
                     x: origin,
                     y: line_y,
                     width: cluster.iter().map(|g| g.w).sum(),
@@ -321,5 +390,61 @@ impl RenderResources {
             images: ImageCache::new(),
             pdfs: PdfPictures::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_text_stops_the_app_and_every_letter_can_be_copied() {
+        let deep = "\u{202b}\u{202a}".repeat(62) + "\u{202b}abc \u{5d0}";
+        let mut engine = TextEngine::new();
+        for text in [
+            // Paragraphs of both directions in one line.
+            "\u{5d0}\u{5d1}\u{2029}abc",
+            "\u{627}\u{85}2026",
+            "abc\u{1c}\u{5d0}\u{1d}\u{5d1}\u{1e}abc",
+            // Marks that change the direction.
+            "\u{202e}abc",
+            "a\u{202e}Vi\u{1ec7}t Nam",
+            &deep,
+            // A letter with loose accents before a rare one.
+            "e\u{302}\u{301}\u{1d538}",
+        ] {
+            let clusters = engine.outlines(text, 700.0, 22.0, 400);
+            let letters = |text: &str| {
+                let mut letters: Vec<_> = text.chars().filter(|c| c.is_alphabetic()).collect();
+                letters.sort_unstable();
+                letters
+            };
+            let copied: String = clusters.iter().map(|c| &*c.text).collect();
+            assert_eq!(letters(&copied), letters(text), "{text:?}");
+
+            // Narrow, so that a line may consist of the deepest part only.
+            engine.outlines(text, 20.0, 22.0, 400);
+            assert!(engine.height(text, 20.0, 22.0, 400) > 0.0);
+            let (mut paper, black) = (Pixmap::new(80, 80).unwrap(), "#000000");
+            let corner = (0, 0);
+            engine.draw_text(
+                &mut paper, text, 0.0, 0.0, 20.0, 22.0, 400, black, 1.0, corner,
+            );
+            assert!(paper.data().iter().any(|part| *part > 0), "{text:?}");
+        }
+        // The engine still works after a text it could not handle.
+        let copied = engine.outlines("Ti\u{1ebf}ng Vi\u{1ec7}t", 700.0, 22.0, 400);
+        assert_eq!(copied.len(), 10);
+    }
+
+    #[test]
+    fn a_text_is_cut_between_its_lines() {
+        let mut engine = TextEngine::new();
+        let mut first_line = |text| engine.fit(text, 280.0, 22.0, 400, 40.0).0;
+        assert_eq!(first_line("one\ntwo"), 4);
+        assert_eq!(first_line("one\rtwo"), 4);
+        assert_eq!(first_line("one\r\ntwo three"), 5);
+        // A letter wider than the box, with its accent on the next line.
+        assert!(engine.fit("x\u{301}", 1.0, 96.0, 400, 1.0).0 > 0);
     }
 }
