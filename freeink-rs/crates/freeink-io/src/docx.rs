@@ -19,6 +19,7 @@ use zip::ZipArchive;
 
 mod formulas;
 mod lists;
+mod symbols;
 
 use lists::{Lists, Place};
 
@@ -263,6 +264,17 @@ fn tags(xml: &str, mut each: impl FnMut(&BytesStart)) -> Result<(), IoError> {
     }
 }
 
+/// The sign or space that a tag stands for.
+fn sign(tag: &BytesStart) -> Option<char> {
+    match tag.name().as_ref() {
+        "w:tab" | "w:ptab" => Some(' '),
+        "w:br" | "w:cr" => Some('\n'),
+        "w:noBreakHyphen" => Some('-'),
+        "w:sym" => symbols::sign(&attribute(tag, "w:font")?, &attribute(tag, "w:char")?),
+        _ => None,
+    }
+}
+
 /// The same text box again for old programs, what a paragraph was before a change, and what was
 /// deleted or moved away.
 fn is_left_out(tag: &BytesStart) -> bool {
@@ -490,9 +502,6 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
             }
             Event::Start(e) | Event::Empty(e) if depth > 0 => match e.name().as_ref() {
                 "w:t" => in_text = true,
-                "w:tab" => now.text.push(' '),
-                "w:br" | "w:cr" => now.text.push('\n'),
-                "w:noBreakHyphen" => now.text.push('-'),
                 "w:pStyle" => {
                     let style = attribute(&e, "w:val").unwrap_or_default();
                     now.heading |= styles.headings.contains(&style)
@@ -523,7 +532,7 @@ fn read_blocks(xml: &str, styles: &Styles, lists: &mut Lists) -> Result<Vec<Bloc
                         width: width.take(),
                     });
                 }
-                _ => {}
+                _ => now.text.extend(sign(&e)),
             },
             Event::Eof => {
                 now.end();

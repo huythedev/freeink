@@ -57,10 +57,12 @@ pub(super) fn read(reader: &mut Reader<&[u8]>) -> Result<(String, Vec<String>), 
             match tag.name().as_ref() {
                 "a:blip" => pictures.push(attribute(tag, "r:embed").unwrap_or_default()),
                 "v:imagedata" => pictures.push(attribute(tag, "r:id").unwrap_or_default()),
-                "w:br" | "w:cr" | "w:p" => now.write("\n".into()),
-                "w:tab" => now.write(" ".into()),
-                "w:noBreakHyphen" => now.write("-".into()),
-                _ => {}
+                "w:p" => now.write("\n".into()),
+                _ => {
+                    if let Some(sign) = super::sign(tag) {
+                        now.write(sign.into());
+                    }
+                }
             }
         }
         match event {

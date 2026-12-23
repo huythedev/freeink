@@ -943,6 +943,9 @@ fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
          <w:p><w:r><w:t>before </w:t><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p>\
          </w:txbxContent><mc:Fallback><w:p><w:r><w:t>box</w:t></w:r></w:p></mc:Fallback>\
          <w:t>after</w:t></w:r></w:p>\
+         <w:p><w:r><w:t>A</w:t><w:sym w:font=\"Wingdings\" w:char=\"F0E0\"/><w:t>B</w:t><w:ptab/>\
+         <w:sym w:font=\"Symbol\" w:char=\"F061\"/><w:sym w:font=\"Symbol\" w:char=\"F0FE\"/>\
+         <w:sym w:font=\"Arial\" w:char=\"2264\"/><w:sym w:font=\"Webdings\" w:char=\"F021\"/></w:r></w:p>\
          <w:p><w:r><w:t>{long}</w:t></w:r></w:p></w:body></w:document>"
     );
     zip.write_all(xml.as_bytes()).unwrap();
@@ -973,10 +976,16 @@ fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
         }
     }
     assert_eq!(
-        texts[1..5],
-        ["one từ & <b> & c&\nthree", "before", "box", "after"]
+        texts[1..6],
+        [
+            "one từ & <b> & c&\nthree",
+            "before",
+            "box",
+            "after",
+            "A→B α⎭≤\u{fffd}"
+        ]
     );
-    assert_eq!(texts[5..].join(" "), long.trim(), "no words are lost");
+    assert_eq!(texts[6..].join(" "), long.trim(), "no words are lost");
     assert!(note.pages.len() > 1);
 }
 
