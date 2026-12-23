@@ -3,7 +3,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use cosmic_text::{
     Attrs, Buffer, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family, FontSystem,
-    LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight,
+    LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight, Wrap,
 };
 use freeink_core::parse_rgba8;
 use std::cell::RefCell;
@@ -136,6 +136,18 @@ fn only_latin(c: char) -> char {
     }
 }
 
+/// cosmic-text loses letters of a word that is wider than the box and runs against the direction
+/// of its paragraph, such as a long Latin word in a Hebrew text.
+fn lost_letters(buffer: &Buffer) -> bool {
+    buffer.lines.iter().any(|line| {
+        let visible = |start: usize| !line.text()[start..].starts_with(char::is_whitespace);
+        let shaped = line.shape_opt().iter().flat_map(|shape| &shape.spans);
+        let shaped = shaped.flat_map(|span| &span.words).flat_map(|w| &w.glyphs);
+        let shown = line.layout_opt().iter().flatten().flat_map(|l| &l.glyphs);
+        shaped.filter(|g| visible(g.start)).count() != shown.filter(|g| visible(g.start)).count()
+    })
+}
+
 /// Where each line of `buffer` begins in its text, in bytes.
 fn line_starts(buffer: &Buffer) -> Vec<usize> {
     let mut at = 0;
@@ -211,6 +223,12 @@ impl TextEngine {
             });
         borrowed.set_text(text, attrs, Shaping::Advanced);
         borrowed.shape_until_scroll(true);
+        if lost_letters(&buffer) {
+            // Lines that end inside a word keep them all.
+            let mut borrowed = buffer.borrow_with(&mut self.font_system);
+            borrowed.set_wrap(Wrap::Glyph);
+            borrowed.shape_until_scroll(true);
+        }
         buffer
     }
 
@@ -396,6 +414,27 @@ impl RenderResources {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_word_of_the_other_direction_keeps_its_letters() {
+        let mut engine = TextEngine::new();
+        let letters = |text: &str| {
+            let mut letters: Vec<_> = text.chars().filter(|c| !c.is_whitespace()).collect();
+            letters.sort_unstable();
+            letters
+        };
+        for text in [
+            "\u{5d0}\u{5d1}\u{5d2} short extraordinarily long \u{5d3}\u{5d4}",
+            "one \u{5d0}\u{5d1} \u{5d2}\u{5d3}\u{5d4}\u{5d5}\u{5d6}\u{5d7}\u{5d8} two",
+            "\u{627}\u{644}\u{633}\u{644}\u{627}\u{645} FreeInk handwriting 2026 \u{645}",
+        ] {
+            for width in (20..400).step_by(7) {
+                let clusters = engine.outlines(text, f64::from(width), 22.0, 400);
+                let shown: String = clusters.iter().map(|c| &*c.text).collect();
+                assert_eq!(letters(&shown), letters(text), "{text:?} {width}");
+            }
+        }
+    }
 
     #[test]
     fn no_text_stops_the_app_and_every_letter_can_be_copied() {
