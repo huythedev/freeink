@@ -7,6 +7,8 @@ pub const PAGE_W: f64 = 816.0;
 pub const PAGE_H: f64 = 1056.0;
 /// Screen textures cannot be much taller than this.
 pub const MAX_PAGE_H: f64 = 8000.0;
+/// The widest text box and the largest picture that a file may hold.
+pub const MAX_ITEM_SIZE: f64 = 10_000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {

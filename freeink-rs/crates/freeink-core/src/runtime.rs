@@ -3,7 +3,7 @@ use crate::hit::{ink_line, ink_reach, line_gap};
 use crate::image_tools::BoxRect;
 use crate::model::{
     ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, PdfFiles, PdfPage, ShapeKind, LIMITS,
-    MAX_PAGE_H,
+    MAX_ITEM_SIZE, MAX_PAGE_H,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
@@ -326,7 +326,7 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     text: value,
                     x: check_number(raw_item.get("x"), None, -FAR, FAR)?,
                     y: check_number(raw_item.get("y"), None, -FAR, FAR)?,
-                    w: check_number(raw_item.get("w"), Some(500.0), 1.0, 10000.0)?,
+                    w: check_number(raw_item.get("w"), Some(500.0), 1.0, MAX_ITEM_SIZE)?,
                     size: check_number(raw_item.get("size"), Some(22.0), 1.0, 200.0)?,
                     weight: if raw_item.get("weight").and_then(Value::as_u64) == Some(600) {
                         600

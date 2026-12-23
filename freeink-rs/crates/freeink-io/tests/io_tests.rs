@@ -290,6 +290,30 @@ fn a_note_opens_without_a_picture_that_lost_its_size() {
     let mut loaded = store.load_all().unwrap();
     assert_eq!((loaded.notes.len(), loaded.skipped), (1, 0));
     assert_eq!(loaded.notes.remove(0).0.pages[0].items, whole);
+
+    // Up to 1.5.1 a picture without a width kept its place, but not the marks of the eraser.
+    let mark = |width| ErasureMask {
+        width,
+        points: vec![MaskPoint { x: 1.0, y: 1.0 }],
+        aspect: None,
+        even: true,
+    };
+    let picture = |erasures| Item::Image {
+        id: Some("narrow".into()),
+        src: "data:image/png;base64,".into(),
+        x: 1.0,
+        y: 1.0,
+        w: 0.0,
+        h: 50.0,
+        locked: false,
+        erasures,
+    };
+    note.pages[0].items = vec![picture(vec![mark(f64::NAN), mark(20.0)]).into()];
+    store.save_note(&note, None).unwrap();
+    let mut loaded = store.load_all().unwrap();
+    assert_eq!((loaded.notes.len(), loaded.skipped), (1, 0));
+    let items = loaded.notes.remove(0).0.pages.remove(0).items;
+    assert_eq!(items, [picture(vec![mark(20.0)]).into()]);
 }
 
 #[test]

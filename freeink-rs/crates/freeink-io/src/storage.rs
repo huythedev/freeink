@@ -37,8 +37,8 @@ fn without_pdfs(pages: &[Page]) -> Vec<Page> {
     pages
 }
 
-/// Up to 1.5.0 a picture could lose its place and size while it was resized. They were saved as
-/// `null`, which keeps the whole note from opening. Nobody could see such an item or eraser mark any
+/// Up to 1.5.0 a picture could lose its place and size while it was resized, and up to 1.5.1 its
+/// eraser marks. They were saved as `null`, which keeps the whole note from opening. Nobody could see such an item or eraser mark any
 /// more, so only that is left out.
 fn without_lost_items(json: &str) -> serde_json::Result<Page> {
     let mut page: Value = serde_json::from_str(json)?;
@@ -326,17 +326,26 @@ impl NotebookStore {
 
     pub fn save_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
         let saved = if note.pages.is_empty() {
-            // Closed, with a new name. Its pages may still have to move out of the note.
-            let mut open = note.clone();
-            let saved = self
-                .need_pages(&mut open)
-                .and_then(|()| self.write_note(&open, linked_path));
-            self.close_note(&mut open);
-            saved
+            self.save_closed(note, linked_path)
         } else {
             self.write_note(note, linked_path)
         };
         saved.map_err(|e| self.report_damage(e))
+    }
+
+    /// Save the new name or file of a closed note. Its pages stay as they are, even damaged ones,
+    /// unless they still have to move out of the note.
+    fn save_closed(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
+        let moved_out = "SELECT EXISTS (SELECT 1 FROM pages WHERE note_id = ?1)";
+        if self.conn.query_row(moved_out, [&note.id], |r| r.get(0))? {
+            return self.write_row(note, linked_path);
+        }
+        let mut open = note.clone();
+        let saved = self
+            .need_pages(&mut open)
+            .and_then(|()| self.write_note(&open, linked_path));
+        self.close_note(&mut open);
+        saved
     }
 
     fn write_note(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
@@ -344,15 +353,6 @@ impl NotebookStore {
             .id
             .as_deref()
             .ok_or_else(|| IoError::Invalid("Note is missing an id".into()))?;
-        let json = serde_json::to_string(&Note {
-            id: note.id.clone(),
-            title: note.title.clone(),
-            created: note.created,
-            modified: note.modified,
-            pages: Vec::new(),
-            closed: None,
-        })?;
-        let linked = linked_path.and_then(|p| p.to_str());
         let tx = self.conn.unchecked_transaction()?;
         // PDFs are big and never change, so each is written once, not at every save.
         let mut stale = self.pdf_ids(id)?;
@@ -389,7 +389,25 @@ impl NotebookStore {
             "DELETE FROM pages WHERE note_id = ?1 AND n >= ?2",
             params![id, note.pages.len() as i64],
         )?;
-        tx.execute(
+        self.write_row(note, linked_path)?;
+        tx.commit()?;
+        let pages = without_pdfs(&note.pages);
+        self.on_disk.borrow_mut().insert(id.into(), pages);
+        Ok(())
+    }
+
+    /// Everything about a note but its pages.
+    fn write_row(&self, note: &Note, linked_path: Option<&Path>) -> Result<(), IoError> {
+        let json = serde_json::to_string(&Note {
+            id: note.id.clone(),
+            title: note.title.clone(),
+            created: note.created,
+            modified: note.modified,
+            pages: Vec::new(),
+            closed: None,
+        })?;
+        let linked = linked_path.and_then(|p| p.to_str());
+        self.conn.execute(
             "INSERT INTO notes (id, title, created, modified, json, linked_path)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(id) DO UPDATE SET
@@ -397,11 +415,15 @@ impl NotebookStore {
                 modified = excluded.modified,
                 json = excluded.json,
                 linked_path = excluded.linked_path",
-            params![id, note.title, note.created, note.modified, json, linked],
+            params![
+                note.id,
+                note.title,
+                note.created,
+                note.modified,
+                json,
+                linked
+            ],
         )?;
-        tx.commit()?;
-        let pages = without_pdfs(&note.pages);
-        self.on_disk.borrow_mut().insert(id.into(), pages);
         Ok(())
     }
 

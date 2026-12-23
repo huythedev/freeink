@@ -1,4 +1,4 @@
-use crate::model::{ErasureMask, PAGE_W};
+use crate::model::{ErasureMask, MAX_ITEM_SIZE, PAGE_W};
 use serde::{Deserialize, Serialize};
 
 #[inline]
@@ -45,6 +45,17 @@ impl ResizeHandle {
     }
 }
 
+/// Up to 1.5.0 a picture could be saved without a width or height. Files read that as 1, too.
+fn with_size(b: BoxRect) -> BoxRect {
+    BoxRect {
+        w: b.w.max(1.0),
+        h: b.h.max(1.0),
+        ..b
+    }
+}
+
+/// The box after its `handle` was moved by `dx` and `dy`. It stays in the page, or as far outside
+/// as it was, and small enough for a file.
 #[allow(clippy::too_many_arguments)]
 pub fn resize_box(
     b: BoxRect,
@@ -56,6 +67,7 @@ pub fn resize_box(
     keep_aspect: bool,
     min_size: f64,
 ) -> BoxRect {
+    let b = with_size(b);
     let west = handle.west();
     let east = handle.east();
     let north = handle.north();
@@ -96,10 +108,11 @@ pub fn resize_box(
             2.0 * cy.min(height - cy) / b.h
         };
         // A picture that is partly off the page may keep its size.
-        let max = max_x.min(max_y).max(1.0);
+        let largest = MAX_ITEM_SIZE / b.w.max(b.h);
+        let max = max_x.min(max_y).max(1.0).min(largest);
         let scale = clamp(desired, (min_w / b.w).max(min_h / b.h), max);
-        let w = b.w * scale;
-        let h = b.h * scale;
+        let w = (b.w * scale).min(MAX_ITEM_SIZE);
+        let h = (b.h * scale).min(MAX_ITEM_SIZE);
         return BoxRect {
             x: if west {
                 right - w
@@ -121,12 +134,14 @@ pub fn resize_box(
     }
 
     let x = if west {
-        clamp(b.x + dx, b.x.min(0.0), right - min_w)
+        let far = b.x.min(0.0).max(right - MAX_ITEM_SIZE);
+        clamp(b.x + dx, far, right - min_w)
     } else {
         b.x
     };
     let y = if north {
-        clamp(b.y + dy, b.y.min(0.0), bottom - min_h)
+        let far = b.y.min(0.0).max(bottom - MAX_ITEM_SIZE);
+        clamp(b.y + dy, far, bottom - min_h)
     } else {
         b.y
     };
@@ -143,8 +158,8 @@ pub fn resize_box(
     BoxRect {
         x,
         y,
-        w: new_right - x,
-        h: new_bottom - y,
+        w: (new_right - x).min(MAX_ITEM_SIZE),
+        h: (new_bottom - y).min(MAX_ITEM_SIZE),
     }
 }
 
@@ -173,6 +188,7 @@ pub fn place_image(
 }
 
 pub fn transform_image(current: &mut BoxRect, erasures: &mut [ErasureMask], next: BoxRect) {
+    *current = with_size(*current);
     let sx = next.w / current.w;
     let sy = next.h / current.h;
     for mask in erasures {

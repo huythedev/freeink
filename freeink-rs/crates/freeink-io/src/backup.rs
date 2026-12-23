@@ -7,7 +7,7 @@ use rusqlite::ErrorCode;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Copies in one folder. They hold the PDFs, too, so the third one goes when all of them together
 /// take more than `SPACE`. Two always stay, in case one is damaged.
@@ -19,6 +19,9 @@ const UNFINISHED: &str = "unfinished.tmp";
 const RESTORE: &str = "restore-";
 /// Tells the next start to check the whole library.
 const SUSPECT: &str = "check-library.tmp";
+/// How long the start tries again when the library cannot be opened: without it, nothing would be
+/// saved until the next start.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 /// The library as it was opened.
 pub struct OpenedLibrary {
@@ -250,8 +253,18 @@ fn open(
     path: &Path,
     replaced: Option<(String, Option<PathBuf>)>,
 ) -> Result<OpenedLibrary, IoError> {
-    let store = NotebookStore::open_path(path)?;
-    let library = store.list()?;
+    let read = || {
+        let store = NotebookStore::open_path(path)?;
+        let library = store.list()?;
+        Ok((store, library))
+    };
+    let give_up = Instant::now() + PATIENCE;
+    let mut opened = read();
+    while opened.as_ref().is_err_and(may_pass) && Instant::now() < give_up {
+        std::thread::sleep(Duration::from_millis(100));
+        opened = read();
+    }
+    let (store, library) = opened?;
     Ok(OpenedLibrary {
         store,
         library,
@@ -267,11 +280,30 @@ fn is_good(copy: &Path) -> bool {
 }
 
 fn is_damaged(error: &IoError) -> bool {
+    is_one_of(
+        error,
+        &[ErrorCode::DatabaseCorrupt, ErrorCode::NotADatabase],
+    )
+}
+
+/// Another program, such as an antivirus, may be using the file.
+fn may_pass(error: &IoError) -> bool {
+    use ErrorCode::*;
+    let codes = [
+        DatabaseBusy,
+        DatabaseLocked,
+        CannotOpen,
+        PermissionDenied,
+        SystemIoFailure,
+    ];
+    is_one_of(error, &codes)
+}
+
+fn is_one_of(error: &IoError, codes: &[ErrorCode]) -> bool {
     let IoError::Sqlite(e) = error else {
         return false;
     };
-    let damaged = [ErrorCode::DatabaseCorrupt, ErrorCode::NotADatabase];
-    e.sqlite_error_code().is_some_and(|c| damaged.contains(&c))
+    e.sqlite_error_code().is_some_and(|c| codes.contains(&c))
 }
 
 /// The notes in a copy, with their PDFs, and how many damaged ones had to be left out.
@@ -459,6 +491,25 @@ mod tests {
             assert!(open_library(&library).unwrap().replaced.is_none());
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn a_library_that_cannot_be_opened_for_a_moment_is_tried_again() {
+        let (dir, library) = library();
+        let away = dir.with_extension("away");
+        fs::rename(&dir, &away).unwrap();
+        let back = std::thread::spawn({
+            let dir = dir.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(500));
+                fs::rename(away, dir).unwrap();
+            }
+        });
+        let opened = open_library(&library).unwrap();
+        assert_eq!(opened.library.notes.len(), 1);
+        back.join().unwrap();
+        drop(opened);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
