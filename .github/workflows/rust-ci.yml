@@ -54,6 +54,10 @@ jobs:
             pkg-config libdbus-1-dev libxkbcommon-dev libwayland-dev libx11-dev libgtk-3-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - name: Format check
         run: cargo fmt --all -- --check
+      # Linux is the fastest of the three, so this makes no run longer.
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run Golden Gate + unit + pixel tests
         run: cargo test --workspace
         env:
