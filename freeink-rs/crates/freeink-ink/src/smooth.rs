@@ -66,6 +66,8 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
     if n < 3 {
         return corners;
     }
+    // Filling in a dot stays inside the chord for good: without an end this takes n * n steps.
+    const FAR: usize = 64;
     for i in 1..(n - 1) {
         let p = points[i];
         let prev = points[i - 1];
@@ -81,11 +83,11 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
             }
         }
         let mut b = i - 1;
-        while b > 0 && (p.x - points[b].x).hypot(p.y - points[b].y) < 5.0 {
+        while b > 0 && i - b < FAR && (p.x - points[b].x).hypot(p.y - points[b].y) < 5.0 {
             b -= 1;
         }
         let mut f = i + 1;
-        while f < n - 1 && (points[f].x - p.x).hypot(points[f].y - p.y) < 5.0 {
+        while f < n - 1 && f - i < FAR && (points[f].x - p.x).hypot(points[f].y - p.y) < 5.0 {
             f += 1;
         }
         let l1 = (p.x - points[b].x).hypot(p.y - points[b].y);

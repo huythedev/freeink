@@ -177,7 +177,7 @@ impl LiveStrokeBuffer {
             0.0
         };
         let mut twist = if ev.source == InputSource::Pen {
-            ev.twist
+            clamp(ev.twist, 0.0, 360.0)
         } else {
             0.0
         };
@@ -366,7 +366,7 @@ mod tests {
             pressure: 0.8,
             tilt_x: 10.0,
             tilt_y: 20.0,
-            twist: 0.0,
+            twist: 3600.0, // from an odd driver
             eraser_tip: false,
             time_ms: 10.0,
         });
@@ -387,6 +387,7 @@ mod tests {
         assert_eq!(saved.len(), 2);
         assert_eq!(saved[1].p, 0.8);
         assert_eq!(saved[1].t, None);
+        assert_eq!(saved[0].twist, 360.0, "a note with more does not open");
     }
 
     #[test]

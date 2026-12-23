@@ -1,4 +1,6 @@
-use freeink_ink::{outline, smooth_points, width_at, RawSample, SmoothingLevel, StrokeStyle};
+use freeink_ink::{
+    detect_corners, outline, smooth_points, width_at, RawSample, SmoothingLevel, StrokeStyle,
+};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -133,4 +135,17 @@ fn replay_ink_engine_golden_fixtures() {
         count += 1;
     }
     assert!(count >= 25, "expected full ink golden fixture suite");
+}
+
+#[test]
+fn ink_already_drawn_does_not_change_while_a_dot_is_filled_in() {
+    let dot: Vec<RawSample> = (0..600)
+        .map(|i| i as f64 * 0.45)
+        .map(|turn| RawSample::new(300.0 + 2.0 * turn.cos(), 300.0 + 2.0 * turn.sin(), 0.5))
+        .collect();
+    let corners = detect_corners(&dot);
+    for drawn in [300, 301, 302, 303, 304] {
+        let before = detect_corners(&dot[..drawn]);
+        assert_eq!(before[..200], corners[..200]);
+    }
 }
