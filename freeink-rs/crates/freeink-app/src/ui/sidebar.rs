@@ -383,7 +383,9 @@ mod tests {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
                     };
-                    let _ = ctx.run(input, |ctx| app.frame(ctx));
+                    let mut output = ctx.run(input, |ctx| app.frame(ctx));
+                    let window = output.viewport_output.remove(&egui::ViewportId::ROOT);
+                    window.unwrap().repaint_delay.is_zero()
                 };
                 frame(&mut app, size);
                 app.sidebar_open = true;
@@ -417,9 +419,10 @@ mod tests {
                     UpdateStage::Idle,
                 ] {
                     app.updater.stage = stage;
-                    for _ in 0..15 {
-                        frame(&mut app, size);
-                    }
+                    let moving = (0..30).map(|_| frame(&mut app, size)).last().unwrap();
+                    // Nothing draws the window again and again when all is in its place.
+                    let checking = matches!(app.updater.stage, UpdateStage::Checking);
+                    assert_eq!(moving, checking, "{:?}", app.updater.stage);
                     let update = egui::Id::new("update_button");
                     let shown = ctx
                         .read_response(update)
