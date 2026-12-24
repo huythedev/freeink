@@ -177,7 +177,6 @@ fn highlighter_multiply_preserves_black_ink_underneath() {
         "#000000",
         PageTemplate::Blank,
         1.0,
-        &[],
     );
     draw_stroke_on_pixmap(
         &mut pm,
@@ -191,7 +190,6 @@ fn highlighter_multiply_preserves_black_ink_underneath() {
         "#f0a829",
         PageTemplate::Blank,
         1.0,
-        &[],
     );
     assert_eq!(pixel_rgb(&pm, 150, 100), [0, 0, 0]);
     assert_ne!(pixel_rgb(&pm, 150, 110), [255, 255, 255]);

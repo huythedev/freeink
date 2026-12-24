@@ -368,7 +368,6 @@ impl WetDrySurface {
                 color_hex,
                 PageTemplate::Dark,
                 self.scale,
-                &[],
             );
             stroke_rect(points, style.width, style.tool, self.scale, wet)
         };

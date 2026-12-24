@@ -1,5 +1,6 @@
 //! Draws paper, ink, shapes, text and pictures into a pixmap.
 
+use crate::eraser::EraserMarks;
 use crate::pdf_rows::arrange;
 use crate::resources::RenderResources;
 use crate::surface::{stroke_rect, DirtyRect};
@@ -241,28 +242,6 @@ pub(crate) fn draw_page_background(
     done
 }
 
-/// `x` and `y` are where `pixmap` starts on the page, in pixels.
-fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32, x: f32, y: f32) {
-    if erasures.is_empty() {
-        return;
-    }
-    let mut erase_paint = Paint::default();
-    erase_paint.set_color(Color::BLACK);
-    erase_paint.blend_mode = BlendMode::DestinationOut;
-    erase_paint.anti_alias = true;
-    for mask in erasures {
-        let aspect = mask.aspect.unwrap_or(1.0);
-        let (points, style) = mask.stroke();
-        let mo = outline(&points, &style);
-        let tf = Transform::from_scale(scale, scale * aspect as f32).post_translate(-x, -y);
-        for ribbon in &mo.ribbons {
-            if let Some(path) = build_ribbon_path(ribbon) {
-                pixmap.fill_path(&path, &erase_paint, FillRule::Winding, tf, None);
-            }
-        }
-    }
-}
-
 pub(crate) fn opacity(tool: InkTool) -> f32 {
     match tool {
         InkTool::Highlighter => 0.28,
@@ -278,7 +257,30 @@ pub fn draw_stroke_on_pixmap(
     color_hex: &str,
     template: PageTemplate,
     scale: f32,
+) {
+    let marks = &mut EraserMarks::default();
+    draw_stroke(
+        pixmap,
+        points,
+        style,
+        color_hex,
+        template,
+        scale,
+        &[],
+        marks,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_stroke(
+    pixmap: &mut Pixmap,
+    points: &[RawSample],
+    style: StrokeStyle,
+    color_hex: &str,
+    template: PageTemplate,
+    scale: f32,
     erasures: &[ErasureMask],
+    marks: &mut EraserMarks,
 ) {
     let o = outline(points, &style);
     if o.ribbons.is_empty() {
@@ -314,7 +316,8 @@ pub fn draw_stroke_on_pixmap(
             scratch.fill_path(&path, &opaque, FillRule::Winding, tf, None);
         }
     }
-    apply_erasures(&mut scratch, erasures, scale, x, y);
+    let page = (pixmap.width(), pixmap.height());
+    marks.erase(&mut scratch, rect, erasures, scale, page);
     let comp = PixmapPaint {
         opacity: alpha,
         blend_mode: stroke_blend(style.tool, template),
@@ -437,9 +440,11 @@ pub fn draw_item_with_resources(
     item: &Item,
     template: PageTemplate,
     scale: f32,
-    resources: Option<&mut RenderResources>,
+    mut resources: Option<&mut RenderResources>,
 ) {
     let erasures = item.erasures();
+    let page = (pixmap.width(), pixmap.height());
+    let mut own = EraserMarks::default();
     if let Item::Stroke {
         tool,
         color,
@@ -450,7 +455,7 @@ pub fn draw_item_with_resources(
         ..
     } = item
     {
-        draw_stroke_on_pixmap(
+        draw_stroke(
             pixmap,
             points,
             StrokeStyle {
@@ -463,6 +468,7 @@ pub fn draw_item_with_resources(
             template,
             scale,
             erasures,
+            resources.map_or(&mut own, |r| &mut r.marks),
         );
         return;
     }
@@ -533,8 +539,9 @@ pub fn draw_item_with_resources(
     let part = item_rect(item, scale, pixmap, resources.as_deref());
     let layer = part.and_then(|part| Some((part, Pixmap::new(part.w, part.h)?)));
     if let Some((part, mut scratch)) = layer {
-        draw_unmasked(&mut scratch, resources, (part.x, part.y));
-        apply_erasures(&mut scratch, erasures, scale, part.x as f32, part.y as f32);
+        draw_unmasked(&mut scratch, resources.as_deref_mut(), (part.x, part.y));
+        let marks = resources.map_or(&mut own, |r| &mut r.marks);
+        marks.erase(&mut scratch, part, erasures, scale, page);
         pixmap.draw_pixmap(
             part.x as i32,
             part.y as i32,

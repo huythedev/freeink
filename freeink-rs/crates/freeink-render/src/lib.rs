@@ -6,6 +6,7 @@
 //! Unicode/Vietnamese text, cached raster images, and PNG/JPEG exports.
 
 mod draw;
+mod eraser;
 pub mod pdf_pages;
 pub mod pdf_rows;
 mod pdf_text;

@@ -1,3 +1,4 @@
+use crate::eraser::EraserMarks;
 use crate::pdf_pages::PdfPictures;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -464,6 +465,7 @@ pub struct RenderResources {
     pub text: RefCell<TextEngine>,
     pub images: ImageCache,
     pub pdfs: PdfPictures,
+    pub(crate) marks: EraserMarks,
 }
 
 impl Default for RenderResources {
@@ -478,6 +480,7 @@ impl RenderResources {
             text: RefCell::new(TextEngine::new()),
             images: ImageCache::new(),
             pdfs: PdfPictures::default(),
+            marks: EraserMarks::default(),
         }
     }
 }
