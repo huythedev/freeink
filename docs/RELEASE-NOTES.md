@@ -6,8 +6,8 @@
 
 FreeInk now draws a page with all cores of your processor. Measured on an Apple M5 with 1,600 strokes on the page:
 
-- Switching to the note takes 68 ms instead of 212 ms.
-- Letting go of a selection takes 14 ms instead of 38 ms, and undo 8 ms instead of 17 ms.
+- Switching to the note takes 70 ms instead of 212 ms.
+- Letting go of a selection takes 14 ms instead of 38 ms, and undo 9 ms instead of 17 ms.
 - After zooming, the page is sharp again in half the time.
 
 Your ink looks the same, and notes and files do not change.
@@ -38,8 +38,8 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 FreeInk giờ vẽ trang bằng mọi nhân của CPU. Đo trên Apple M5 với trang có 1.600 nét:
 
-- Chuyển sang ghi chú đó mất 68 ms thay vì 212 ms.
-- Thả phần đã chọn mất 14 ms thay vì 38 ms, hoàn tác 8 ms thay vì 17 ms.
+- Chuyển sang ghi chú đó mất 70 ms thay vì 212 ms.
+- Thả phần đã chọn mất 14 ms thay vì 38 ms, hoàn tác 9 ms thay vì 17 ms.
 - Sau khi phóng to, trang nét trở lại nhanh gấp đôi.
 
 Nét viết trông vẫn như cũ, ghi chú và tệp không thay đổi.

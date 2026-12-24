@@ -36,7 +36,7 @@ function native(work,version){
   if(!text.includes('mod live;'))fs.writeFileSync(main,text.replace(app,app+'    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {\n        live::drive(ctx, input);\n    }\n\n').replace('\nmod state;','\nmod live;\nmod state;'));
   fs.copyFileSync(here+'live.rs',crate+'/src/live.rs');
   const env={CARGO_TARGET_DIR:work+'/target'},common=['--release','-p','freeink-app','--message-format','json'];
-  fs.copyFileSync(build(crate,['test','--no-run',...common],env),folder+'/bench');
+  fs.copyFileSync(build(crate,['test','--no-run',...common],env),folder+'/measure');
   fs.copyFileSync(build(crate,['build',...common],env),folder+'/live');
   // What people got.
   if(!fs.existsSync(folder+'/FreeInk.app')){

@@ -98,7 +98,7 @@ function lines(program,args,env,tell){
   });
 }
 
-const native=(version,folder,part,tell,env={})=>lines(folder+'/bench',['--exact','state::bench::bench','--nocapture'],{BENCH_PART:part,BENCH_FILES:work+'/files',BENCH_OUT:folder+'/out',...env},tell);
+const native=(version,folder,part,tell,env={})=>lines(folder+'/measure',['--exact','state::bench::bench','--nocapture'],{BENCH_PART:part,BENCH_FILES:work+'/files',BENCH_OUT:folder+'/out',...env},tell);
 
 async function live(folder,tell){
   const home=work+'/home';fs.rmSync(home,{recursive:true,force:true});
