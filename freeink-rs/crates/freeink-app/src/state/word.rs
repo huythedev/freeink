@@ -370,6 +370,7 @@ mod tests {
         );
         app.delete_note(0);
         assert!(app.word.is_none());
+        drop(app); // Windows deletes no open library
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
     }
