@@ -12,33 +12,6 @@ fn pixel_rgb(pm: &Pixmap, x: u32, y: u32) -> [u8; 3] {
 }
 
 #[test]
-fn straight_40px_pen_stroke_covers_expected_pixels() {
-    let mut pm = Pixmap::new(816, 1056).unwrap();
-    draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
-    let pts = vec![
-        RawSample::new(50.0, 100.0, 0.5),
-        RawSample::new(300.0, 100.0, 0.5),
-    ];
-    draw_stroke_on_pixmap(
-        &mut pm,
-        &pts,
-        StrokeStyle {
-            tool: InkTool::Pen,
-            width: 40.0,
-            smoothing: SmoothingLevel::Natural,
-            ..StrokeStyle::default()
-        },
-        "#000000",
-        PageTemplate::Blank,
-        1.0,
-        &[],
-    );
-    assert_eq!(pixel_rgb(&pm, 150, 100), [0, 0, 0]);
-    assert_eq!(pixel_rgb(&pm, 150, 118), [0, 0, 0]);
-    assert_eq!(pixel_rgb(&pm, 150, 125), [255, 255, 255]);
-}
-
-#[test]
 fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
     let mut pm = Pixmap::new(816, 1056).unwrap();
     draw_paper_template(&mut pm, PageTemplate::Blank, 1.0);
@@ -75,6 +48,8 @@ fn pixel_eraser_mask_cuts_middle_of_wide_stroke_and_shape() {
         [0, 0, 0],
         "outer edge of wide stroke survives"
     );
+    assert_eq!(pixel_rgb(&pm, 150, 118), [0, 0, 0], "as wide as it says");
+    assert_eq!(pixel_rgb(&pm, 150, 125), [255, 255, 255]);
 
     let shape = Item::Shape {
         id: None,

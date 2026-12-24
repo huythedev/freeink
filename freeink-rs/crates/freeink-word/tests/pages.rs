@@ -257,6 +257,18 @@ fn a_new_empty_paragraph_is_as_high_as_with_letters() {
     session.insert_text(&new, "x").unwrap();
     session.layout().unwrap();
     assert!((after(&session) - empty).abs() < 0.1);
+
+    // In front of large letters, too.
+    let big = r#"<w:p><w:r><w:rPr><w:sz w:val="96"/></w:rPr><w:t>Big</w:t></w:r></w:p>"#;
+    let mut session = open(big);
+    session.split(&place(&session, "body", 0, 0)).unwrap();
+    session.layout().unwrap();
+    let again = open_file(session.save().unwrap());
+    let y = |session: &Session| {
+        let second = place(session, "body", 1, 0);
+        session.view().unwrap().caret(&second).unwrap().y
+    };
+    assert_eq!(y(&again), y(&session));
 }
 
 #[test]
@@ -278,21 +290,6 @@ fn ink_is_seen_in_a_cell_with_space_between_its_paragraphs() {
     let keys = session.draw(0, &[vec![line(300.0, y + 5.0)]]).unwrap();
     assert!(keys[0].is_some());
     assert!(near(starts(&session, 0)[0], (300.0, y + 5.0)));
-}
-
-#[test]
-fn an_empty_paragraph_in_front_is_as_high_after_opening_the_file_again() {
-    let big = r#"<w:p><w:r><w:rPr><w:sz w:val="96"/></w:rPr><w:t>Big</w:t></w:r></w:p>"#;
-    let mut session = open(big);
-    let start = place(&session, "body", 0, 0);
-    session.split(&start).unwrap();
-    session.layout().unwrap();
-    let again = open_file(session.save().unwrap());
-    let y = |session: &Session| {
-        let second = place(session, "body", 1, 0);
-        session.view().unwrap().caret(&second).unwrap().y
-    };
-    assert_eq!(y(&again), y(&session));
 }
 
 #[test]

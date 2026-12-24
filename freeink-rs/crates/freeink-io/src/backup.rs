@@ -447,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn damaged_copies_are_passed_over() {
+    fn a_damaged_library_is_replaced_by_its_newest_good_copy() {
         let (dir, library) = library();
         let copy = |day: &str| dir.join("backups").join(format!("freeink-{day}.db"));
         fs::rename(&backups(&library)[0], copy("2020-01-01")).unwrap();
@@ -458,11 +458,33 @@ mod tests {
         fs::write(copy("2020-01-02"), inside).unwrap();
         fs::write(copy("2020-01-03"), vec![7; 9000]).unwrap();
         fs::write(copy("2020-01-04"), "").unwrap();
-        fs::write(&library, vec![7; 9000]).unwrap();
-        let opened = open_library(&library).unwrap();
-        assert_eq!(opened.replaced.unwrap().0, "2020-01-01");
-        assert_eq!(opened.library.notes.len(), 1);
-        drop(opened.store);
+        // So is the library, at its start or only inside. It is kept.
+        for part in [0..4096, 4096..good.len()] {
+            let mut damaged = fs::read(&library).unwrap();
+            damaged[part].fill(7);
+            fs::write(&library, &damaged).unwrap();
+            let opened = open_library(&library).unwrap();
+            let (day, kept) = opened.replaced.unwrap();
+            assert_eq!(
+                (day.as_str(), opened.library.notes.len()),
+                ("2020-01-01", 1)
+            );
+            let kept = kept.unwrap();
+            assert!(fs::read(&kept).unwrap() == damaged);
+            fs::remove_file(kept).unwrap();
+            drop(opened.store);
+            assert_eq!(
+                names(&dir),
+                ["backups", "freeink.db"],
+                "nothing else is left"
+            );
+        }
+
+        // Without a copy, the damaged library stays where it is.
+        fs::remove_dir_all(dir.join("backups")).unwrap();
+        fs::write(&library, "damaged beyond repair").unwrap();
+        assert!(open_library(&library).is_err() && load_backup(&library).is_err());
+        assert_eq!(names(&dir), ["freeink.db"]);
         fs::remove_dir_all(dir).unwrap();
     }
 

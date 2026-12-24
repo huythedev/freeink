@@ -58,7 +58,7 @@ cargo test -p freeink-app long_notes_scroll_through_every_page
 cargo test -p freeink-app edits_are_saved_after_a_pause_and_undo_shares_items
 cargo test -p freeink-app linked_file_changes_are_remembered_after_restart
 cargo test -p freeink-app a_print_job_that_crashed_does_not_block_the_next
-cargo test -p freeink-io --test io_tests
+cargo test -p freeink-io --test io
 cargo test -p freeink-render --test render_pixels
 ```
 
