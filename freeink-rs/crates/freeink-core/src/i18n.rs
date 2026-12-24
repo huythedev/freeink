@@ -189,7 +189,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Undo / Redo" => "Hoàn tác / Làm lại",
         "Delete selection" => "Xóa phần đã chọn",
         "Image (PNG/JPG)" => "Ảnh (PNG/JPG)",
-        "Keyboard shortcuts" => "Phím tắt",
+        "Keyboard shortcuts" | "Shortcuts" => "Phím tắt",
         "Tools" => "Công cụ",
         "Edit" => "Chỉnh sửa",
         "Text tool" => "Công cụ Văn bản",

@@ -47,7 +47,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
 
 fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     ui.horizontal_centered(|ui| {
-        if ui.button(app.t("Keyboard shortcuts")).clicked() {
+        if ui.button(app.t("Shortcuts")).clicked() {
             app.show_shortcuts = true;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -342,6 +342,42 @@ enum SidebarAction {
 #[cfg(test)]
 mod tests {
     use super::plain;
+
+    #[test]
+    fn no_button_covers_another() {
+        for lang in [freeink_core::Language::En, freeink_core::Language::Vi] {
+            for size in [egui::vec2(1420., 920.), egui::vec2(760., 530.)] {
+                let mut app = crate::state::tests::app();
+                app.lang = lang;
+                let ctx = egui::Context::default();
+                crate::ui::configure(&ctx, &app.resources);
+                // The window without room leaves the sidebar as narrow as it can be dragged.
+                for size in [size, egui::vec2(600., 530.), size, size] {
+                    app.sidebar_open = true;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    };
+                    let _ = ctx.run(input, |ctx| app.frame(ctx));
+                }
+                let layer = egui::LayerId::background();
+                let buttons: Vec<_> = ctx.viewport(|v| {
+                    let widgets = v.prev_pass.widgets.get_layer(layer);
+                    let small = widgets.filter(|w| w.sense.senses_click() && w.rect.height() < 50.);
+                    small.map(|w| w.rect).collect()
+                });
+                assert!(buttons.len() > 20);
+                for (i, a) in buttons.iter().enumerate() {
+                    for b in &buttons[i + 1..] {
+                        let both = a.intersect(*b);
+                        let apart = both.width() < 1. || both.height() < 1.;
+                        let inside = a.contains_rect(*b) || b.contains_rect(*a);
+                        assert!(apart || inside, "{lang:?} {size:?}: {a} and {b}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_search_needs_no_accents() {

@@ -46,124 +46,132 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
         .exact_height(HEAD_HEIGHT)
         .frame(bar(ctx))
         .show(ctx, |ui| {
-            ui.horizontal_centered(|ui| {
-                let wide = ui.available_width() >= 780.;
-                if !app.sidebar_open {
-                    logo(app, ui);
-                    let first = sidebar_button(app, ui);
-                    let plus: &[&[[f32; 2]]] = &[&[[-6., 0.], [6., 0.]], &[[0., -6.], [0., 6.]]];
-                    let new = icon_button(ui, true, app.t("New note"), |p, c, s| {
-                        draw_lines(p, c, s, plus)
-                    });
-                    mark(ui, "Notes", first.union(new.rect));
-                    if new.clicked() {
-                        app.new_note_modal.title.clear();
-                        app.new_note_modal.open = true;
-                    }
-                    divider(ui);
+            let wide = ui.available_width() >= 780.;
+            // The buttons first: the title gets what is left.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                options_menu(app, ui);
+                let export = ui.add_enabled(app.word.is_none(), primary(app.t("Export")));
+                mark(ui, "Export", export.rect);
+                if export.on_hover_text(format!("{MOD}+E")).clicked() {
+                    app.open_export_modal();
                 }
-                let text_width = ui
-                    .painter()
-                    .layout_no_wrap(
-                        app.library_note().title.clone(),
-                        crate::ui::bold(17.),
-                        Color32::WHITE,
-                    )
-                    .size()
-                    .x;
-                let title_width =
-                    (text_width + 4.).clamp(92., (ui.available_width() - 530.).clamp(92., 360.));
-                let mut title = app.library_note().title.clone();
-                let title_resp = ui
-                    .add(
-                        egui::TextEdit::singleline(&mut title)
-                            .char_limit(freeink_core::LIMITS.title)
-                            .hint_text(app.t("Untitled note"))
-                            .frame(false)
-                            .margin(vec2(0., 4.))
-                            .font(crate::ui::bold(17.))
-                            .desired_width(title_width),
-                    )
-                    .on_hover_text(app.t("Rename"));
-                if title_resp.hovered() || title_resp.has_focus() {
-                    ui.painter().hline(
-                        title_resp.rect.x_range(),
-                        title_resp.rect.bottom(),
-                        ui.visuals().selection.stroke,
-                    );
+                let import = ui.button(app.t("Import"));
+                mark(ui, "Import", import.rect);
+                if import.on_hover_text(format!("{MOD}+O")).clicked() {
+                    app.open_file_dialog();
                 }
-                if title_resp.changed() {
-                    // A pasted text may have more than one line.
-                    app.notes[app.current_note_idx].title =
-                        title.lines().collect::<Vec<_>>().join(" ");
-                    app.touch_current();
-                    app.export_modal.filename = doc_stem(&app.library_note().title);
-                }
-                if title_resp.lost_focus() {
-                    app.save_pending();
-                }
-                let file = app.current_link().map(|l| (&l.path, l.dirty));
-                let (status, color) = if app.save_error.is_some() || app.store.is_err() {
-                    ("Save failed", ui.visuals().error_fg_color)
-                } else if file.is_some_and(|(_, dirty)| dirty) {
-                    ("Unsaved", ui.visuals().warn_fg_color)
-                } else if !app.unsaved.is_empty() {
-                    ("Saving…", muted(ui))
-                } else {
-                    (
-                        "Saved",
-                        if ui.visuals().dark_mode {
-                            Color32::from_rgb(95, 218, 176)
-                        } else {
-                            Color32::from_rgb(19, 127, 96)
-                        },
-                    )
-                };
-                let tip = app
-                    .save_error
-                    .as_ref()
-                    .or(app.store.as_ref().err())
-                    .map(|e| tr_message(app.lang, e))
-                    .or_else(|| file.map(|(path, _)| path.display().to_string()))
-                    .unwrap_or_else(|| app.t("Saved locally on this device"));
-                let label = if wide || status != "Saved" {
-                    format!("   {}", app.t(status))
-                } else {
-                    "  ".into()
-                };
-                let clickable = matches!(status, "Unsaved" | "Save failed");
-                let sense = if clickable {
-                    egui::Sense::click()
-                } else {
-                    egui::Sense::hover()
-                };
-                let indicator = ui
-                    .add(egui::Label::new(RichText::new(label).size(13.).color(color)).sense(sense))
-                    .on_hover_text(tip);
-                ui.painter()
-                    .circle_filled(indicator.rect.left_center() + vec2(3., 0.), 3.5, color);
-                if clickable && indicator.clicked() {
-                    app.smart_save();
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    options_menu(app, ui);
-                    let export = ui.add_enabled(app.word.is_none(), primary(app.t("Export")));
-                    mark(ui, "Export", export.rect);
-                    if export.on_hover_text(format!("{MOD}+E")).clicked() {
-                        app.open_export_modal();
-                    }
-                    let import = ui.button(app.t("Import"));
-                    mark(ui, "Import", import.rect);
-                    if import.on_hover_text(format!("{MOD}+O")).clicked() {
-                        app.open_file_dialog();
-                    }
-                    save_menu(app, ui);
-                    divider(ui);
-                    history_buttons(app, ui);
+                save_menu(app, ui);
+                divider(ui);
+                history_buttons(app, ui);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    title_and_status(app, ui, wide);
                 });
             });
         });
+}
+
+fn title_and_status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
+    if !app.sidebar_open {
+        logo(app, ui);
+        let first = sidebar_button(app, ui);
+        let plus: &[&[[f32; 2]]] = &[&[[-6., 0.], [6., 0.]], &[[0., -6.], [0., 6.]]];
+        let new = icon_button(ui, true, app.t("New note"), |p, c, s| {
+            draw_lines(p, c, s, plus)
+        });
+        mark(ui, "Notes", first.union(new.rect));
+        if new.clicked() {
+            app.new_note_modal.title.clear();
+            app.new_note_modal.open = true;
+        }
+        divider(ui);
+    }
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(
+            app.library_note().title.clone(),
+            crate::ui::bold(17.),
+            Color32::WHITE,
+        )
+        .size()
+        .x;
+    let status_width = if wide { 120. } else { 24. };
+    let title_width =
+        (text_width.max(88.) + 4.).min((ui.available_width() - status_width).clamp(40., 360.));
+    let mut title = app.library_note().title.clone();
+    let title_resp = ui
+        .add(
+            egui::TextEdit::singleline(&mut title)
+                .char_limit(freeink_core::LIMITS.title)
+                .hint_text(app.t("Untitled note"))
+                .frame(false)
+                .margin(vec2(0., 4.))
+                .font(crate::ui::bold(17.))
+                .desired_width(title_width),
+        )
+        .on_hover_text(app.t("Rename"));
+    if title_resp.hovered() || title_resp.has_focus() {
+        ui.painter().hline(
+            title_resp.rect.x_range(),
+            title_resp.rect.bottom(),
+            ui.visuals().selection.stroke,
+        );
+    }
+    if title_resp.changed() {
+        // A pasted text may have more than one line.
+        app.notes[app.current_note_idx].title = title.lines().collect::<Vec<_>>().join(" ");
+        app.touch_current();
+        app.export_modal.filename = doc_stem(&app.library_note().title);
+    }
+    if title_resp.lost_focus() {
+        app.save_pending();
+    }
+    let file = app.current_link().map(|l| (&l.path, l.dirty));
+    let (status, color) = if app.save_error.is_some() || app.store.is_err() {
+        ("Save failed", ui.visuals().error_fg_color)
+    } else if file.is_some_and(|(_, dirty)| dirty) {
+        ("Unsaved", ui.visuals().warn_fg_color)
+    } else if !app.unsaved.is_empty() {
+        ("Saving…", muted(ui))
+    } else {
+        (
+            "Saved",
+            if ui.visuals().dark_mode {
+                Color32::from_rgb(95, 218, 176)
+            } else {
+                Color32::from_rgb(19, 127, 96)
+            },
+        )
+    };
+    let tip = app
+        .save_error
+        .as_ref()
+        .or(app.store.as_ref().err())
+        .map(|e| tr_message(app.lang, e))
+        .or_else(|| file.map(|(path, _)| path.display().to_string()))
+        .unwrap_or_else(|| app.t("Saved locally on this device"));
+    let label = if wide || status != "Saved" {
+        format!("   {}", app.t(status))
+    } else {
+        "  ".into()
+    };
+    let clickable = matches!(status, "Unsaved" | "Save failed");
+    let sense = if clickable {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let indicator = ui
+        .add(
+            egui::Label::new(RichText::new(label).size(13.).color(color))
+                .sense(sense)
+                .truncate(),
+        )
+        .on_hover_text(tip);
+    ui.painter()
+        .circle_filled(indicator.rect.left_center() + vec2(3., 0.), 3.5, color);
+    if clickable && indicator.clicked() {
+        app.smart_save();
+    }
 }
 
 fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
