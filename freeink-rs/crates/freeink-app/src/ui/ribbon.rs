@@ -1,6 +1,6 @@
 use crate::state::{ActiveTool, FreeInkApp, PALETTE};
 use crate::ui::tour::mark;
-use crate::ui::{bar, chevron, divider, field};
+use crate::ui::{bar, chevron, divider, field, motion};
 use egui::{vec2, Align2, Button, Color32, FontId, Pos2, Sense, Stroke, Ui};
 use freeink_core::{hsv_to_hex, parse_rgba8, tr, ShapeKind};
 
@@ -148,6 +148,8 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
     ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
     let height = if labels { 58. } else { 38. };
     let font = FontId::proportional(12.);
+    let below = ui.painter().add(egui::Shape::Noop);
+    let mut first = None;
     for (tool, name, shortcut) in [
         (Some(Pen), "Pen", "P"),
         (Some(Pencil), "Pencil", "K"),
@@ -175,7 +177,9 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
             .corner_radius(9)
             .stroke(Stroke::NONE);
         if selected {
-            button = button.fill(ui.visuals().selection.bg_fill);
+            // The mark slides from tool to tool. The ruler can be on beside them.
+            let ruler = ui.visuals().selection.bg_fill;
+            button = button.fill(tool.map_or(ruler, |_| Color32::TRANSPARENT));
         }
         let resp = match tool {
             Some(ObjectEraser | PixelEraser) => {
@@ -242,6 +246,10 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
             ui.visuals().text_color()
         };
         mark(ui, name, resp.rect);
+        let start = *first.get_or_insert(resp.rect);
+        if selected && tool.is_some() {
+            motion::slide_mark(ui, egui::Id::new("tool"), below, start, resp.rect);
+        }
         let center = resp.rect.center();
         let origin = center - vec2(12., if labels { 21. } else { 12. });
         tool_icon(ui.painter(), origin, tool, color);
@@ -395,12 +403,13 @@ pub fn palette(app: &FreeInkApp, ui: &mut Ui, current: &str) -> Option<&'static 
         };
         ui.painter()
             .circle(rect.center(), radius, fill, Stroke::new(1_f32, edge));
-        if selected || resp.hovered() {
-            ui.painter().circle_stroke(
-                rect.center(),
-                radius + 2.5,
-                Stroke::new(2_f32, ui.visuals().hyperlink_color),
-            );
+        let around = selected || resp.hovered();
+        let around = ui.ctx().animate_bool_responsive(resp.id, around);
+        if around > 0. {
+            let line = ui.visuals().hyperlink_color.gamma_multiply(around);
+            let line = Stroke::new(2_f32, line);
+            ui.painter()
+                .circle_stroke(rect.center(), radius + 2.5 * around, line);
         }
         resp.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name)

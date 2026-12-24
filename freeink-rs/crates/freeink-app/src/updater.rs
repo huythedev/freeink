@@ -167,6 +167,8 @@ pub struct UpdaterController {
     next_check: Option<Instant>,
     /// The user did not ask, so problems are not worth a message.
     quiet: bool,
+    /// The user asked, or a download has begun: the top bar shows how it goes.
+    pub shown: bool,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -177,6 +179,7 @@ impl UpdaterController {
             stage: UpdateStage::Idle,
             next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
             quiet: false,
+            shown: false,
             rx: None,
         }
     }
@@ -198,6 +201,7 @@ impl UpdaterController {
             return;
         }
         self.quiet = quiet;
+        self.shown = !quiet;
         self.stage = UpdateStage::Checking;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
@@ -227,6 +231,7 @@ impl UpdaterController {
     }
 
     fn start_download(&mut self, offer: UpdateOffer) {
+        self.shown = true;
         self.stage = UpdateStage::Downloading {
             offer: offer.clone(),
             percent: 0,

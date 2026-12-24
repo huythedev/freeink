@@ -65,7 +65,7 @@ Các bản này nằm trên cùng máy. Để ghi chú vẫn còn khi ổ đĩa 
 
 ### 6. Cập nhật
 
-FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**. Nếu bản mới không chạy được trên máy của bạn, lần mở sau FreeInk tự quay về bản trước.
+FreeInk tự tìm bản mới, tải về và cài khi bạn đóng ứng dụng, hoặc ngay khi bấm **Khởi động lại để cập nhật**. Nút trên thanh trên cùng cho biết đã tải bao nhiêu. Để tìm ngay, chọn **••• ▸ Kiểm tra cập nhật**. Nếu bản mới không chạy được trên máy của bạn, lần mở sau FreeInk tự quay về bản trước.
 
 Trên Windows, gỡ FreeInk trong **Cài đặt ▸ Ứng dụng**. Ghi chú vẫn còn trên máy và hiện lại khi cài lại.
 
@@ -156,7 +156,7 @@ To restore a library, choose **Import** and open the backup or an automatic copy
 
 ### 6. Updates
 
-FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**. If a new version does not run on your computer, the next start brings the one before it back.
+FreeInk looks for a new version by itself, downloads it, and installs it when you close the app, or at once with **Restart to update**. A button in the top bar shows how far the download is. To look at once, choose **••• ▸ Check for updates**. If a new version does not run on your computer, the next start brings the one before it back.
 
 On Windows, remove FreeInk in **Settings ▸ Apps**. Your notes stay on the computer and come back when you install it again.
 

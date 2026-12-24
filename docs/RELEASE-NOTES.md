@@ -11,6 +11,16 @@
 
 On a Mac, the print window of the system opens as before.
 
+## Updates that you can follow
+
+- While FreeInk downloads a new version, a button in the top bar shows how far it is. It then becomes **Restart to update**, or tells what went wrong and tries again with a click.
+- **••• ▸ Check for updates** looks for a new version at once.
+
+## Smoother to use
+
+- The mark of the chosen tool slides to the next one, the sidebar slides in and out, pages move into view when you turn them, and windows and messages rise into place. The feature tour moves from part to part.
+- Writing does not wait for any of this. If your computer is set to show no animations, FreeInk shows none.
+
 ## Fixed
 
 - **PDF:** on a page with columns above each other, making room in both could cover a part of the text on the screen. Every part has its own place now. Such a page is put right the next time you add or remove a line on it.
@@ -47,6 +57,16 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - Vẫn xem trước được khi FreeInk chạy bằng quyền quản trị.
 
 Trên Mac, cửa sổ in của hệ thống vẫn mở như trước.
+
+**Theo dõi được quá trình cập nhật**
+
+- Khi FreeInk tải bản mới, một nút trên thanh trên cùng cho biết đã tải bao nhiêu. Tải xong, nút đổi thành **Khởi động lại để cập nhật**. Nếu có lỗi, nút báo lỗi và bấm vào để thử lại.
+- **••• ▸ Kiểm tra cập nhật** tìm bản mới ngay.
+
+**Dùng mượt hơn**
+
+- Ô sáng lướt sang công cụ vừa chọn, thanh bên trượt ra vào, trang giấy trượt tới khi bạn lật trang, cửa sổ và thông báo nhẹ nhàng hiện lên. Phần giới thiệu tính năng cũng di chuyển mượt từ chỗ này sang chỗ khác.
+- Nét viết không phải chờ các chuyển động này. Nếu máy đang tắt hiệu ứng chuyển động, FreeInk cũng tắt theo.
 
 **Đã sửa**
 

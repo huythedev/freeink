@@ -177,13 +177,13 @@ impl FreeInkApp {
         } else if i.modifiers.command || i.modifiers.alt {
             // Other combinations are not tools.
         } else if i.key_pressed(egui::Key::PageDown) {
-            self.go_to_page((self.current_page_idx + 1).min(last_page));
+            self.turn_to_page((self.current_page_idx + 1).min(last_page));
         } else if i.key_pressed(egui::Key::PageUp) {
-            self.go_to_page(self.current_page_idx.saturating_sub(1));
+            self.turn_to_page(self.current_page_idx.saturating_sub(1));
         } else if i.key_pressed(egui::Key::Home) {
-            self.go_to_page(0);
+            self.turn_to_page(0);
         } else if i.key_pressed(egui::Key::End) {
-            self.go_to_page(last_page);
+            self.turn_to_page(last_page);
         } else if i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace) {
             self.delete_selection();
         } else if i.key_pressed(egui::Key::P) || i.key_pressed(egui::Key::B) {

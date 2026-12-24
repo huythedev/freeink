@@ -277,9 +277,11 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
             "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."
         }
-        "Updates" => "Cập nhật",
         "Checking…" => "Đang kiểm tra…",
         "Downloading…" => "Đang tải…",
+        "Installing…" => "Đang cài…",
+        "Click to try again" => "Bấm để thử lại",
+        "Check for updates" => "Kiểm tra cập nhật",
         "Restart to update" => "Khởi động lại để cập nhật",
         "You have the latest FreeInk version." => "Bạn đang dùng phiên bản FreeInk mới nhất.",
         "Update ready to install" => "Bản cập nhật đã sẵn sàng cài đặt",

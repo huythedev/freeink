@@ -49,9 +49,25 @@ fn long_notes_scroll_through_every_page() {
 
     // Pages match the screen pixels, also right after zooming settles.
     assert_eq!(app.views[&app.current_page_idx].surface.scale, app.zoom);
-    // Zooming keeps the reader on the same page.
+    // A page that is turned to comes into view from one screen away, then stays.
+    let turn = |app: &mut FreeInkApp, page| {
+        app.turn_to_page(page);
+        let end = app.pan.y;
+        frame(app, vec![]);
+        let away = (app.pan.y - end).abs();
+        assert!(away > 50. && away <= app.view_size.y, "{away}");
+        end
+    };
+    let end = turn(&mut app, 2);
+    (0..15).for_each(|_| frame(&mut app, vec![]));
+    assert_eq!((app.pan.y, app.current_page_idx), (end, 2));
+    // Something else that moves the page ends the turn.
+    turn(&mut app, 12);
     app.go_to_page(9);
-    frame(&mut app, vec![]);
+    let end = app.pan.y;
+    (0..3).for_each(|_| frame(&mut app, vec![]));
+    assert_eq!(app.pan.y, end);
+    // Zooming keeps the reader on the same page.
     app.set_zoom(2.0);
     frame(&mut app, vec![]);
     assert_eq!(app.page_at(app.view_size.y / 2.0), 9);

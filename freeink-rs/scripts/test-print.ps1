@@ -38,7 +38,8 @@ $all = [System.Windows.Automation.Condition]::TrueCondition
 $root = [System.Windows.Automation.AutomationElement]::RootElement
 function Window($check) { $root.FindAll('Children', $all) | Where-Object $check | Select-Object -First 1 }
 function Front { [Desk]::Click(500, 10); Start-Sleep 1 }
-# Windows can open a window of its own at any time, which would get the keys and cover the app.
+# Windows can open a window of its own at any time, which gets the keys and covers the app: look at
+# the screen after every key and press it again when nothing happened.
 function Press($keys, $wait) { Front; Keys $keys; Start-Sleep $wait; Front }
 # How many of 841 dots in the middle of the screen are as dark as the dark page.
 function Dark {
@@ -80,12 +81,12 @@ Picture '1-app'
 
 # The window shows the dark page on a white paper, so less of the screen is dark.
 $page = Dark
-Press '^p' 4; Picture '2-print-window'
-$preview = Dark
-if ($preview -lt 60 -or $preview -gt $page * 0.8) { throw "The window shows no preview: $preview of 841 dots are dark, $page before" }
-Press '{ESC}' 2
-if ((Dark) -lt $page * 0.9) { throw 'Esc did not close the print window' }
-Press '^p' 4; Press '{ENTER}' 1
+function Open { [void](Until 'the print window shows a preview' { Press '^p' 4; $dark = Dark; $dark -ge 60 -and $dark -le $page * 0.8 }) }
+function Close($key) { [void](Until "$key closes the print window" { Press $key 1; (Dark) -ge $page * 0.9 }) }
+Open; Picture '2-print-window'
+Close '{ESC}'
+Open
+Close '{ENTER}'
 [void](Until 'the pages are printed' { (Get-Item $pdf -ErrorAction SilentlyContinue).Length -and -not (Get-PrintJob 'To a file') })
 Picture '3-printed'
 Copy-Item $pdf $Out

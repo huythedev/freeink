@@ -1,5 +1,7 @@
 use crate::state::{ExportTab, FreeInkApp, FreeInkScope, ImageScope, PdfScope};
-use crate::ui::{checkbox, choices, field, hint, muted, paper_preview, primary, secondary, PAPERS};
+use crate::ui::{
+    checkbox, choices, field, hint, motion, muted, paper_preview, primary, secondary, PAPERS,
+};
 use egui::{Color32, RichText};
 use freeink_core::tr;
 use freeink_render::{ExportBackground, ExportImageFormat};
@@ -10,7 +12,11 @@ pub fn dialog(
     width: f32,
     contents: impl FnOnce(&mut egui::Ui),
 ) -> bool {
-    let response = egui::Modal::new(egui::Id::new(&title))
+    let id = egui::Id::new(&title);
+    let below = 16. * (1. - motion::appear(ctx, id));
+    let place = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_CENTER, [0., below]);
+    let response = egui::Modal::new(id)
+        .area(place)
         .backdrop_color(Color32::from_black_alpha(78))
         .frame(egui::Frame::window(&ctx.style()).inner_margin(24))
         .show(ctx, |ui| {
@@ -466,10 +472,18 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
         } else {
             ctx.request_repaint_after(left);
             let mut dismiss = false;
-            egui::Area::new(egui::Id::new("freeink_toast"))
+            // It comes up from below, and fades away at the end.
+            let id = egui::Id::new("freeink_toast");
+            let below = 24. * (1. - motion::appear(ctx, id.with(&toast.message)));
+            let opacity = left.as_secs_f32() / ctx.style().animation_time;
+            if opacity < 1. {
+                ctx.request_repaint();
+            }
+            egui::Area::new(id)
                 .order(egui::Order::Tooltip) // above an open dialog
-                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -64.0])
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, below - 64.0])
                 .show(ctx, |ui| {
+                    ui.multiply_opacity(opacity.min(1.));
                     egui::Frame::popup(ui.style())
                         .fill(Color32::from_rgb(0x26, 0x39, 0x52))
                         .inner_margin(egui::Margin::symmetric(14, 8))

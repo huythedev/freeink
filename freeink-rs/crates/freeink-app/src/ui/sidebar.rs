@@ -6,43 +6,69 @@ use egui::{vec2, Align, Color32, Layout, Margin, RichText};
 use freeink_core::duplicate_page;
 
 pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
-    if !app.sidebar_open {
+    let ease = egui::emath::easing::cubic_out;
+    let shown =
+        ctx.animate_bool_with_easing(egui::Id::new("sidebar_shown"), app.sidebar_open, ease);
+    if shown == 0. {
         return;
     }
     let fill = ctx.style().visuals.panel_fill;
-    egui::SidePanel::left("freeink_sidebar")
+    let id = egui::Id::new("freeink_sidebar");
+    let mut panel = egui::SidePanel::left(id)
         .default_width(264.)
-        .width_range(232.0..=(ctx.screen_rect().width() - 500.).clamp(232., 380.))
-        .frame(egui::Frame::NONE.fill(fill))
-        .show(ctx, |ui| {
-            crate::ui::tour::mark(ui, "Notes", ui.max_rect());
-            egui::TopBottomPanel::top("sidebar_head")
-                .exact_height(HEAD_HEIGHT)
-                .frame(bar(ctx))
-                .show_separator_line(false)
-                .show_inside(ui, |ui| {
-                    ui.horizontal_centered(|ui| {
-                        crate::ui::topbar::logo(app, ui);
-                        ui.label(RichText::new("FreeInk").font(bold(20.)));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            crate::ui::topbar::sidebar_button(app, ui);
-                        });
-                    });
+        .width_range(232.0..=(ctx.screen_rect().width() - 500.).clamp(232., 380.));
+    let mut hidden = 0.;
+    if shown < 1. {
+        // It slides behind the left edge: another panel, so that this one keeps its width.
+        let whole = egui::containers::panel::PanelState::load(ctx, id);
+        let width = whole.map_or(264., |panel| panel.rect.width());
+        hidden = width * (1. - shown);
+        let moving = egui::SidePanel::left("sidebar_moving").resizable(false);
+        panel = moving.exact_width(width - hidden);
+    }
+    let panel = panel.frame(egui::Frame::NONE.fill(fill));
+    panel.show(ctx, |ui| {
+        let mut place = ui.max_rect();
+        place.min.x -= hidden;
+        // The same id in both panels: the list stays where it was scrolled to.
+        let inside = egui::UiBuilder::new()
+            .max_rect(place)
+            .layer_id(ui.layer_id());
+        let mut inside = egui::Ui::new(ctx.clone(), id.with("inside"), inside);
+        inside.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+        contents(app, ctx, &mut inside);
+        ui.expand_to_include_rect(ui.max_rect());
+    });
+}
+
+fn contents(app: &mut FreeInkApp, ctx: &egui::Context, ui: &mut egui::Ui) {
+    crate::ui::tour::mark(ui, "Notes", ui.max_rect());
+    egui::TopBottomPanel::top("sidebar_head")
+        .exact_height(HEAD_HEIGHT)
+        .frame(bar(ctx))
+        .show_separator_line(false)
+        .show_inside(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                crate::ui::topbar::logo(app, ui);
+                ui.label(RichText::new("FreeInk").font(bold(20.)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    crate::ui::topbar::sidebar_button(app, ui);
                 });
-            egui::TopBottomPanel::bottom("sidebar_foot")
-                .exact_height(FOOT_HEIGHT)
-                .frame(bar(ctx))
-                .show_inside(ui, |ui| foot(app, ui));
-            let body = egui::Frame::NONE.inner_margin(Margin {
-                left: 16,
-                right: 16,
-                top: 4,
-                bottom: 8,
             });
-            egui::CentralPanel::default()
-                .frame(body)
-                .show_inside(ui, |ui| notes(app, ui));
         });
+    egui::TopBottomPanel::bottom("sidebar_foot")
+        .exact_height(FOOT_HEIGHT)
+        .frame(bar(ctx))
+        .show_inside(ui, |ui| foot(app, ui));
+    let body = egui::Frame::NONE.inner_margin(Margin {
+        left: 16,
+        right: 16,
+        top: 4,
+        bottom: 8,
+    });
+    egui::CentralPanel::default()
+        .frame(body)
+        .show_inside(ui, |ui| notes(app, ui));
 }
 
 fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
@@ -345,34 +371,77 @@ mod tests {
 
     #[test]
     fn no_button_covers_another() {
+        use crate::{state::FreeInkApp, updater::UpdateStage};
         for lang in [freeink_core::Language::En, freeink_core::Language::Vi] {
             for size in [egui::vec2(1420., 920.), egui::vec2(760., 530.)] {
                 let mut app = crate::state::tests::app();
                 app.lang = lang;
                 let ctx = egui::Context::default();
                 crate::ui::configure(&ctx, &app.resources);
-                // The window without room leaves the sidebar as narrow as it can be dragged.
-                for size in [size, egui::vec2(600., 530.), size, size] {
-                    app.sidebar_open = true;
+                let frame = |app: &mut FreeInkApp, size| {
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
                     };
                     let _ = ctx.run(input, |ctx| app.frame(ctx));
+                };
+                frame(&mut app, size);
+                app.sidebar_open = true;
+                // The window without room leaves the sidebar as narrow as it can be dragged.
+                for _ in 0..15 {
+                    frame(&mut app, egui::vec2(600., 530.));
                 }
-                let layer = egui::LayerId::background();
-                let buttons: Vec<_> = ctx.viewport(|v| {
-                    let widgets = v.prev_pass.widgets.get_layer(layer);
-                    let small = widgets.filter(|w| w.sense.senses_click() && w.rect.height() < 50.);
-                    small.map(|w| w.rect).collect()
-                });
-                assert!(buttons.len() > 20);
-                for (i, a) in buttons.iter().enumerate() {
-                    for b in &buttons[i + 1..] {
-                        let both = a.intersect(*b);
-                        let apart = both.width() < 1. || both.height() < 1.;
-                        let inside = a.contains_rect(*b) || b.contains_rect(*a);
-                        assert!(apart || inside, "{lang:?} {size:?}: {a} and {b}");
+                // The button for updates is there from the first look to the end.
+                app.updater.shown = true;
+                let offer = crate::updater::UpdateOffer {
+                    version: "9.9.9".into(),
+                    asset_name: String::new(),
+                    download_url: String::new(),
+                    size: 12_000_000,
+                    digest: None,
+                };
+                let half = UpdateStage::Downloading {
+                    offer: offer.clone(),
+                    percent: 50,
+                };
+                let ready = UpdateStage::ReadyToInstall {
+                    offer,
+                    new: Default::default(),
+                };
+                let failed = UpdateStage::Error("x".into());
+                for stage in [
+                    UpdateStage::Checking,
+                    half,
+                    ready,
+                    failed,
+                    UpdateStage::Idle,
+                ] {
+                    app.updater.stage = stage;
+                    for _ in 0..15 {
+                        frame(&mut app, size);
+                    }
+                    let update = egui::Id::new("update_button");
+                    let shown = ctx
+                        .read_response(update)
+                        .is_some_and(|b| b.rect.width() >= 34.);
+                    let idle = matches!(app.updater.stage, UpdateStage::Idle);
+                    assert_eq!(shown, !idle, "{:?}", app.updater.stage);
+                    let layer = egui::LayerId::background();
+                    let buttons: Vec<_> = ctx.viewport(|v| {
+                        let widgets = v.prev_pass.widgets.get_layer(layer);
+                        let small = widgets.filter(|w| {
+                            (w.sense.senses_click() || w.id == update) && w.rect.height() < 50.
+                        });
+                        small.map(|w| w.rect).collect()
+                    });
+                    assert!(buttons.len() > 20);
+                    for (i, a) in buttons.iter().enumerate() {
+                        for b in &buttons[i + 1..] {
+                            let both = a.intersect(*b);
+                            let apart = both.width() < 1. || both.height() < 1.;
+                            let inside = a.contains_rect(*b) || b.contains_rect(*a);
+                            assert!(apart || inside, "{lang:?} {size:?}: {a} and {b}");
+                        }
                     }
                 }
             }

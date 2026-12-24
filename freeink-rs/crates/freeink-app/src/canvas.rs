@@ -167,7 +167,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let total = app.current_note().pages.len();
                 let cur = app.current_page_idx + 1;
                 if arrow_button(ui, -1., cur > 1, app.t("Previous page")) {
-                    app.go_to_page(app.current_page_idx - 1);
+                    app.turn_to_page(app.current_page_idx - 1);
                 }
                 ui.label(if compact {
                     format!("{cur} / {total}")
@@ -175,7 +175,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     format!("{}  {cur} / {total}", app.t("Page"))
                 });
                 if arrow_button(ui, 1., cur < total, app.t("Next page")) {
-                    app.go_to_page(app.current_page_idx + 1);
+                    app.turn_to_page(app.current_page_idx + 1);
                 }
                 if app.word.is_some() {
                     // The text makes its pages, and the paper is that of Word.
@@ -194,7 +194,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     let n = app.current_note_mut();
                     n.pages.push(Page::new(tpl));
                     let last = n.pages.len() - 1;
-                    app.go_to_page(last);
+                    app.turn_to_page(last);
                     app.mark_changed();
                 }
 
@@ -269,6 +269,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 )
             });
             let panning = (app.tool == ActiveTool::Hand || space) && app.drawing.is_none();
+            let busy = scroll != Vec2::ZERO || zoom != 1. || ctx.input(|i| i.pointer.any_down());
+            app.move_page_turn(ctx, busy || app.drawing.is_some());
             let before = (app.pan, app.zoom);
             // Also over the text box, which lies on the page.
             if resp.contains_pointer() {

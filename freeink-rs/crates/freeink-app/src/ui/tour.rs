@@ -2,7 +2,7 @@
 //! beside it tells what it does.
 
 use crate::state::FreeInkApp;
-use crate::ui::{bold, muted, primary};
+use crate::ui::{bold, motion, muted, primary};
 use egui::{vec2, Color32, Id, Key, Modifiers, Order, Pos2, Rect, RichText, Stroke, Vec2};
 use freeink_core::tr;
 
@@ -141,19 +141,21 @@ pub fn draw_tour(app: &mut FreeInkApp, ctx: &egui::Context) {
     let screen = ctx.screen_rect();
     let bright =
         bright_part(ctx, names).unwrap_or(Rect::from_center_size(screen.center(), Vec2::ZERO));
+    let place = |size| Rect::from_min_size(card_place(bright, size, screen), size);
 
     // Under the card, over everything else.
     let shade = ctx.layer_painter(egui::LayerId::new(Order::Middle, Id::new("tour_shade")));
-    shade.add(all_but(bright, screen));
+    let light = motion::glide(ctx, Id::new("tour_light"), bright);
+    shade.add(all_but(light, screen));
     let edge = Stroke::new(2_f32, Color32::from_rgb(137, 185, 255));
-    shade.rect_stroke(bright, ROUND, edge, egui::StrokeKind::Middle);
+    shade.rect_stroke(light, ROUND, edge, egui::StrokeKind::Middle);
 
     let id = Id::new("tour_card");
     let size = egui::AreaState::load(ctx, id).and_then(|a| a.size);
     let size = size.unwrap_or(vec2(CARD, 200.));
     let area = egui::Modal::default_area(id).anchor(
         egui::Align2::LEFT_TOP,
-        card_place(bright, size, screen).to_vec2(),
+        motion::glide(ctx, id, place(size)).min.to_vec2(),
     );
     let last = step + 1 == STEPS.len();
     let mut go = 0;
@@ -230,7 +232,9 @@ mod tests {
         app.tour = Some(0);
         let mut parts = Vec::new();
         for (step, (names, ..)) in STEPS.iter().enumerate() {
-            frame(app, None);
+            for _ in 0..15 {
+                frame(app, None); // the light and the card move there
+            }
             assert_eq!(app.tour, Some(step));
             assert!(app.is_dialog_open());
             for name in *names {

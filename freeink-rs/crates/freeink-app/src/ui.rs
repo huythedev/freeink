@@ -6,11 +6,13 @@ use freeink_core::PageTemplate;
 
 pub mod backup;
 pub mod modals;
+pub mod motion;
 pub mod print;
 pub mod ribbon;
 pub mod sidebar;
 pub mod topbar;
 pub mod tour;
+pub mod update;
 pub mod word_bar;
 
 pub const BLUE: Color32 = Color32::from_rgb(38, 101, 211);
@@ -67,6 +69,7 @@ pub fn configure(ctx: &egui::Context, resources: &freeink_render::RenderResource
     // Ctrl and + zooms the page, not the buttons.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
     ctx.all_styles_mut(|style| {
+        style.animation_time = motion::TIME;
         style.spacing.item_spacing = vec2(8., 8.);
         style.spacing.button_padding = vec2(12., 6.);
         style.spacing.interact_size.y = 34.;
@@ -252,7 +255,7 @@ pub fn right_menu(ui: &Ui, button: &Response, contents: impl FnOnce(&mut Ui)) {
     let menu = egui::Area::new(id)
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::RIGHT_TOP)
-        .fixed_pos(button.rect.right_bottom() + vec2(0., 6.))
+        .fixed_pos(button.rect.right_bottom() + vec2(0., 8. * motion::appear(ui.ctx(), id) - 2.))
         .show(ui.ctx(), |ui| {
             Frame::menu(ui.style()).show(ui, |ui| {
                 let layout = egui::Layout::top_down_justified(egui::Align::LEFT);
@@ -292,13 +295,23 @@ pub fn choices<T: PartialEq>(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 ui.spacing_mut().button_padding = vec2(11., 4.);
+                let below = ui.painter().add(egui::Shape::Noop);
+                let mut first = None;
                 for (option, text) in options {
-                    let label = egui::SelectableLabel::new(*value == option, text);
+                    let chosen = *value == option;
+                    let label = egui::SelectableLabel::new(chosen, text);
+                    let fill = ui.visuals().selection.bg_fill;
+                    ui.visuals_mut().selection.bg_fill = Color32::TRANSPARENT; // the mark shows it
                     let choice = if width > 0. {
                         ui.add_sized([width, 28.], label)
                     } else {
                         ui.add(label)
                     };
+                    ui.visuals_mut().selection.bg_fill = fill;
+                    let (id, start) = *first.get_or_insert((choice.id, choice.rect));
+                    if chosen {
+                        motion::slide_mark(ui, id, below, start, choice.rect);
+                    }
                     if choice.clicked() {
                         *value = option;
                     }
@@ -502,7 +515,9 @@ mod tests {
                 press(&mut app, options); // closes the menu again
             }
             app.sidebar_open = true;
-            frame(&mut app, vec![]);
+            for _ in 0..15 {
+                frame(&mut app, vec![]); // it slides in
+            }
             // The lines around the panels meet: one edge from top to bottom, one above the feet.
             let panel = |id: &'static str| {
                 let state = egui::containers::panel::PanelState::load(&ctx, egui::Id::new(id));

@@ -22,6 +22,15 @@ pub struct PageView {
     pub(super) orders: Vec<(u64, f32, Vec<Arc<Item>>)>,
 }
 
+/// The way to another page, `way` from its end at `to`.
+pub struct PageTurn {
+    to: f32,
+    way: f32,
+    since: Option<f64>,
+    /// Where it left the page: anything else moved it when it is not there any more.
+    pan: f32,
+}
+
 impl PageView {
     pub(super) fn new(scale: f32) -> Self {
         Self {
@@ -188,6 +197,39 @@ impl FreeInkApp {
     pub fn go_to_page(&mut self, idx: usize) {
         self.select_page(idx);
         self.pan.y = -self.page_top(idx);
+    }
+
+    /// Go to a page as if its paper was pulled into view.
+    pub fn turn_to_page(&mut self, idx: usize) {
+        let from = self.pan.y;
+        self.go_to_page(idx);
+        self.clamp_pan();
+        // At most from one screen away: every page on the way has to be drawn.
+        let way = (from - self.pan.y).clamp(-self.view_size.y, self.view_size.y);
+        self.page_turn = Some(PageTurn {
+            to: self.pan.y,
+            way,
+            since: None,
+            pan: self.pan.y,
+        });
+    }
+
+    /// Move a page that is being turned. It stops where it is when the user does something else.
+    pub fn move_page_turn(&mut self, ctx: &egui::Context, busy: bool) {
+        let Some(turn) = &mut self.page_turn else {
+            return;
+        };
+        if busy || turn.pan != self.pan.y {
+            self.page_turn = None;
+            return;
+        }
+        let since = *turn.since.get_or_insert(ctx.input(|i| i.time));
+        let done = crate::ui::motion::progress(ctx, since);
+        self.pan.y = turn.to + turn.way * (1. - done);
+        turn.pan = self.pan.y;
+        if done == 1. {
+            self.page_turn = None;
+        }
     }
 
     pub fn duplicate_page(&mut self) {

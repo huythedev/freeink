@@ -34,7 +34,7 @@ mod word;
 pub use export::{ExportModalState, ExportTab, FreeInkScope, ImageScope, PdfScope};
 pub use items::{handles, is_selected, Drag, TextEditSession};
 pub use old_notes::OLD_LIBRARY;
-pub use pages::{PageView, PAGE_MARGIN};
+pub use pages::{PageTurn, PageView, PAGE_MARGIN};
 pub use settings::Settings;
 pub use word::{Edit, WordDoc};
 
@@ -139,6 +139,7 @@ pub struct FreeInkApp {
     pub zoom: f32,
     /// Pages are redrawn at the new size once zooming pauses.
     pub zoomed_at: Instant,
+    pub page_turn: Option<PageTurn>,
     pub pan: Vec2,
 
     pub logo: Option<TextureHandle>,
@@ -237,6 +238,10 @@ impl FreeInkApp {
         let ctx = cc.egui_ctx.clone();
         app.resources.pdfs.wake = Some(Arc::new(move || ctx.request_repaint()));
         crate::ui::configure(&cc.egui_ctx, &app.resources);
+        if crate::ui::motion::unwanted() {
+            cc.egui_ctx
+                .all_styles_mut(|style| style.animation_time = 0.);
+        }
         #[cfg(windows)]
         {
             use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
@@ -373,6 +378,7 @@ impl FreeInkApp {
             ruler: false,
             zoom: 1.0,
             zoomed_at: now,
+            page_turn: None,
             pan: Vec2::ZERO,
             logo: None,
             sidebar_open: false,

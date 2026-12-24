@@ -1,5 +1,6 @@
 use crate::state::{doc_stem, FreeInkApp};
 use crate::ui::tour::mark;
+use crate::ui::update::{update_button, update_entry};
 use crate::ui::{
     bar, checkbox, choices, divider, draw_lines, icon_button, menu_arrow, menu_title, muted,
     primary, right_menu, HEAD_HEIGHT,
@@ -63,6 +64,9 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 save_menu(app, ui);
                 divider(ui);
                 history_buttons(app, ui);
+                // What the title and what is before it need.
+                let title = if app.sidebar_open { 180. } else { 330. };
+                update_button(app, ui, ui.available_width() - title);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     title_and_status(app, ui, wide);
                 });
@@ -96,7 +100,7 @@ fn title_and_status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
         .x;
     let status_width = if wide { 120. } else { 24. };
     let title_width =
-        (text_width.max(88.) + 4.).min((ui.available_width() - status_width).clamp(40., 360.));
+        (text_width.max(88.) + 4.).min((ui.available_width() - status_width).clamp(20., 360.));
     let mut title = app.library_note().title.clone();
     let title_resp = ui
         .add(
@@ -233,83 +237,8 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.tour = Some(0);
             ui.memory_mut(|m| m.close_popup());
         }
-        let (upd_label, upd_fill, upd_text, upd_tip, upd_enabled) = match &app.updater.stage {
-            crate::updater::UpdateStage::Idle | crate::updater::UpdateStage::UpToDate => (
-                tr(lang, "Updates"),
-                None,
-                None,
-                format!(
-                    "FreeInk v{} · {}",
-                    crate::updater::CURRENT_VERSION,
-                    tr(lang, "Updates")
-                ),
-                true,
-            ),
-            crate::updater::UpdateStage::Checking => (
-                tr(lang, "Checking…"),
-                None,
-                None,
-                format!("FreeInk v{}", crate::updater::CURRENT_VERSION),
-                false,
-            ),
-            crate::updater::UpdateStage::Downloading { percent, .. } => (
-                format!("{} {percent}%", tr(lang, "Downloading…")),
-                None,
-                None,
-                format!("{} {percent}%", tr(lang, "Downloading…")),
-                false,
-            ),
-            crate::updater::UpdateStage::ReadyToInstall { offer, .. } => (
-                tr(lang, "Restart to update"),
-                Some(Color32::from_rgb(0x2e, 0x8b, 0x57)),
-                Some(Color32::WHITE),
-                format!("FreeInk v{}", offer.version),
-                true,
-            ),
-            crate::updater::UpdateStage::Installing => (
-                tr(lang, "Restart to update"),
-                None,
-                None,
-                tr(lang, "Restart to update"),
-                false,
-            ),
-            crate::updater::UpdateStage::Error(msg) => (
-                tr(lang, "Updates"),
-                None,
-                Some(ui.visuals().error_fg_color),
-                tr_message(lang, &format!("Update failed: {msg}")),
-                true,
-            ),
-        };
-        let mut rt = RichText::new(upd_label);
-        if let Some(c) = upd_text {
-            rt = rt.color(c).strong();
-        }
-        let version = format!("v{}", crate::updater::CURRENT_VERSION);
-        let shortcut = RichText::new(version).color(muted(ui));
-        let mut upd_btn = Button::new(rt).stroke(Stroke::NONE).shortcut_text(shortcut);
-        if let Some(fill) = upd_fill {
-            upd_btn = upd_btn.fill(fill);
-        }
-        if ui
-            .add_enabled(upd_enabled, upd_btn)
-            .on_hover_text(upd_tip)
-            .clicked()
-        {
-            app.handle_update_click();
-            ui.memory_mut(|m| m.close_popup());
-        }
+        update_entry(app, ui);
     });
-    if matches!(
-        app.updater.stage,
-        crate::updater::UpdateStage::ReadyToInstall { .. }
-    ) {
-        ui.painter().circle_filled(
-            options.rect.right_top() + vec2(-5., 5.),
-            4.,
-            ui.visuals().hyperlink_color,
-        );
-    }
 }
 
 fn page_actions(app: &mut FreeInkApp, ui: &mut egui::Ui) {
