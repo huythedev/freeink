@@ -14,9 +14,11 @@ When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on a
 
 ## Feature tour
 
-The tour uses native FreeInk 1.8.0 screenshots with sample notes. Each button in `features.html` points to a pair of English and Vietnamese images in `assets/`. Its `data-box` gives the left edge, top edge, width and height in pixels on the original 1300 × 900 image. Keep the instructions in the same order as the buttons. Link to a step with its `data-step` name, for example [the PDF exercise](https://huythedev.com/freeink/features.html#pdf).
+The scroll position of `features.html` plays a film. `tour.js` draws any moment of it: 0 to 1 is the opening, then one unit for each feature. The lists `CAMERA`, `SPOTS`, `CLICKS` and `pointerKeys` say what is shown when, in pixels of the 1300 × 900 app window. With reduced motion, each feature is one still picture.
 
-After changing the editor layout, check each highlight in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
+`assets/tour/` holds layers of the real app at twice that size, in English and Vietnamese: whole windows, and cut-outs of the toolbar, papers, dialogs and worksheet questions. They have no ink: the page writes it, with the strokes in `tour.js`. Link to a feature with its `data-step` name, for example [the PDF exercise](https://huythedev.com/freeink/features.html#pdf).
+
+After changing the editor layout, take the layers again and look at each feature in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
 
 ## After a release
 

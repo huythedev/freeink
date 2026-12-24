@@ -16,10 +16,11 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://huythedev.com/freeink/features.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
   <title>Feature tour · FreeInk</title>
   <script src="main.js?v=5" defer></script>
-  <script src="tour.js?v=2" defer></script>
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="tour.js?v=3" defer></script>
 </head>
 <body id="top" class="tour-page" data-title-vi="Khám phá tính năng · FreeInk" data-description-vi="Xem từng bước viết tay, chừa chỗ trong PDF, sửa tệp Word và sao lưu ghi chú trong FreeInk.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -44,99 +45,106 @@
     </nav>
   </header>
 
-  <main class="wrap tour" id="main">
-    <div class="tour-index">
-      <div class="section-eyebrow" data-vi="TRẢI NGHIỆM FREEINK">FEATURE TOUR</div>
-      <h1><span data-vi="Tính năng">Inside FreeInk</span><span class="hero-dot">.</span></h1>
-      <div class="topics">
-        <button type="button" data-step="ink" data-image="freeink-editor" data-box="275 64 137 51">
+  <main class="film" id="main">
+    <div class="stage">
+      <div class="camera" aria-hidden="true">
+        <img data-plate="word2" class="ghost" alt="" decoding="async">
+        <img data-plate="word2" class="ghost" alt="" decoding="async">
+        <div class="app">
+          <img data-plate="pen" class="plate" alt="" width="1300" height="900" src="assets/tour/pen-en.webp">
+          <img data-plate="lasso" class="plate" alt="" decoding="async" style="left:232px;top:60px;width:410px;height:60px">
+          <img data-plate="music" class="plate paper" alt="" decoding="async" style="left:358px;top:142px;width:816px;height:708px">
+          <img data-plate="dots" class="plate paper" alt="" decoding="async" style="left:358px;top:142px;width:816px;height:708px">
+          <img data-plate="graph" class="plate paper" alt="" decoding="async" style="left:358px;top:142px;width:816px;height:708px">
+          <img data-plate="pdf" class="plate" alt="" decoding="async">
+          <img data-plate="questions" class="plate" alt="" decoding="async" style="left:382px;top:440px;width:800px;height:180px">
+          <img data-plate="word0" class="plate" alt="" decoding="async">
+          <img data-plate="word1" class="plate" alt="" decoding="async">
+          <img data-plate="word2" class="plate" alt="" decoding="async">
+          <canvas class="ink"></canvas>
+          <span class="caret"></span>
+          <div class="picked"><img data-plate="select" alt="" decoding="async"></div>
+          <div class="spot"></div>
+          <div class="veil"></div>
+          <img data-plate="export" class="plate dialog" alt="" decoding="async" style="left:366px;top:284px;width:568px;height:332px">
+          <img data-plate="backup" class="plate dialog" alt="" decoding="async" style="left:366px;top:253.5px;width:568px;height:393.5px">
+        </div>
+        <div class="sheet"><canvas></canvas><span>PDF</span></div>
+        <canvas class="lens"></canvas>
+        <kbd class="enter">Enter ↵</kbd>
+        <svg class="pointer" width="34" height="34" viewBox="0 0 34 34"><path d="M5 3v23l6-5.5 4 9 4.600-2-4-8.800h8.500z" fill="#14233f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+        <svg class="nib" width="64" height="64" viewBox="0 0 64 64"><path d="M1 63l6-18L45 7a6 6 0 0 1 9 0l3 3a6 6 0 0 1 0 9L19 57z" fill="#fff" stroke="#23407f" stroke-width="2" stroke-linejoin="round"/><path d="M7 45l12 12L1 63z" fill="#2e5de3"/><path d="M38 14l12 12" stroke="#23407f" stroke-width="2"/></svg>
+      </div>
+      <div class="scrim"></div>
+      <div class="shots">
+        <section class="shot" data-shot="intro">
+          <h1><span data-vi="Tính năng">Inside FreeInk</span><span class="hero-dot">.</span></h1>
+          <p data-vi="Cuộn để xem từng công cụ tự làm việc trên giao diện thật, hoặc chọn một tính năng bên dưới.">Scroll to watch each tool at work in the real app, or pick a feature below.</p>
+          <button type="button" class="film-start btn btn-primary"><span data-vi="Bắt đầu">Start tour</span> →</button>
+        </section>
+      <section class="shot" data-shot="ink">
+        <h2 data-vi="Viết theo lực nhấn">Write with pressure</h2>
+        <p data-vi="Chọn bút mực, bút chì hoặc bút đánh dấu. Nhấn mạnh hơn để nét rộng hơn, hoặc chỉnh độ dày ở bên phải. Mỗi bút nhớ màu và độ dày riêng.">Choose the pen, pencil or highlighter. Press harder for a wider stroke, or adjust the width on the right. Each tool remembers its own color and width.</p>
+      </section>
+      <section class="shot" data-shot="lasso">
+        <h2 data-vi="Di chuyển cả hình vẽ">Move a whole diagram</h2>
+        <p data-vi="Chọn Khoanh chọn (L) rồi khoanh quanh các đối tượng. Kéo để di chuyển cả nhóm, hoặc bấm Sao chép trên vùng chọn rồi dán vào ghi chú khác.">Choose Lasso (L) and circle the objects you want. Drag them together, or use Copy above the selection and paste them into another note.</p>
+      </section>
+      <section class="shot" data-shot="pages">
+        <h2 data-vi="Chọn giấy cho từng trang">Choose paper for each page</h2>
+        <p data-vi="Bấm Thêm trang, rồi mở Giấy. Chọn giấy ô vuông để vẽ đồ thị, kẻ ngang để ghi bài hoặc khuông nhạc. Dùng mũi tên để lật trang.">Use Add page, then open Paper to choose a grid for a graph, ruled lines for class notes or a staff for music. Use the arrows to turn pages.</p>
+      </section>
+      <section class="shot" data-shot="export">
+        <h2 data-vi="Chia sẻ một trang hoặc cả sổ">Share a page or a notebook</h2>
+        <p data-vi="Chọn Xuất tệp để tạo PDF có nét bút sắc nét hoặc lưu ảnh PNG, JPG. Để in ghi chú hay PDF đã viết lên, chọn Lưu → In và kiểm tra bản xem trước.">Choose Export for a PDF with sharp ink or an image in PNG or JPG. To print a note or annotated PDF, choose Save → Print and check the preview first.</p>
+      </section>
+      <section class="shot" data-shot="pdf">
+        <h2 data-vi="Chừa chỗ để giải bài">Make room for an answer</h2>
+        <p data-vi="Mở PDF, chọn Văn bản (T) rồi bấm vào cuối câu hỏi. Mỗi lần nhấn Enter sẽ thêm một dòng. Câu tiếp theo dịch xuống cùng nét bút. Nhấn Backspace để bớt một dòng trống.">Open a PDF, choose Text (T) and click at the end of a question. Press Enter for each blank line you need. The next question moves down with your ink. Backspace removes an empty line.</p>
+      </section>
+      <section class="shot" data-shot="word">
+        <h2 data-vi="Sửa chữ và viết tay trong tệp Word">Edit text and ink in Word files</h2>
+        <p data-vi="Mở tệp .docx, chọn Văn bản rồi bấm vào chữ để định dạng. Nét viết đi theo đoạn văn. Ghi chú tự lưu trên máy. Nhấn Ctrl + S (⌘ S trên Mac) để cập nhật tệp Word.">Open a .docx and click its text with the Text tool to format it. Ink follows its paragraph. FreeInk saves the note locally. Press Ctrl + S (⌘ S on Mac) to update the Word file.</p>
+      </section>
+      <section class="shot" data-shot="backup">
+        <h2 data-vi="Giữ thêm một bản sao">Keep a second copy</h2>
+        <p data-vi="Khi mở, FreeInk tự sao lưu ghi chú mỗi ngày. Vào Lưu → Sao lưu tự động rồi chọn thư mục trên USB hoặc trong thư mục đám mây để giữ thêm một bản sao.">FreeInk backs up your notes daily while open. Under Save → Automatic backup, choose a folder on a USB drive or in a cloud folder for a second copy.</p>
+        <div class="shot-links">
+          <a href="./#download" class="btn btn-primary" data-i18n="navDownload">Get FreeInk</a>
+          <a href="guide.html" class="tour-guide"><span data-i18n="footerManual">User guide</span> ↗</a>
+        </div>
+      </section>
+      </div>
+      <div class="dock" role="group" aria-label="Features">
+        <button type="button" data-step="ink">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L21 6l-3-3L5 16zM14 7l3 3M3 21h17"/></svg>
           <span data-vi="Bút và đánh dấu">Pen & highlighter</span>
         </button>
-        <button type="button" data-step="lasso" data-image="tour-lasso" data-box="800 334 493 190">
+        <button type="button" data-step="lasso">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16C5 15 2 13 2 9a10 6 0 1 1 20 0c0 4-5 7-10 7s-5-5-2-5c4 0 2 9-2 10"/></svg>
           <span data-vi="Khoanh chọn">Lasso</span>
         </button>
-        <button type="button" data-step="pdf" data-image="tour-pdf" data-box="439 364 604 289">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v6h5M8 12h7m-7 4h5"/></svg>
-          <span data-vi="Giải bài trong PDF">PDF worksheets</span>
-        </button>
-        <button type="button" data-step="word" data-image="tour-word" data-box="661 62 379 55">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg>
-          <span data-vi="Tài liệu Word">Word documents</span>
-        </button>
-        <button type="button" data-step="pages" data-image="freeink-editor" data-box="267 853 398 44">
+        <button type="button" data-step="pages">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6zM3 7h5M3 12h5M3 17h5M11 8h5m-5 4h5"/></svg>
           <span data-vi="Trang và mẫu giấy">Pages & paper</span>
         </button>
-        <button type="button" data-step="export" data-image="tour-export" data-box="356 263 588 375">
+        <button type="button" data-step="export">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
           <span data-vi="Xuất tệp và in">Export & print</span>
         </button>
-        <button type="button" data-step="backup" data-image="tour-backup" data-box="356 237 588 426">
+        <button type="button" data-step="pdf">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v6h5M8 12h7m-7 4h5"/></svg>
+          <span data-vi="Giải bài trong PDF">PDF worksheets</span>
+        </button>
+        <button type="button" data-step="word">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg>
+          <span data-vi="Tài liệu Word">Word documents</span>
+        </button>
+        <button type="button" data-step="backup">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5zM8 12l3 3 5-6"/></svg>
           <span data-vi="Sao lưu tự động">Automatic backups</span>
         </button>
-      </div>
-      <a href="guide.html" class="tour-guide"><span data-i18n="footerManual">User guide</span> ↗</a>
-    </div>
-    <div class="tour-panel">
-      <button type="button" class="tour-screen" aria-describedby="instructions">
-        <span class="tour-canvas">
-          <img width="1300" height="900" src="assets/freeink-editor.png" alt="">
-          <span class="spotlight" hidden></span>
-        </span>
-      </button>
-      <div class="tour-caption">
-        <div class="tour-status">
-          <span class="step-count"></span>
-          <button type="button" class="tour-view" hidden>
-            <span data-vi="Xem toàn cảnh">Full view</span>
-            <span data-vi="Tô sáng" hidden>Highlight</span>
-          </button>
-        </div>
-        <div id="instructions" aria-live="polite" aria-atomic="true">
-          <div>
-            <h2 data-vi="Khám phá giao diện FreeInk">Explore the workspace</h2>
-            <p data-vi="Chọn một tính năng hoặc bấm Bắt đầu để xem từng công cụ trên giao diện thật của FreeInk.">Pick a feature or start the tour to see where each tool lives in the desktop app.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Viết theo lực nhấn">Write with pressure</h2>
-            <p data-vi="Chọn bút mực, bút chì hoặc bút đánh dấu. Nhấn mạnh hơn để nét rộng hơn, hoặc chỉnh độ dày ở bên phải. Mỗi bút nhớ màu và độ dày riêng.">Choose the pen, pencil or highlighter. Press harder for a wider stroke, or adjust the width on the right. Each tool remembers its own color and width.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Di chuyển cả hình vẽ">Move a whole diagram</h2>
-            <p data-vi="Chọn Khoanh chọn (L) rồi khoanh quanh các đối tượng. Kéo để di chuyển cả nhóm, hoặc bấm Sao chép trên vùng chọn rồi dán vào ghi chú khác.">Choose Lasso (L) and circle the objects you want. Drag them together, or use Copy above the selection and paste them into another note.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Chừa chỗ để giải bài">Make room for an answer</h2>
-            <p data-vi="Mở PDF, chọn Văn bản (T) rồi bấm vào cuối câu hỏi. Mỗi lần nhấn Enter sẽ thêm một dòng. Câu tiếp theo dịch xuống cùng nét bút. Nhấn Backspace để bớt một dòng trống.">Open a PDF, choose Text (T) and click at the end of a question. Press Enter for each blank line you need. The next question moves down with your ink. Backspace removes an empty line.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Sửa chữ và viết tay trong tệp Word">Edit text and ink in Word files</h2>
-            <p data-vi="Mở tệp .docx, chọn Văn bản rồi bấm vào chữ để định dạng. Nét viết đi theo đoạn văn. Ghi chú tự lưu trên máy. Nhấn Ctrl + S (⌘ S trên Mac) để cập nhật tệp Word.">Open a .docx and click its text with the Text tool to format it. Ink follows its paragraph. FreeInk saves the note locally. Press Ctrl + S (⌘ S on Mac) to update the Word file.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Chọn giấy cho từng trang">Choose paper for each page</h2>
-            <p data-vi="Bấm Thêm trang, rồi mở Giấy. Chọn giấy ô vuông để vẽ đồ thị, kẻ ngang để ghi bài hoặc khuông nhạc. Dùng mũi tên để lật trang.">Use Add page, then open Paper to choose a grid for a graph, ruled lines for class notes or a staff for music. Use the arrows to turn pages.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Chia sẻ một trang hoặc cả sổ">Share a page or a notebook</h2>
-            <p data-vi="Chọn Xuất tệp để tạo PDF có nét bút sắc nét hoặc lưu ảnh PNG, JPG. Để in ghi chú hay PDF đã viết lên, chọn Lưu → In và kiểm tra bản xem trước.">Choose Export for a PDF with sharp ink or an image in PNG or JPG. To print a note or annotated PDF, choose Save → Print and check the preview first.</p>
-          </div>
-          <div hidden>
-            <h2 data-vi="Giữ thêm một bản sao">Keep a second copy</h2>
-            <p data-vi="Khi mở, FreeInk tự sao lưu ghi chú mỗi ngày. Vào Lưu → Sao lưu tự động rồi chọn thư mục trên USB hoặc trong thư mục đám mây để giữ thêm một bản sao.">FreeInk backs up your notes daily while open. Under Save → Automatic backup, choose a folder on a USB drive or in a cloud folder for a second copy.</p>
-          </div>
-        </div>
-        <div class="tour-actions">
-          <button type="button" class="tour-back" hidden>← <span data-vi="Quay lại">Back</span></button>
-          <button type="button" class="tour-next btn btn-primary">
-            <span data-vi="Bắt đầu">Start tour</span>
-            <span data-vi="Tiếp theo" hidden>Next</span>
-            <span data-vi="Hoàn tất" hidden>Finish</span> →
-          </button>
-        </div>
+        <button type="button" class="film-next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg><span data-vi="Tiếp theo">Next</span></button>
       </div>
     </div>
   </main>

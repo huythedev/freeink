@@ -33,33 +33,42 @@ async function check(page) {
     const steps = await page.locator('[data-step]').evaluateAll(nodes => nodes.map(n => n.dataset.step));
     assert.equal(steps.length, 7);
     for (const id of steps) {
-      await page.click('.tour-next');
+      await page.click('.film-next');
+      await page.waitForSelector(`[data-step="${id}"][aria-current="step"]`);
       assert.equal(new URL(page.url()).hash, '#' + id);
-      assert.equal(await page.getAttribute('[aria-current="step"]', 'data-step'), id);
-      await page.locator('.tour-screen img').evaluate(img => img.decode());
-      const box = await page.locator('.spotlight').boundingBox();
-      const frame = await page.locator('.tour-screen').boundingBox();
-      assert(box.width && box.height && box.x >= frame.x && box.y >= frame.y &&
-        box.x + box.width <= frame.x + frame.width && box.y + box.height <= frame.y + frame.height, id + width);
-      await page.click('.tour-screen');
-      assert(await page.isHidden('.spotlight'));
-      await page.click('.tour-view');
-      assert(await page.isVisible('.spotlight'));
+      assert.equal(await page.locator('.shot:visible').count(), 1, id + width);
+      const text = await page.locator(`[data-shot="${id}"]`).boundingBox();
+      const dock = await page.locator('.dock').boundingBox();
+      assert(text.x >= 0 && text.x + text.width <= width && text.y + text.height < dock.y, id + width);
+      assert(dock.x >= 0 && dock.x + dock.width <= width, 'dock' + width);
     }
-    await page.click('.tour-next');
-    assert(await page.isHidden('.spotlight'));
   }
 
   await page.goto(root + '?lang=vi');
   await page.click('a[href="features.html#pdf"]');
-  assert.equal(await page.getAttribute('.tour-screen img', 'src'), 'assets/tour-pdf-vi.png');
+  await page.waitForSelector('[data-step="pdf"][aria-current="step"]');
+  assert.equal(await page.getAttribute('[data-plate="pdf"]', 'src'), 'assets/tour/pdf-vi.webp');
   await page.click('[data-lang="en"]');
-  assert.equal(await page.getAttribute('.tour-screen img', 'src'), 'assets/tour-pdf.png');
+  assert.equal(await page.getAttribute('[data-plate="pdf"]', 'src'), 'assets/tour/pdf-en.webp');
+  assert(await page.locator('[data-plate]').evaluateAll(nodes => Promise.all(nodes.map(n => n.decode())).then(() => true)));
   await page.click('[data-step="word"]');
+  await page.waitForSelector('[data-step="word"][aria-current="step"]');
   await page.keyboard.press('ArrowLeft');
-  assert.equal(new URL(page.url()).hash, '#pdf');
+  await page.waitForSelector('[data-step="pdf"][aria-current="step"]');
   await page.keyboard.press('Escape');
-  assert(await page.isHidden('.spotlight'));
+  await page.waitForFunction(() => !location.hash);
+  assert(await page.isVisible('[data-shot="intro"]'));
+
+  // With motion, a feature plays by itself until somebody scrolls.
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.click('.film-start');
+  await page.waitForSelector('[data-step="ink"][aria-current="step"]');
+  await page.waitForSelector('.nib', {state: 'visible'});
+  await page.mouse.wheel(0, 30);
+  await page.waitForTimeout(700);
+  const stopped = await page.evaluate(() => scrollY);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => scrollY), stopped);
   assert.deepEqual(errors, []);
 }
 
