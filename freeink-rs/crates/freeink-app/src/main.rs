@@ -27,7 +27,6 @@ impl eframe::App for FreeInkApp {
         if let Err(crash) = run {
             write_crash_log();
             let _ = catch_unwind(AssertUnwindSafe(|| self.save_pending()));
-            let _ = catch_unwind(AssertUnwindSafe(|| self.write_word_copy()));
             resume_unwind(crash);
         }
     }
@@ -115,7 +114,6 @@ impl FreeInkApp {
 
         self.draw_workspace(ctx);
         self.autosave(ctx);
-        self.copy_word(ctx);
         self.back_up_daily(ctx);
         if !ctx.input(|i| i.pointer.any_down()) {
             self.save_settings();

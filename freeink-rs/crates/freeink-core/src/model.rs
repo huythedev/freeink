@@ -244,8 +244,18 @@ pub struct PdfPage {
     pub data: Option<Arc<Vec<u8>>>,
 }
 
-/// PDFs by id.
-pub type PdfFiles = BTreeMap<String, Arc<Vec<u8>>>;
+/// The Word file that a note shows instead of its pages. The ink is inside.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WordFile {
+    /// Its id. It is stored like a PDF, and gets a new id with every change.
+    pub file: String,
+    /// The whole file. Only the open note keeps it in memory.
+    #[serde(skip)]
+    pub data: Option<Arc<Vec<u8>>>,
+}
+
+/// PDFs and Word files by id.
+pub type NoteFiles = BTreeMap<String, Arc<Vec<u8>>>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -296,7 +306,10 @@ pub struct Note {
     #[serde(default)]
     pub modified: i64,
     /// Never empty, except while the note is closed: then they are only in the library.
+    /// Those of a Word file are blank, and only tell how many it has.
     pub pages: Vec<Page>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<WordFile>,
     /// How many pages a closed note has, and the paper of the first.
     #[serde(skip)]
     pub closed: Option<(usize, PageTemplate)>,
@@ -310,6 +323,7 @@ impl Note {
             created: now_ms,
             modified: now_ms,
             pages: vec![Page::new(template)],
+            word: None,
             closed: None,
         }
     }
@@ -321,17 +335,28 @@ impl Note {
         open.or(self.closed).unwrap_or_default()
     }
 
-    /// The PDFs behind the pages, as far as they are in memory.
-    pub fn pdf_files(&self) -> PdfFiles {
+    /// The ids of the PDFs behind the pages and of the Word file, with those that are in memory.
+    pub fn file_ids(&self) -> impl Iterator<Item = (&String, Option<&Arc<Vec<u8>>>)> {
         let pdfs = self.pages.iter().filter_map(|p| p.pdf.as_ref());
-        pdfs.filter_map(|p| Some((p.file.clone(), p.data.clone()?)))
+        let pdfs = pdfs.map(|p| (&p.file, p.data.as_ref()));
+        pdfs.chain(self.word.iter().map(|w| (&w.file, w.data.as_ref())))
+    }
+
+    /// Those of them that are in memory.
+    pub fn files(&self) -> NoteFiles {
+        let files = self.file_ids();
+        files
+            .filter_map(|(id, data)| Some((id.clone(), data?.clone())))
             .collect()
     }
 
-    /// Give every page its PDF, or none to free the memory.
-    pub fn set_pdf_files(&mut self, files: &PdfFiles) {
+    /// Give the note its files, or none to free the memory.
+    pub fn set_files(&mut self, files: &NoteFiles) {
         for pdf in self.pages.iter_mut().filter_map(|p| p.pdf.as_mut()) {
             pdf.data = files.get(&pdf.file).cloned();
+        }
+        if let Some(word) = &mut self.word {
+            word.data = files.get(&word.file).cloned();
         }
     }
 

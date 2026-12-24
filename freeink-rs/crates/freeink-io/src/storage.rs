@@ -292,7 +292,7 @@ impl NotebookStore {
     /// Read what a closed note leaves on the disk: its pages and PDFs.
     pub fn open_note(&self, note: &mut Note) -> Result<(), IoError> {
         let pages = self.need_pages(note);
-        let read = pages.and_then(|()| self.load_pdfs(note));
+        let read = pages.and_then(|()| self.load_files(note));
         read.map_err(|e| self.report_damage(e))
     }
 
@@ -316,6 +316,9 @@ impl NotebookStore {
     pub fn close_note(&self, note: &mut Note) {
         note.closed = Some(note.summary());
         note.pages = Vec::new();
+        if let Some(word) = &mut note.word {
+            word.data = None;
+        }
         if let Some(id) = &note.id {
             self.on_disk.borrow_mut().remove(id);
         }
@@ -352,11 +355,11 @@ impl NotebookStore {
             .as_deref()
             .ok_or_else(|| IoError::Invalid("Note is missing an id".into()))?;
         let tx = self.conn.unchecked_transaction()?;
-        // PDFs are big and never change, so each is written once, not at every save.
-        let mut stale = self.pdf_ids(id)?;
+        // Files are big, so each is written once, not at every save. One that changes gets a new id.
+        let mut stale = self.file_ids(id)?;
         let stored = stale.clone();
-        for pdf in note.pages.iter().filter_map(|p| p.pdf.as_ref()) {
-            stale.remove(&pdf.file);
+        for (file, _) in note.file_ids() {
+            stale.remove(file);
         }
         for file in stale {
             tx.execute(
@@ -364,7 +367,7 @@ impl NotebookStore {
                 params![id, file],
             )?;
         }
-        for (file, data) in note.pdf_files() {
+        for (file, data) in note.files() {
             if !stored.contains(&file) {
                 tx.execute(
                     "INSERT INTO pdfs (note_id, id, data) VALUES (?1, ?2, ?3)",
@@ -402,6 +405,7 @@ impl NotebookStore {
             created: note.created,
             modified: note.modified,
             pages: Vec::new(),
+            word: note.word.clone(),
             closed: None,
         })?;
         let linked = linked_path.and_then(|p| p.to_str());
@@ -425,7 +429,7 @@ impl NotebookStore {
         Ok(())
     }
 
-    fn pdf_ids(&self, note_id: &str) -> Result<BTreeSet<String>, IoError> {
+    fn file_ids(&self, note_id: &str) -> Result<BTreeSet<String>, IoError> {
         let mut stmt = self
             .conn
             .prepare("SELECT id FROM pdfs WHERE note_id = ?1")?;
@@ -433,13 +437,12 @@ impl NotebookStore {
         Ok(ids.collect::<Result<_, _>>()?)
     }
 
-    /// Read the PDFs of a note with pages from `load_all`.
-    pub fn load_pdfs(&self, note: &mut Note) -> Result<(), IoError> {
-        let mut pdfs = note.pages.iter().filter_map(|p| p.pdf.as_ref());
-        if pdfs.all(|pdf| pdf.data.is_some()) {
+    /// Read the PDFs and the Word file of a note with pages from `load_all`.
+    pub fn load_files(&self, note: &mut Note) -> Result<(), IoError> {
+        if note.file_ids().all(|(_, data)| data.is_some()) {
             return Ok(());
         }
-        let mut files = note.pdf_files();
+        let mut files = note.files();
         let mut stmt = self
             .conn
             .prepare("SELECT id, data FROM pdfs WHERE note_id = ?1")?;
@@ -450,7 +453,7 @@ impl NotebookStore {
             let (id, data): (String, _) = row?;
             files.entry(id).or_insert(data);
         }
-        note.set_pdf_files(&files);
+        note.set_files(&files);
         Ok(())
     }
 

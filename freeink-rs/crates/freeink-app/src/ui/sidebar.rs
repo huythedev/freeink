@@ -139,7 +139,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     continue;
                 }
                 found = true;
-                let selected = i == app.current_note_idx && app.word.is_none();
+                let selected = i == app.current_note_idx;
                 let (count, paper) = note.summary();
                 let title = if note.title.trim().is_empty() {
                     app.t("Untitled note")
@@ -198,6 +198,10 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                             0 => app.t("Damaged"),
                             1 => format!("1 {}", app.t("page")),
                             _ => format!("{count} {}", app.t("pages")),
+                        };
+                        let pages = match note.word {
+                            Some(_) if count > 0 => format!("Word · {pages}"),
+                            _ => pages,
                         };
                         ui.add(
                             egui::Label::new(RichText::new(pages).size(12.).color(muted(ui)))

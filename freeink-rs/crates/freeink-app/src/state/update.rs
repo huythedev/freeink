@@ -68,9 +68,6 @@ impl FreeInkApp {
                 self.updater.start_check(false);
             }
             updater::UpdateStage::ReadyToInstall { .. } => {
-                if !self.leave_word() {
-                    return;
-                }
                 self.commit_text_edit();
                 self.persist_current_note();
                 if self.save_error.is_some() {

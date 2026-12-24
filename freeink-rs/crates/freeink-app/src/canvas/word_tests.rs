@@ -685,7 +685,9 @@ fn random_work(path: &std::path::Path, seed: u64, rounds: usize) {
     };
     desk.app.toast = None;
     desk.app.word.as_mut().unwrap().dirty = true;
-    assert!(desk.app.save_word(), "{:?} after {log:?}", desk.app.toast);
+    desk.app.smart_save();
+    let saved = desk.app.current_link().is_some_and(|l| !l.dirty);
+    assert!(saved, "{:?} after {log:?}", desk.app.toast);
     let again = Desk::open(path);
     assert_eq!(again.text(), desk.text(), "after {log:?}");
     assert_eq!(ink(&again), ink(&desk), "after {log:?}");

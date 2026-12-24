@@ -347,8 +347,8 @@ mod tests {
         let mut app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), vec![]);
         assert!(frame(&mut app, 0));
         app.create_note("other".into(), PageTemplate::Ruled);
-        assert!(app.notes[1].pdf_files().is_empty());
-        assert_eq!(app.complete_note(1).unwrap().pdf_files().len(), 1);
+        assert!(app.notes[1].files().is_empty());
+        assert_eq!(app.complete_note(1).unwrap().files().len(), 1);
         app.switch_note(1);
         assert!(frame(&mut app, 1));
     }

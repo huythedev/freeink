@@ -1,28 +1,21 @@
-//! A Word file that is open instead of a note: editing and saving it, and never losing its edits.
+//! The Word file of the open note: editing it, and putting the edits into the note.
 
 mod ink;
 
-use eframe::egui;
-use freeink_core::{Item, Note, PageTemplate};
+use freeink_core::{Item, Note, Page, PageTemplate, WordFile};
+use freeink_io::NotebookStore;
 use freeink_word::{Session, WordError};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use super::files::{file_name, fingerprint, is_same_file};
-use super::pages::PageView;
-use super::FreeInkApp;
+use super::files::fingerprint;
+use super::{new_id, now_ms, FreeInkApp, LinkedFile};
 use crate::canvas::WordText;
 pub(super) use ink::cut_line;
-
-/// Which copies of unsaved Word files there are, in the library.
-const COPIES: &str = "word_copies";
-/// A copy is written when nothing was changed for so long, or so long after the first change.
-const COPY_AFTER: Duration = Duration::from_secs(5);
-const COPY_AT_LAST: Duration = Duration::from_secs(60);
 
 /// Edits of the same kind in a row are undone together, but not `Other` ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,13 +26,11 @@ pub enum Edit {
 }
 
 pub struct WordDoc {
-    pub path: PathBuf,
-    /// The `fingerprint` of the file when it was last read or written here.
-    seen: Option<String>,
+    /// There are edits that the note in the library does not have yet.
     pub dirty: bool,
     pub session: Session,
     /// The pages, for the tools: the ink of those in view as items. It is never drawn from here,
-    /// the ink is a part of the document.
+    /// the ink is a part of the document. Its id is that of the note in the library.
     pub note: Note,
     /// The items as they are in the document, to find what a tool changed.
     known: Vec<Vec<Arc<Item>>>,
@@ -49,18 +40,10 @@ pub struct WordDoc {
     owners: HashMap<String, String>,
     pub text: Option<WordText>,
     last_edit: Option<Edit>,
-    /// When to write a copy of the unsaved file, and since when there are changes without one.
-    copy_due: Option<Instant>,
-    uncopied_since: Option<Instant>,
-    /// A frame was drawn with it, so it does not crash the app right at the start.
-    shown: bool,
     /// When to put the lines into the document that were just drawn. They are on one page, and
     /// shown already.
     pub ink_due: Option<Instant>,
 }
-
-/// The unsaved Word files, with the `fingerprint` of each when it was last read or written.
-type Copies = BTreeMap<PathBuf, Option<String>>;
 
 /// The engine is large and reads files of all kinds: a failed assertion there must not end the app.
 fn guarded<T>(work: impl FnOnce() -> Result<T, WordError>) -> Result<T, WordError> {
@@ -68,12 +51,20 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, WordError>) -> Result<T, WordErro
         .unwrap_or_else(|_| Err(WordError::Engine("it stopped".into())))
 }
 
+/// Whether a path is that of a Word file.
+pub(super) fn is_docx(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("docx"))
+}
+
 impl WordDoc {
-    fn touch(&mut self) {
-        self.dirty = true;
-        let now = Instant::now();
-        let since = *self.uncopied_since.get_or_insert(now);
-        self.copy_due = Some((now + COPY_AFTER).min(since + COPY_AT_LAST));
+    /// Gives a note this file, and as many blank pages.
+    fn put_in(&self, note: &mut Note, file: Vec<u8>) {
+        note.pages = vec![Page::new(PageTemplate::Blank); self.note.pages.len()];
+        note.word = Some(WordFile {
+            file: new_id(),
+            data: Some(Arc::new(file)),
+        });
     }
 
     /// The next edit is a new step of the history, also when it is of the same kind.
@@ -83,39 +74,12 @@ impl WordDoc {
 }
 
 impl FreeInkApp {
-    /// Opens a Word file to edit it. Unsaved edits of an earlier crash come back.
-    pub fn open_word(&mut self, path: &Path) -> Result<(), WordError> {
-        let unreadable = |e: std::io::Error| WordError::Engine(e.to_string());
-        let mut copies = self.word_copies();
-        // Taken out first: a file that crashes the app must not do so at every start.
-        let copy = copies.remove(path);
-        let file = self.word_copy(path);
-        let copy = match copy {
-            Some(seen) => {
-                self.keep_word_copies(&copies);
-                let bytes = file.as_ref().and_then(|f| std::fs::read(f).ok());
-                bytes.map(|bytes| (bytes, seen))
-            }
-            None => None,
-        };
-        // Without an entry, FreeInk could not open it. It must not be written over.
-        let lost = file.filter(|f| copy.is_none() && f.exists()).map(|file| {
-            let kept = file.with_file_name(format!("unsaved-{}.docx", super::new_id()));
-            std::fs::rename(&file, &kept).map_or(file, |()| kept)
-        });
-        let is_copy = copy.is_some();
-        let (bytes, seen) = match copy {
-            Some(copy) => copy,
-            None => {
-                // First, so that a change while the file is read is noticed later.
-                let seen = fingerprint(path).map_err(unreadable)?;
-                (std::fs::read(path).map_err(unreadable)?, Some(seen))
-            }
-        };
+    /// Opens the Word file of a note.
+    pub(super) fn open_word(&self, id: Option<String>, file: &[u8]) -> Result<WordDoc, WordError> {
         let fonts = self.resources.text.borrow().font_system.db().clone();
         let wake = self.resources.pdfs.wake.clone();
         let session = guarded(|| {
-            let mut session = Session::open(bytes)?;
+            let mut session = Session::open(file.to_vec())?;
             session.start_view(fonts, move || {
                 if let Some(wake) = &wake {
                     wake();
@@ -123,12 +87,9 @@ impl FreeInkApp {
             })?;
             Ok(session)
         })?;
-        let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Word");
-        let mut note = Note::new(String::new(), title, PageTemplate::Blank, 0);
-        note.id = None;
+        let mut note = Note::new(String::new(), "", PageTemplate::Blank, 0);
+        note.id = id;
         let mut word = WordDoc {
-            path: path.to_path_buf(),
-            seen,
             dirty: false,
             session,
             note,
@@ -137,42 +98,64 @@ impl FreeInkApp {
             owners: HashMap::new(),
             text: None,
             last_edit: None,
-            copy_due: None,
-            uncopied_since: None,
-            shown: false,
             ink_due: None,
         };
         word.read_pages();
-        if is_copy {
-            word.dirty = true;
-            word.copy_due = Some(Instant::now()); // another crash must not lose it
-        }
+        Ok(word)
+    }
+
+    /// Reads a Word file as a note, which is not in the library yet.
+    pub(super) fn read_word(&self, path: &Path) -> Result<(Note, WordDoc), WordError> {
+        let file = std::fs::read(path).map_err(|e| WordError::Engine(e.to_string()))?;
+        let id = Some(new_id());
+        let word = self.open_word(id.clone(), &file)?;
+        let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Word");
+        let mut note = Note::new(String::new(), title, PageTemplate::Blank, now_ms());
+        note.id = id;
+        word.put_in(&mut note, file);
+        Ok((note, word))
+    }
+
+    /// Adds a Word file to the notes and opens it.
+    pub fn add_word(&mut self, path: &Path) -> Result<(), WordError> {
+        // First, so that a change while the file is read is noticed later.
+        let seen = fingerprint(path).ok();
+        let (note, word) = self.read_word(path)?;
         self.finish_edits();
-        self.export_modal.open = false; // it was for the note
-        self.word = Some(word);
-        self.start_pages();
-        if lost.is_some() {
-            self.tell_lost_copy(path, lost);
-            return Ok(());
-        }
-        let message = if is_copy {
-            "FreeInk closed before \"{file}\" was saved. Your changes are here again; save to keep them"
-        } else {
-            "Opened \"{file}\""
+        let link = LinkedFile {
+            path: path.to_path_buf(),
+            dirty: false,
+            seen,
         };
-        self.show_toast(self.tf(message, "file", file_name(path)), None, None);
+        self.linked_files
+            .extend(note.id.clone().map(|id| (id, link)));
+        self.unsaved.extend(note.id.clone());
+        self.notes.insert(0, note);
+        self.show_note(0, Some(word));
+        self.save_pending();
         Ok(())
     }
 
-    /// Another note or file is shown from its first page.
-    fn start_pages(&mut self) {
-        self.current_page_idx = 0;
-        self.history.clear();
-        self.selection.clear();
-        self.pan = egui::Vec2::ZERO;
-        for view in self.views.values_mut() {
-            *view = PageView::new(view.surface.scale);
+    /// Puts the edits of the open Word file into its note, which is saved like any other. If that
+    /// fails, the file must stay open.
+    pub(super) fn keep_word(&mut self) -> Result<(), WordError> {
+        self.write_drawn_ink();
+        let Some(word) = self.word.as_mut().filter(|w| w.dirty) else {
+            return Ok(());
+        };
+        let file = guarded(|| word.session.save())?;
+        word.dirty = false;
+        let note = self.notes.iter_mut().find(|n| n.id == word.note.id);
+        word.put_in(note.ok_or(WordError::Damaged)?, file);
+        Ok(())
+    }
+
+    /// Like `touch_current`, for a change of the document.
+    fn touch_word(&mut self) {
+        if let Some(word) = &mut self.word {
+            word.dirty = true;
         }
+        self.touch_current();
     }
 
     /// Tells what went wrong with the Word file.
@@ -198,7 +181,7 @@ impl FreeInkApp {
             session.layout()?;
             Ok(done)
         });
-        word.touch();
+        self.touch_word();
         self.show_word_change(done)
     }
 
@@ -242,225 +225,62 @@ impl FreeInkApp {
         if matches!(done, Ok(None)) {
             return;
         }
-        word.touch();
+        self.touch_word();
         let place = self.show_word_change(done).flatten().flatten();
         self.show_undone(place);
     }
 
-    /// Writes the document to its file. Returns whether it is saved now.
-    pub fn save_word(&mut self) -> bool {
-        let Some(path) = self.word.as_ref().map(|w| w.path.clone()) else {
-            return true;
+    /// FreeInk 1.7.0 kept the edits of a Word file that was not saved in a copy beside the library.
+    pub(super) fn take_over_word_copies(&mut self) {
+        const COPIES: &str = "word_copies";
+        let copies = |st: &NotebookStore| st.get_meta(COPIES).ok()?;
+        let Some(json) = self.store.as_ref().ok().and_then(copies) else {
+            return;
         };
-        let name = file_name(&path).to_owned();
-        let now = fingerprint(&path).ok();
-        let seen = self.word.as_ref().and_then(|w| w.seen.clone());
-        if now.is_some() && now != seen {
-            let text =
-                "\"{file}\" was changed by another program. Replace those changes with yours?";
-            let buttons = rfd::MessageButtons::YesNo;
-            if self.ask(&self.tf(text, "file", &name), buttons) != rfd::MessageDialogResult::Yes {
-                return false;
+        let copies: BTreeMap<PathBuf, Option<String>> =
+            serde_json::from_str(&json).unwrap_or_default();
+        for (path, seen) in copies {
+            let name = Sha256::digest(path.as_os_str().as_encoded_bytes());
+            let name: String = name[..8].iter().map(|b| format!("{b:02x}")).collect();
+            let library = self.library_path().unwrap_or_default();
+            let copy = library.with_file_name(format!("unsaved-{name}.docx"));
+            if self.add_word(&copy).is_err() {
+                continue; // the copy stays where it is
+            }
+            let title = path.file_stem().and_then(|s| s.to_str());
+            self.notes[0].title = title.unwrap_or("Word").into();
+            let link = LinkedFile {
+                path,
+                dirty: true,
+                seen,
+            };
+            self.linked_files
+                .extend(self.notes[0].id.clone().map(|id| (id, link)));
+            self.persist_current_note();
+            if self.save_error.is_none() {
+                let _ = std::fs::remove_file(copy);
             }
         }
-        self.write_word(&path)
-    }
-
-    pub fn save_word_as(&mut self) {
-        let Some(old) = self.word.as_ref().map(|w| w.path.clone()) else {
-            return;
-        };
-        let path = rfd::FileDialog::new()
-            .set_file_name(file_name(&old))
-            .add_filter("Word", &["docx"])
-            .save_file();
-        let Some(path) = path else {
-            return;
-        };
-        if self.write_word(&path) {
-            self.forget_word_copy(&old);
-            if let Some(word) = &mut self.word {
-                let title = path.file_stem().and_then(|s| s.to_str());
-                word.note.title = title.unwrap_or("Word").into();
-                word.path = path;
-            }
+        if let Ok(st) = &self.store {
+            let _ = st.set_meta(COPIES, "{}");
         }
-    }
-
-    fn write_word(&mut self, path: &Path) -> bool {
-        self.write_drawn_ink();
-        let Some(word) = &mut self.word else {
-            return true;
-        };
-        let session = &word.session;
-        let saved = guarded(|| session.save()).map_err(|e| e.to_string());
-        let saved =
-            saved.and_then(|file| freeink_io::write_atomic(path, &file).map_err(|e| e.to_string()));
-        if let Err(error) = saved {
-            let hint = self.t("If the file is open in Word, close it there first");
-            self.show_toast(
-                format!("{}: {error}. {hint}", self.t("Save failed")),
-                None,
-                None,
-            );
-            return false;
-        }
-        word.dirty = false;
-        (word.copy_due, word.uncopied_since) = (None, None);
-        word.last_edit = None;
-        word.seen = fingerprint(path).ok();
-        self.forget_word_copy(path);
-        let message = self.tf("Saved to {file}", "file", file_name(path));
-        self.show_toast(message, Some(path.into()), None);
-        true
-    }
-
-    /// Closes the Word file, and asks first when it has unsaved changes. Returns false when it
-    /// stays open. Call this before anything else is opened.
-    pub fn leave_word(&mut self) -> bool {
-        if self.word.is_some() && self.drawing.is_some() {
-            self.discard_gesture();
-        }
-        let Some(word) = &self.word else {
-            return true;
-        };
-        let path = word.path.clone();
-        if word.dirty {
-            let text = self.tf("Save the changes to \"{file}\"?", "file", file_name(&path));
-            match self.ask(&text, rfd::MessageButtons::YesNoCancel) {
-                rfd::MessageDialogResult::Yes if self.save_word() => {}
-                rfd::MessageDialogResult::No => {}
-                _ => return false,
-            }
-        }
-        self.close_word();
-        true
-    }
-
-    /// Goes back to the note. Changes that were not saved are gone.
-    pub(super) fn close_word(&mut self) {
-        if let Some(word) = self.word.take() {
-            self.forget_word_copy(&word.path);
-            self.start_pages();
-        }
-    }
-
-    fn ask(&self, text: &str, buttons: rfd::MessageButtons) -> rfd::MessageDialogResult {
-        if cfg!(test) {
-            return rfd::MessageDialogResult::Cancel;
-        }
-        rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
-            .set_title("FreeInk")
-            .set_description(text)
-            .set_buttons(buttons)
-            .show()
-    }
-
-    fn word_copies(&self) -> Copies {
-        let store = self.store.as_ref().ok();
-        let json = store.and_then(|st| st.get_meta(COPIES).ok()?);
-        json.and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default()
-    }
-
-    fn keep_word_copies(&self, copies: &Copies) {
-        if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(copies)) {
-            let _ = st.set_meta(COPIES, &json);
-        }
-    }
-
-    /// Where the copy of an unsaved file is: beside the library, and always under the same name.
-    fn word_copy(&self, path: &Path) -> Option<PathBuf> {
-        let name = Sha256::digest(path.as_os_str().as_encoded_bytes());
-        let name: String = name[..8].iter().map(|b| format!("{b:02x}")).collect();
-        let library = self.library_path()?;
-        Some(library.with_file_name(format!("unsaved-{name}.docx")))
-    }
-
-    fn forget_word_copy(&self, path: &Path) {
-        let mut copies = self.word_copies();
-        if copies.remove(path).is_some() {
-            self.keep_word_copies(&copies);
-        }
-        if let Some(copy) = self.word_copy(path) {
-            let _ = std::fs::remove_file(copy);
-        }
-    }
-
-    /// Keeps a copy of the unsaved file, for a crash or a power cut. The file itself changes only
-    /// when the user saves it.
-    pub fn copy_word(&mut self, ctx: &egui::Context) {
-        let Some(word) = &mut self.word else {
-            return;
-        };
-        word.shown = true;
-        let Some(due) = word.copy_due.filter(|_| self.drawing.is_none()) else {
-            return;
-        };
-        let wait = due.saturating_duration_since(Instant::now());
-        if !wait.is_zero() {
-            ctx.request_repaint_after(wait);
-            return;
-        }
-        self.write_word_copy();
-    }
-
-    /// Writes the copy now, if there are changes without one.
-    pub fn write_word_copy(&mut self) {
-        let word = self.word.as_mut();
-        let Some(word) = word.filter(|w| w.shown && w.copy_due.is_some()) else {
-            return;
-        };
-        (word.copy_due, word.uncopied_since) = (None, None);
-        let (path, seen) = (word.path.clone(), word.seen.clone());
-        let session = &word.session;
-        let (Ok(bytes), Some(copy)) = (guarded(|| session.save()), self.word_copy(&path)) else {
-            return;
-        };
-        if freeink_io::write_atomic(&copy, &bytes).is_ok() {
-            let mut copies = self.word_copies();
-            copies.insert(path, seen);
-            self.keep_word_copies(&copies);
-        }
-    }
-
-    /// Opens the Word file that was not saved when the app ended.
-    pub(super) fn open_unsaved_word(&mut self) {
-        let Some(path) = self.word_copies().into_keys().next() else {
-            return;
-        };
-        if self.open_word(&path).is_err() {
-            self.tell_lost_copy(&path, self.word_copy(&path));
-        }
-    }
-
-    fn tell_lost_copy(&mut self, path: &Path, copy: Option<PathBuf>) {
-        let text = "FreeInk closed before \"{file}\" was saved, and cannot open your changes. They are in a copy";
-        self.show_toast(self.tf(text, "file", file_name(path)), copy, None);
-    }
-
-    pub(super) fn is_open_word(&self, path: &Path) -> bool {
-        let word = self.word.as_ref();
-        word.is_some_and(|w| is_same_file(&w.path, path))
     }
 
     /// Tells that something is not possible with a Word file. Returns whether one is open.
     pub fn refuse_for_word(&mut self) -> bool {
         if self.word.is_some() {
-            let text = "Save the file and use Word to print or export it";
+            let text = "Save it as a Word file, and print or export it in Word";
             self.show_toast(self.t(text), None, None);
         }
         self.word.is_some()
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::canvas::word_tests::word_file;
-    use crate::state::new_id;
-    use freeink_io::NotebookStore;
+    use crate::state::tests::app;
+    use std::time::Duration;
 
     fn typed(app: &mut FreeInkApp, text: &str) {
         app.edit_word(Edit::Other, |session| {
@@ -471,91 +291,210 @@ mod tests {
     }
 
     fn text(app: &FreeInkApp) -> String {
-        let session = &app.word.as_ref().unwrap().session;
+        let session = &app.word.as_ref().expect("an open Word file").session;
         let (from, to) = session.ends("body").unwrap();
         session.text(&from, &to).unwrap()
     }
 
-    #[test]
-    fn unsaved_edits_of_a_word_file_come_back_after_a_crash() {
+    fn old_file() -> PathBuf {
+        word_file("<w:p><w:r><w:t>old</w:t></w:r></w:p>")
+    }
+
+    /// A folder for a library, and how to start the app with it.
+    fn library() -> (PathBuf, impl Fn() -> FreeInkApp) {
         let folder = std::env::temp_dir().join(format!("freeink-word-{}", new_id()));
         std::fs::create_dir(&folder).unwrap();
-        let start = || {
-            let store = NotebookStore::open_path(folder.join("freeink.db"));
-            FreeInkApp::with_store(store, Vec::new())
-        };
-        let copies = || {
-            let names = std::fs::read_dir(&folder).unwrap();
-            let names = names.map(|f| f.unwrap().file_name().into_string().unwrap());
-            names.filter(|n| n.starts_with("unsaved-")).count()
-        };
-        let path = word_file("<w:p><w:r><w:t>old</w:t></w:r></w:p>");
+        let file = folder.join("freeink.db");
+        let start = move || FreeInkApp::with_store(NotebookStore::open_path(&file), Vec::new());
+        (folder, start)
+    }
+
+    #[test]
+    fn a_word_file_is_a_note_that_saves_itself() {
+        let (folder, start) = library();
+        let path = old_file();
         let before = std::fs::read(&path).unwrap();
-        let ctx = egui::Context::default();
         let mut app = start();
-        app.open_word(&path).unwrap();
-        for (round, known) in ["old", "new old", "new new old"].iter().enumerate() {
-            assert_eq!(text(&app), *known);
-            assert_eq!(app.word.as_ref().unwrap().dirty, round > 0);
-            if round > 0 {
-                app.copy_word(&ctx); // the first frame
-                drop(app);
-                app = start(); // crashed again before anything was changed
-                assert_eq!(text(&app), *known);
-            }
-            typed(&mut app, "new ");
-            app.copy_word(&ctx);
-            assert_eq!(copies(), usize::from(round > 0), "not yet");
-            app.word.as_mut().unwrap().copy_due = Some(Instant::now());
-            app.copy_word(&ctx);
-            assert_eq!(copies(), 1);
-            drop(app);
-            app = start();
-        }
-        assert_eq!(std::fs::read(&path).unwrap(), before);
-        // It crashes the app right away: it is not opened again, and nothing is lost.
-        drop(app);
-        let mut app = start();
-        assert!(app.word.is_none());
-        app.open_word(&path).unwrap();
-        assert!(app.toast.as_ref().is_some_and(|t| t.reveal_path.is_some()));
-        assert_eq!((text(&app).as_str(), copies()), ("old", 1));
-        app.close_word();
-        assert_eq!(copies(), 1);
-        app.open_word(&path).unwrap();
+        let notes = app.notes.len();
+        app.import_path(&path);
+        assert_eq!(app.notes.len(), notes + 1);
+        assert_eq!(
+            app.library_note().title,
+            path.file_stem().unwrap().to_str().unwrap()
+        );
         typed(&mut app, "new ");
-        assert!(app.save_word());
-        assert_eq!(copies(), 1);
+        assert!(app.save_due.unwrap() > Instant::now() + Duration::from_secs(4));
+        // Another note, and back.
+        assert!(app.switch_note(1) && app.word.is_none());
+        assert!(
+            app.notes[0].word.as_ref().unwrap().data.is_none(),
+            "not in memory"
+        );
+        assert!(app.switch_note(0));
+        assert_eq!(text(&app), "new old");
+        app.notes[0].title = "homework".into();
+        typed(&mut app, "2 ");
+        app.save_pending();
         drop(app);
         let mut app = start();
+        assert_eq!(
+            (text(&app).as_str(), app.notes.len()),
+            ("2 new old", notes + 1)
+        );
+        assert_eq!(app.library_note().title, "homework");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "only saving changes it"
+        );
+        assert!(app.current_link().unwrap().dirty);
+        app.smart_save();
+        assert!(!app.current_link().unwrap().dirty);
+        // The file again is not a second note.
+        app.switch_note(1);
+        app.import_path(&path);
+        assert_eq!(
+            (text(&app).as_str(), app.notes.len()),
+            ("2 new old", notes + 1)
+        );
+        app.linked_files.clear();
+        app.import_path(&path);
+        assert_eq!(
+            (text(&app).as_str(), app.notes.len()),
+            ("2 new old", notes + 2)
+        );
+        app.delete_note(0);
+        assert_eq!(
+            (text(&app).as_str(), app.notes.len()),
+            ("2 new old", notes + 1)
+        );
+        app.delete_note(0);
         assert!(app.word.is_none());
-        app.open_word(&path).unwrap();
-        assert_eq!(text(&app), "new old");
         std::fs::remove_file(&path).unwrap();
-        drop(app);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
-    fn steady_work_is_copied_too() {
-        let path = word_file("<w:p><w:r><w:t>old</w:t></w:r></w:p>");
-        let mut app = crate::state::tests::app();
-        app.open_word(&path).unwrap();
+    fn a_word_note_goes_into_a_freeink_file_and_a_backup_and_back() {
+        let path = old_file();
+        let mut app = app();
+        app.import_path(&path);
         typed(&mut app, "new ");
-        let word = app.word.as_mut().unwrap();
-        word.uncopied_since = Instant::now().checked_sub(COPY_AT_LAST);
-        word.touch();
-        assert!(word.copy_due.unwrap() <= Instant::now());
+        let (single, all) = (path.with_extension("freeink"), path.with_extension("json"));
+        app.save_to(&single, false);
+        assert!(app.current_link().unwrap().dirty, "it is a copy");
+        typed(&mut app, "2 ");
+        app.back_up_to(&all);
+        for (file, wanted) in [(&single, "new old"), (&all, "2 new old")] {
+            let mut other = crate::state::tests::app();
+            other.import_path(file);
+            other.switch_note(0);
+            assert_eq!(text(&other), wanted);
+            typed(&mut other, "3 ");
+            other.save_pending();
+            assert!(other.save_error.is_none());
+        }
+        for file in [path, single, all] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_word_file_that_another_program_changed_is_not_lost() {
+        let path = old_file();
+        let theirs = word_file("<w:p><w:r><w:t>theirs</w:t></w:r></w:p>");
+        let mut app = app();
+        app.import_path(&path);
+        // Without edits here, theirs are taken.
+        std::fs::copy(&theirs, &path).unwrap();
+        app.smart_save();
+        assert_eq!(text(&app), "theirs");
+        // With some, both stay.
+        typed(&mut app, "mine ");
         std::fs::remove_file(&path).unwrap();
+        std::fs::rename(old_file(), &path).unwrap();
+        let notes = app.notes.len();
+        app.smart_save();
+        assert_eq!(
+            (text(&app).as_str(), app.notes.len()),
+            ("mine theirs", notes + 1)
+        );
+        app.switch_note(1);
+        assert_eq!(text(&app), "old");
+        app.import_path(&path);
+        assert_eq!(text(&app), "mine theirs");
+        // What cannot be read is not replaced.
+        std::fs::write(&path, "of another program").unwrap();
+        typed(&mut app, "2 ");
+        app.smart_save();
+        assert_eq!(std::fs::read(&path).unwrap(), b"of another program");
+        for file in [path, theirs] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_word_note_that_ends_the_app_does_not_do_so_at_every_start() {
+        let (folder, start) = library();
+        let path = old_file();
+        let mut app = start();
+        app.import_path(&path);
+        let id = app.current_note().id.clone().unwrap();
+        // As the app leaves it when it ends while the file is opened.
+        app.store
+            .as_ref()
+            .unwrap()
+            .set_meta("opening_note_id", &id)
+            .unwrap();
+        drop(app);
+        let mut app = start();
+        assert!(app.word.is_none());
+        assert!(app.switch_note(0) && app.word.is_some());
+        app.forget_opening();
+        drop(app);
+        assert!(start().word.is_some());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn unsaved_edits_of_the_last_version_become_a_note() {
+        let (folder, start) = library();
+        let (path, edited) = (
+            old_file(),
+            word_file("<w:p><w:r><w:t>edited</w:t></w:r></w:p>"),
+        );
+        let name = Sha256::digest(path.as_os_str().as_encoded_bytes());
+        let name: String = name[..8].iter().map(|b| format!("{b:02x}")).collect();
+        let copy = folder.join(format!("unsaved-{name}.docx"));
+        std::fs::rename(&edited, &copy).unwrap();
+        let app = start();
+        let copies = BTreeMap::from([(&path, fingerprint(&path).ok())]);
+        let copies = serde_json::to_string(&copies).unwrap();
+        app.store
+            .as_ref()
+            .unwrap()
+            .set_meta("word_copies", &copies)
+            .unwrap();
+        drop(app);
+        for _ in 0..2 {
+            let mut app = start();
+            assert_eq!((text(&app).as_str(), app.notes.len()), ("edited", 2));
+            assert!(app
+                .current_link()
+                .is_some_and(|l| l.path == path && l.dirty));
+            assert!(!copy.exists());
+            app.persist_current_note();
+        }
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn only_what_can_be_opened_closes_a_word_file() {
-        let path = word_file("<w:p><w:r><w:t>old</w:t></w:r></w:p>");
-        let mut app = crate::state::tests::app();
-        app.export_modal.open = true;
-        app.open_word(&path).unwrap();
-        assert!(!app.export_modal.open);
+        let path = old_file();
+        let mut app = app();
+        app.import_path(&path);
         let other = path.with_extension("txt");
         std::fs::write(&other, "text").unwrap();
         let damaged = path.with_extension("pdf");
@@ -563,33 +502,8 @@ mod tests {
         app.import_path(&other);
         app.import_path(&damaged);
         assert!(app.word.is_some());
-        // A note that is added anyway is saved.
-        let note = Note::new(new_id(), "added", PageTemplate::Blank, 1);
-        let id = note.id.clone().unwrap();
-        app.add_note(note);
-        let saved = app.store.as_ref().unwrap().list().unwrap().notes;
-        assert!(saved.iter().any(|(n, _)| n.id.as_ref() == Some(&id)));
         for file in [path, other, damaged] {
             std::fs::remove_file(file).unwrap();
         }
-    }
-
-    #[test]
-    fn a_word_file_is_not_left_or_replaced_without_a_question() {
-        let path = word_file("<w:p><w:r><w:t>old</w:t></w:r></w:p>");
-        let mut app = crate::state::tests::app();
-        app.open_word(&path).unwrap();
-        typed(&mut app, "new ");
-        // Questions are answered with Cancel here.
-        assert!(!app.leave_word() && !app.switch_note(0) && app.word.is_some());
-        std::fs::write(&path, "of another program").unwrap();
-        assert!(!app.save_word());
-        assert_eq!(std::fs::read(&path).unwrap(), b"of another program");
-        // Without the file there is nothing to replace.
-        std::fs::remove_file(&path).unwrap();
-        assert!(app.save_word() && app.leave_word() && app.word.is_none());
-        app.open_word(&path).unwrap();
-        assert_eq!(text(&app), "new old");
-        std::fs::remove_file(&path).unwrap();
     }
 }

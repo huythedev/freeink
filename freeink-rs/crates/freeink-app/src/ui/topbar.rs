@@ -64,7 +64,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let text_width = ui
                     .painter()
                     .layout_no_wrap(
-                        app.current_note().title.clone(),
+                        app.library_note().title.clone(),
                         crate::ui::bold(17.),
                         Color32::WHITE,
                     )
@@ -72,26 +72,19 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .x;
                 let title_width =
                     (text_width + 4.).clamp(92., (ui.available_width() - 530.).clamp(92., 360.));
-                let mut title = app.current_note().title.clone();
+                let mut title = app.library_note().title.clone();
                 let title_resp = ui
                     .add(
                         egui::TextEdit::singleline(&mut title)
                             .char_limit(freeink_core::LIMITS.title)
                             .hint_text(app.t("Untitled note"))
-                            // The name of a Word file is that of the file.
-                            .interactive(app.word.is_none())
                             .frame(false)
                             .margin(vec2(0., 4.))
                             .font(crate::ui::bold(17.))
                             .desired_width(title_width),
                     )
-                    .on_hover_text(match &app.word {
-                        Some(word) => word.path.display().to_string(),
-                        None => app.t("Rename"),
-                    });
-                if app.word.is_some() {
-                    // Not to be changed here.
-                } else if title_resp.hovered() || title_resp.has_focus() {
+                    .on_hover_text(app.t("Rename"));
+                if title_resp.hovered() || title_resp.has_focus() {
                     ui.painter().hline(
                         title_resp.rect.x_range(),
                         title_resp.rect.bottom(),
@@ -100,18 +93,15 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 }
                 if title_resp.changed() {
                     // A pasted text may have more than one line.
-                    app.current_note_mut().title = title.lines().collect::<Vec<_>>().join(" ");
+                    app.notes[app.current_note_idx].title =
+                        title.lines().collect::<Vec<_>>().join(" ");
                     app.touch_current();
-                    app.export_modal.filename = doc_stem(&app.current_note().title);
+                    app.export_modal.filename = doc_stem(&app.library_note().title);
                 }
                 if title_resp.lost_focus() {
                     app.save_pending();
                 }
-                let link = app.current_link();
-                let file = match &app.word {
-                    Some(word) => Some((&word.path, word.dirty)),
-                    None => link.map(|l| (&l.path, l.dirty)),
-                };
+                let file = app.current_link().map(|l| (&l.path, l.dirty));
                 let (status, color) = if app.save_error.is_some() || app.store.is_err() {
                     ("Save failed", ui.visuals().error_fg_color)
                 } else if file.is_some_and(|(_, dirty)| dirty) {
@@ -347,9 +337,6 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             let keys = RichText::new(keys).color(muted(ui));
             ui.add(Button::new(text).shortcut_text(keys)).clicked()
         };
-        if app.word.is_some() {
-            return word_file_menu(app, ui, entry);
-        }
         let link_name = app
             .current_link()
             .and_then(|l| l.path.file_name())
@@ -363,7 +350,8 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.smart_save();
             ui.memory_mut(|m| m.close_popup());
         }
-        let copy_label = if link_name.is_some() {
+        let is_word = app.word.is_some();
+        let copy_label = if link_name.is_some() && !is_word {
             app.t("Save a copy as…")
         } else {
             app.t("Save to .freeink file…")
@@ -371,6 +359,10 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         if entry(ui, copy_label, "Shift+S") {
             let is_linked = link_name.is_some();
             app.save_as_freeink(!is_linked);
+            ui.memory_mut(|m| m.close_popup());
+        }
+        if is_word && entry(ui, app.t("Save as another Word file…"), "") {
+            app.save_as_word();
             ui.memory_mut(|m| m.close_popup());
         }
         if let Some(link) = app.current_link().cloned() {
@@ -404,44 +396,15 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.open_backup_dialog();
             ui.memory_mut(|m| m.close_popup());
         }
+        if is_word {
+            return; // Word prints it
+        }
         ui.separator();
         if entry(ui, app.t("Print…"), "P") {
             ui.memory_mut(|m| m.close_popup());
             app.print(ui.ctx());
         }
     });
-}
-
-/// What can be done with an open Word file.
-fn word_file_menu(
-    app: &mut FreeInkApp,
-    ui: &mut egui::Ui,
-    entry: impl Fn(&mut egui::Ui, String, &str) -> bool,
-) {
-    let mut action: Option<fn(&mut FreeInkApp)> = None;
-    if entry(ui, app.t("Save"), "S") {
-        action = Some(FreeInkApp::smart_save);
-    }
-    if entry(ui, app.t("Save as another Word file…"), "Shift+S") {
-        action = Some(FreeInkApp::save_word_as);
-    }
-    if entry(ui, app.t("Show in folder"), "") {
-        action = Some(|app| {
-            if let Some(word) = &app.word {
-                let _ = opener::reveal(&word.path);
-            }
-        });
-    }
-    ui.separator();
-    if entry(ui, app.t("Close the Word file"), "") {
-        action = Some(|app| {
-            app.leave_word();
-        });
-    }
-    if let Some(action) = action {
-        ui.memory_mut(|m| m.close_popup());
-        action(app);
-    }
 }
 
 fn history_buttons(app: &mut FreeInkApp, ui: &mut egui::Ui) {
@@ -508,7 +471,7 @@ mod tests {
             };
             let _ = ctx.run(input, |ctx| app.draw_workspace(ctx));
         }
-        let title = &app.current_note().title;
+        let title = &app.library_note().title;
         assert!(title.contains(" more words more"), "{title}");
         assert!(title.chars().count() <= freeink_core::LIMITS.title);
     }

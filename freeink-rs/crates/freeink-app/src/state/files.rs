@@ -3,13 +3,14 @@
 use freeink_core::{tr_fmt, Item, Note, Page, ValidatedBackup};
 use freeink_io::{
     import_docx_file, import_image_file, import_pdf_file, load_backup, load_freeink_file,
-    save_library_backup, save_note_file, IoError,
+    save_library_backup, save_note_file, write_atomic, IoError,
 };
 use freeink_word::WordError;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;
 
+use super::word::is_docx;
 use super::{doc_stem, new_id, now_ms, FreeInkApp, LinkedFile, OLD_LIBRARY};
 
 /// Tells whether a file is still the one that was read or written here. Its time does not: cloud
@@ -46,15 +47,16 @@ fn same_content(a: &Note, b: &Note) -> bool {
         });
         pages.collect()
     };
-    a.title == b.title && content(a) == content(b)
+    let same = match (&a.word, &b.word) {
+        (Some(a), Some(b)) => a.data == b.data,
+        (None, None) => content(a) == content(b),
+        _ => false,
+    };
+    a.title == b.title && same
 }
 
 impl FreeInkApp {
     pub fn smart_save(&mut self) {
-        if self.word.is_some() {
-            self.save_word();
-            return;
-        }
         self.commit_text_edit();
         self.persist_current_note();
         if let Some(id) = self.current_note().id.clone() {
@@ -82,13 +84,15 @@ impl FreeInkApp {
     fn save_linked(&mut self, id: &str, path: &Path) {
         let name = file_name(path);
         if self.reload_linked(path) {
-            let text =
-                "{file} was changed elsewhere, so this is its content now. Undo brings back your pages";
+            let text = match self.word {
+                None => "{file} was changed elsewhere, so this is its content now. Undo brings back your pages",
+                Some(_) => "{file} was changed elsewhere, so this is its content now",
+            };
             self.show_toast(self.tf(text, "file", name), None, None);
             return;
         }
         let saved = self.keep_other_version(id, path).and_then(|other| {
-            save_note_file(path, self.current_note()).map_err(|e| e.to_string())?;
+            self.write_file(path)?;
             Ok(other)
         });
         match saved {
@@ -109,6 +113,33 @@ impl FreeInkApp {
                 self.show_toast(message, Some(path.to_path_buf()), None);
             }
             Err(e) => self.show_toast(format!("Save failed: {e}"), None, None),
+        }
+    }
+
+    /// Writes the open note to a file, as the kind that its name tells.
+    fn write_file(&mut self, path: &Path) -> Result<(), String> {
+        self.keep_word().map_err(|e| e.to_string())?;
+        let note = self.library_note();
+        let file = note.word.as_ref().and_then(|w| w.data.as_ref());
+        match file.filter(|_| is_docx(path)) {
+            Some(file) => write_atomic(path, file).map_err(|e| {
+                let hint = self.t("If the file is open in Word, close it there first");
+                format!("{e}. {hint}")
+            }),
+            None => save_note_file(path, note).map_err(|e| e.to_string()),
+        }
+    }
+
+    /// What a linked file holds now, if it is one note.
+    fn read_linked(&self, path: &Path) -> Option<Note> {
+        if is_docx(path) {
+            let (mut note, _) = self.read_word(path).ok()?;
+            note.title.clone_from(&self.library_note().title); // the file knows none
+            return Some(note);
+        }
+        match load_freeink_file(path) {
+            Ok(ValidatedBackup::Note(note)) => Some(note),
+            _ => None,
         }
     }
 
@@ -141,11 +172,11 @@ impl FreeInkApp {
         if self.linked_files.get(id).is_some_and(|l| l.seen == now) {
             return Ok(None);
         }
-        let Ok(ValidatedBackup::Note(mut note)) = load_freeink_file(path) else {
+        let Some(mut note) = self.read_linked(path) else {
             let text = "The file holds something that FreeInk cannot read, so it was not replaced. Use {mod}+Shift+S to save to another file";
             return Err(self.tf(text, "mod", crate::ui::topbar::MOD));
         };
-        if same_content(&note, self.current_note()) {
+        if same_content(&note, self.library_note()) {
             return Ok(None);
         }
         note.id = Some(new_id());
@@ -163,28 +194,33 @@ impl FreeInkApp {
     }
 
     pub fn save_as_freeink(&mut self, link: bool) {
-        if self.word.is_some() {
-            return self.save_word_as();
-        }
-        self.commit_text_edit();
-        let default_name = format!("{}.freeink", doc_stem(&self.current_note().title));
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(&default_name)
-            .add_filter(self.t("FreeInk Notebook"), &["freeink"])
-            .save_file()
-        else {
-            return;
-        };
-        self.save_to(&path, link);
+        self.save_as(&self.t("FreeInk Notebook"), "freeink", link);
     }
 
-    fn save_to(&mut self, path: &Path, link: bool) {
+    /// The Word file goes on in the new one, as in Word.
+    pub fn save_as_word(&mut self) {
+        self.save_as("Word", "docx", true);
+    }
+
+    fn save_as(&mut self, kind: &str, ending: &str, link: bool) {
+        self.commit_text_edit();
+        let title = doc_stem(&self.library_note().title);
+        let path = rfd::FileDialog::new()
+            .set_file_name(format!("{title}.{ending}"))
+            .add_filter(kind, &[ending])
+            .save_file();
+        if let Some(path) = path {
+            self.save_to(&path, link);
+        }
+    }
+
+    pub(super) fn save_to(&mut self, path: &Path, link: bool) {
         let linked = self.current_link().map(|l| &l.path);
         if linked.is_some_and(|l| is_same_file(l, path)) {
             self.smart_save();
             return;
         }
-        match save_note_file(path, self.current_note()) {
+        match self.write_file(path) {
             Ok(()) => {
                 if link {
                     self.link_file(path);
@@ -234,7 +270,8 @@ impl FreeInkApp {
         self.back_up_to(&path);
     }
 
-    fn back_up_to(&mut self, path: &Path) {
+    pub(super) fn back_up_to(&mut self, path: &Path) {
+        self.save_pending();
         // One damaged note must not stop the others from being backed up.
         let notes: Vec<Note> = (0..self.notes.len())
             .filter_map(|i| self.complete_note(i).ok())
@@ -285,34 +322,16 @@ impl FreeInkApp {
             }
             return;
         }
+        if self.open_linked(path) {
+            return;
+        }
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if self.is_open_word(path) {
-            return;
-        }
         match ext.as_str() {
             "freeink" | "json" | "db" => {
-                let linked = |n: &Note| {
-                    let link = n.id.as_ref().and_then(|id| self.linked_files.get(id));
-                    link.is_some_and(|l| is_same_file(&l.path, path))
-                };
-                if let Some(idx) = self.notes.iter().position(linked) {
-                    if self.switch_note(idx) {
-                        self.reload_linked(path);
-                        let title = self.notes[idx].title.clone();
-                        self.show_toast(
-                            self.tf("Switched to open note \"{title}\"", "title", title),
-                            None,
-                            None,
-                        );
-                        return;
-                    }
-                    // The note in the library is damaged, but its file may be good.
-                    self.unlink(path);
-                }
                 // First, so that a change while the file is read is noticed later.
                 let seen = fingerprint(path).ok();
                 // The app makes copies of its library by itself.
@@ -367,7 +386,7 @@ impl FreeInkApp {
             "pdf" => self.import_pdf(path, ""),
             "docx" if !self.leave_word() => {}
             "docx" => match self
-                .open_word(path)
+                .add_word(path)
                 .map(|()| None)
                 .or_else(|error| match error {
                     // Then at least its text comes into a note.
@@ -376,7 +395,7 @@ impl FreeInkApp {
                     }
                     error => Err(IoError::Invalid(error.to_string())),
                 }) {
-                Ok(None) => {}
+                Ok(None) => self.show_toast(self.t("Word file opened as a note"), None, None),
                 Ok(Some((note, missing))) => {
                     self.add_note(note);
                     let without = "DOCX imported without {count} pictures that FreeInk cannot read";
@@ -398,6 +417,30 @@ impl FreeInkApp {
                 None,
             ),
         }
+    }
+
+    /// Goes to the note that is linked to this file. Returns false if there is none.
+    fn open_linked(&mut self, path: &Path) -> bool {
+        let linked = |n: &Note| {
+            let link = n.id.as_ref().and_then(|id| self.linked_files.get(id));
+            link.is_some_and(|l| is_same_file(&l.path, path))
+        };
+        let Some(idx) = self.notes.iter().position(linked) else {
+            return false;
+        };
+        if self.switch_note(idx) {
+            self.reload_linked(path);
+            let title = self.notes[idx].title.clone();
+            let text = "Switched to open note \"{title}\"";
+            self.show_toast(self.tf(text, "title", title), None, None);
+            return true;
+        }
+        if self.word.as_ref().is_some_and(|w| w.dirty) {
+            return true; // it could not be left
+        }
+        // The note in the library is damaged, but its file may be good.
+        self.unlink(path);
+        false
     }
 
     /// Try the password from the dialog.
@@ -436,21 +479,27 @@ impl FreeInkApp {
             return false;
         };
         let now = fingerprint(path).ok();
-        let link = self.linked_files.get_mut(&id);
-        let Some(link) = link.filter(|l| !l.dirty && l.seen != now) else {
+        let link = self.linked_files.get(&id);
+        if !link.is_some_and(|l| !l.dirty && l.seen != now) {
+            return false;
+        }
+        let Some(file) = self.read_linked(path) else {
             return false;
         };
-        let Ok(ValidatedBackup::Note(file)) = load_freeink_file(path) else {
-            return false;
-        };
-        link.seen = now;
-        if same_content(self.current_note(), &file) {
+        if let Some(link) = self.linked_files.get_mut(&id) {
+            link.seen = now;
+        }
+        if same_content(self.library_note(), &file) {
             return false;
         }
         self.push_history();
-        let note = self.current_note_mut();
-        (note.title, note.pages) = (file.title, file.pages);
+        let new_word = self.word.is_some() || file.word.is_some();
+        let note = &mut self.notes[self.current_note_idx];
+        (note.title, note.pages, note.word) = (file.title, file.pages, file.word);
         note.modified = now_ms();
+        if new_word {
+            self.open_note(self.current_note_idx);
+        }
         self.current_page_idx = self
             .current_page_idx
             .min(self.current_note().pages.len() - 1);

@@ -2,8 +2,8 @@ use crate::color::normalize_hex;
 use crate::hit::{ink_line, ink_reach, line_gap};
 use crate::image_tools::BoxRect;
 use crate::model::{
-    ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, PdfFiles, PdfPage, ShapeKind, LIMITS,
-    MAX_ITEM_SIZE, MAX_PAGE_H,
+    ErasureMask, Item, MaskPoint, Note, NoteFiles, Page, PageTemplate, PdfPage, ShapeKind,
+    WordFile, LIMITS, MAX_ITEM_SIZE, MAX_PAGE_H,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
@@ -430,13 +430,14 @@ struct RawFile<'a> {
     notes: Option<Vec<&'a RawValue>>,
     #[serde(borrow)]
     pages: Option<Vec<&'a RawValue>>,
+    word: Option<WordFile>,
 }
 
 fn parse<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, RuntimeError> {
     serde_json::from_str(json).map_err(|e| RuntimeError::Invalid(format!("Damaged file: {e}")))
 }
 
-fn read_note(raw: RawFile, pdfs: &PdfFiles) -> Result<Note, RuntimeError> {
+fn read_note(raw: RawFile, pdfs: &NoteFiles) -> Result<Note, RuntimeError> {
     let raw_pages = raw.pages.unwrap_or_default();
     if raw_pages.is_empty() {
         return Err(RuntimeError::Invalid("Invalid note: no pages".into()));
@@ -453,15 +454,22 @@ fn read_note(raw: RawFile, pdfs: &PdfFiles) -> Result<Note, RuntimeError> {
             .into_iter()
             .map(|page| validate_page(&parse(page.get())?))
             .collect::<Result<_, _>>()?,
+        word: raw.word,
         closed: None,
     };
-    note.set_pdf_files(pdfs);
-    check_pdfs(&note)?;
+    note.set_files(pdfs);
+    check_files(&note)?;
     Ok(note)
 }
 
 /// A page without its PDF would silently show an empty sheet.
-pub fn check_pdfs(note: &Note) -> Result<(), RuntimeError> {
+pub fn check_files(note: &Note) -> Result<(), RuntimeError> {
+    if note.word.as_ref().is_some_and(|w| w.data.is_none()) {
+        return Err(RuntimeError::Invalid(format!(
+            "The Word file of a note is missing: \"{}\"",
+            note.title
+        )));
+    }
     let lost = |p: &Page| p.pdf.as_ref().is_some_and(|pdf| pdf.data.is_none());
     match note.pages.iter().position(lost) {
         Some(i) => Err(RuntimeError::Invalid(format!(
@@ -476,7 +484,7 @@ pub fn check_pdfs(note: &Note) -> Result<(), RuntimeError> {
 /// Read and check the text of a `.freeink` file: one note, or a backup of many.
 pub fn parse_backup(json: &str) -> Result<ValidatedBackup, RuntimeError> {
     let mut file: RawFile = parse(json)?;
-    let mut pdfs = PdfFiles::new();
+    let mut pdfs = NoteFiles::new();
     for (id, raw) in file.pdfs.take().unwrap_or_default() {
         let data = BASE64.decode(parse::<&str>(raw.get())?);
         let data = data.map_err(|e| RuntimeError::Invalid(format!("Damaged PDF: {e}")))?;

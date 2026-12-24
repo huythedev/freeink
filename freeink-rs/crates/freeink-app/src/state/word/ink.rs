@@ -226,7 +226,7 @@ impl FreeInkApp {
         if let Some(word) = &mut self.word {
             word.note.pages[page].items.push(Arc::new(item));
             word.ink_due = Some(Instant::now() + INK_AFTER);
-            word.touch();
+            self.touch_word();
         }
     }
 
@@ -264,7 +264,7 @@ impl FreeInkApp {
         if let Some(text) = &mut word.text {
             text.move_places(|i, place| word.session.behind_letters(place, before[i]?).ok());
         }
-        word.touch();
+        self.touch_word();
         let Some((new, left_out)) = self.show_word_change(done) else {
             return;
         };

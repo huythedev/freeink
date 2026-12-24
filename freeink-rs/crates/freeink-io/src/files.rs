@@ -2,7 +2,7 @@ use crate::IoError;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use freeink_core::{
-    check_pdfs, fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note,
+    check_files, fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note,
     SingleNoteEnvelope, ValidatedBackup,
 };
 use image::codecs::jpeg::JpegEncoder;
@@ -91,8 +91,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), IoError> {
     Ok(())
 }
 
-fn pdfs_as_text(notes: &[Note]) -> BTreeMap<String, String> {
-    let files = notes.iter().flat_map(Note::pdf_files);
+fn files_as_text(notes: &[Note]) -> BTreeMap<String, String> {
+    let files = notes.iter().flat_map(Note::files);
     files
         .map(|(id, data)| (id, BASE64.encode(&*data)))
         .collect()
@@ -100,7 +100,7 @@ fn pdfs_as_text(notes: &[Note]) -> BTreeMap<String, String> {
 
 /// Whether the note would open again from a file.
 fn check_note(note: &Note) -> Result<(), IoError> {
-    check_pdfs(note)?;
+    check_files(note)?;
     for page in &note.pages {
         validate_page(&serde_json::to_value(page)?)?;
     }
@@ -144,7 +144,7 @@ pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
         app: "FreeInk".into(),
         version: 2,
         exported: iso_timestamp(),
-        pdfs: pdfs_as_text(std::slice::from_ref(note)),
+        pdfs: files_as_text(std::slice::from_ref(note)),
         note: note.clone(),
     };
     write_file(path, &envelope)
@@ -158,7 +158,7 @@ pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<usize, IoError
         version: 2,
         kind: "library-backup".into(),
         exported: iso_timestamp(),
-        pdfs: pdfs_as_text(&notes),
+        pdfs: files_as_text(&notes),
         notes,
     };
     write_file(path, &envelope)?;

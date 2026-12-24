@@ -104,7 +104,7 @@ pub struct FreeInkApp {
     pub notes: Vec<Note>,
     pub current_note_idx: usize,
     pub current_page_idx: usize,
-    /// Shown instead of the current note while it is open.
+    /// The Word file of the open note, if it is one.
     pub word: Option<WordDoc>,
     pub linked_files: HashMap<String, LinkedFile>,
     pub history: HistoryStack,
@@ -447,7 +447,7 @@ impl FreeInkApp {
         }
         let crashed = app.pass_over_crash(&mut current_note_idx);
         app.activate_note(current_note_idx);
-        app.open_unsaved_word();
+        app.take_over_word_copies();
         for file in startup_files {
             app.import_path(&file);
         }
@@ -500,12 +500,17 @@ impl FreeInkApp {
         tr_fmt(self.lang, key, &[(name, &value.to_string())])
     }
 
-    /// The open note, or the pages of the open Word file.
+    /// The open note as it is in the library: that of a Word file has blank pages.
+    pub fn library_note(&self) -> &Note {
+        &self.notes[self.current_note_idx.min(self.notes.len() - 1)]
+    }
+
+    /// The open note. That of a Word file has the pages of the file, but no title.
     pub fn current_note(&self) -> &Note {
         if let Some(word) = &self.word {
             return &word.note;
         }
-        &self.notes[self.current_note_idx.min(self.notes.len() - 1)]
+        self.library_note()
     }
 
     pub fn current_note_mut(&mut self) -> &mut Note {

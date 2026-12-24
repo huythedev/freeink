@@ -1398,7 +1398,7 @@ fn pdfs_are_stored_once_and_travel_in_freeink_files() {
     // Saving a closed note keeps its PDF, but its file would lack it.
     store.save_note(&closed, None).unwrap();
     assert!(save_note_file(&path, &closed).is_err());
-    store.load_pdfs(&mut closed).unwrap();
+    store.load_files(&mut closed).unwrap();
     assert_eq!(closed.pages, note.pages);
 
     save_library_backup(&path, &[closed.clone(), closed]).unwrap();
@@ -1413,9 +1413,9 @@ fn pdfs_are_stored_once_and_travel_in_freeink_files() {
     let lost = |id: &str| {
         let mut n = Note::new(id.into(), "x", PageTemplate::Blank, 1);
         n.pages[0].pdf = notes[0].pages[0].pdf.clone();
-        n.set_pdf_files(&Default::default());
-        store.load_pdfs(&mut n).unwrap();
-        n.pdf_files().is_empty()
+        n.set_files(&Default::default());
+        store.load_files(&mut n).unwrap();
+        n.files().is_empty()
     };
     assert!(!lost(&id));
     note.pages = vec![Page::new(PageTemplate::Blank)];

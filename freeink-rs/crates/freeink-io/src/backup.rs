@@ -325,7 +325,7 @@ fn is_one_of(error: &IoError, codes: &[ErrorCode]) -> bool {
 pub fn load_backup(path: &Path) -> Result<(Vec<Note>, usize), IoError> {
     let store = NotebookStore::open_read_only(path)?;
     let library = store.load_all()?;
-    let whole = |(mut note, _)| store.load_pdfs(&mut note).map(|()| note);
+    let whole = |(mut note, _)| store.load_files(&mut note).map(|()| note);
     let (notes, left_out) = good_notes(library.notes.into_iter().map(whole))?;
     Ok((notes, left_out + library.skipped))
 }

@@ -6,7 +6,7 @@ use freeink_io::IoError;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use super::{new_id, now_ms, FreeInkApp};
+use super::{new_id, now_ms, FreeInkApp, PageView, WordDoc};
 
 /// The note that is about to be shown for the first time.
 const OPENING: &str = "opening_note_id";
@@ -100,7 +100,7 @@ impl FreeInkApp {
         }
     }
 
-    /// Record an edit. `autosave` writes it 1 s after the last one, or 10 s after the first.
+    /// Record an edit. `autosave` writes it after a pause, or some time after the first one.
     pub fn touch_note(&mut self, id: &str) {
         if let Some(n) = self.notes.iter_mut().find(|n| n.id.as_deref() == Some(id)) {
             n.modified = now_ms();
@@ -112,9 +112,16 @@ impl FreeInkApp {
             text.link_was_saved = false; // something else changed
         }
         self.unsaved.insert(id.to_string());
+        // A Word file is always written as a whole.
+        let (pause, at_last) = if self.word.is_some() {
+            (5, 60)
+        } else {
+            (1, 10)
+        };
         let now = Instant::now();
         let since = *self.unsaved_since.get_or_insert(now);
-        self.save_due = Some((now + Duration::from_secs(1)).min(since + Duration::from_secs(10)));
+        let due = now + Duration::from_secs(pause);
+        self.save_due = Some(due.min(since + Duration::from_secs(at_last)));
     }
 
     /// Write recent edits once the user pauses, so saving never interrupts writing.
@@ -151,6 +158,7 @@ impl FreeInkApp {
 
     /// Write every unsaved note, including ones whose earlier save failed.
     pub fn save_pending(&mut self) {
+        let mut error = self.keep_word().err().map(|e| e.to_string());
         let links = self.linked_files.iter();
         let changed: Vec<_> = links.filter(|(_, l)| l.dirty).map(|(id, _)| id).collect();
         if let (Ok(st), Ok(json)) = (&self.store, serde_json::to_string(&changed)) {
@@ -169,7 +177,6 @@ impl FreeInkApp {
             text.write_to(&mut note.pages[self.current_page_idx].items);
             note
         });
-        let mut error = None;
         for note in &self.notes {
             let Some(id) = note.id.as_deref().filter(|id| self.unsaved.contains(*id)) else {
                 continue;
@@ -219,7 +226,6 @@ impl FreeInkApp {
         if idx >= self.notes.len() || !self.leave_word() {
             return false;
         }
-        self.finish_edits();
         idx == self.current_note_idx || self.open_note(idx)
     }
 
@@ -245,13 +251,44 @@ impl FreeInkApp {
     }
 
     /// Returns false, and changes nothing, if the note cannot be read.
-    fn open_note(&mut self, idx: usize) -> bool {
-        if let Ok(st) = &self.store {
-            if let Err(e) = st.open_note(&mut self.notes[idx]) {
+    pub(super) fn open_note(&mut self, idx: usize) -> bool {
+        match self.read_note(idx) {
+            Ok(word) => self.show_note(idx, word),
+            Err(e) => {
                 let title = &self.notes[idx].title;
                 self.show_toast(format!("{title}: {e}"), None, None);
                 return false;
             }
+        }
+        true
+    }
+
+    /// Reads what is not in memory of a note, and its Word file.
+    fn read_note(&mut self, idx: usize) -> Result<Option<WordDoc>, String> {
+        let note = &mut self.notes[idx];
+        if let Ok(st) = &self.store {
+            st.open_note(note).map_err(|e| e.to_string())?;
+        }
+        let Some(word) = &note.word else {
+            return Ok(None);
+        };
+        let (id, file) = (note.id.clone(), word.data.clone());
+        let file = file.ok_or("This note is damaged. It stays untouched in the library.")?;
+        // If this ends the app, the next start passes over it.
+        if let (Ok(st), Some(id)) = (&self.store, &id) {
+            let _ = st.set_meta(OPENING, id);
+        }
+        let word = self.open_word(id, &file).map_err(|e| e.to_string());
+        self.forget_opening();
+        word.map(Some)
+    }
+
+    /// Shows a note that is in memory, and closes the others.
+    pub(super) fn show_note(&mut self, idx: usize, word: Option<WordDoc>) {
+        // No picture of the pages of a file may stay.
+        let other_pages = self.word.is_some() || word.is_some();
+        self.word = word;
+        if let Ok(st) = &self.store {
             for (i, note) in self.notes.iter_mut().enumerate() {
                 let saved = note.id.as_ref().is_none_or(|id| !self.unsaved.contains(id));
                 if i != idx && saved && !note.pages.is_empty() {
@@ -270,8 +307,21 @@ impl FreeInkApp {
             let _ = st.set_meta("current_note_id", id);
         }
         self.rebuild_all_pages();
+        for view in self.views.values_mut().filter(|_| other_pages) {
+            *view = PageView::new(view.surface.scale);
+        }
         self.learn_linked_version();
-        true
+    }
+
+    /// Finishes and saves everything before another note is opened. Returns false if the open
+    /// Word file has edits that cannot be written: then it must stay open.
+    pub fn leave_word(&mut self) -> bool {
+        self.finish_edits();
+        let lost = self.word.as_ref().is_some_and(|w| w.dirty);
+        if let Some(e) = self.save_error.as_ref().filter(|_| lost) {
+            self.show_toast(format!("{}: {e}", self.t("Save failed")), None, None);
+        }
+        !lost
     }
 
     /// Call this before every frame, and before a note that was just opened is drawn. The library remembers a note from before its first frame
@@ -328,8 +378,7 @@ impl FreeInkApp {
     }
 
     pub fn delete_note(&mut self, idx: usize) {
-        // Only the note behind the Word file would come to its place.
-        if idx >= self.notes.len() || (idx == self.current_note_idx && !self.leave_word()) {
+        if idx >= self.notes.len() {
             return;
         }
         self.finish_edits();
@@ -358,9 +407,6 @@ impl FreeInkApp {
     pub fn may_close(&mut self, ctx: &egui::Context) -> bool {
         if self.drawing.is_some() {
             self.finish_gesture(ctx);
-        }
-        if !self.leave_word() {
-            return false;
         }
         self.commit_text_edit();
         self.save_pending();

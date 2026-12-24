@@ -16,11 +16,12 @@ pub use hit::{
 pub use i18n::{tr, tr_fmt, tr_message, Language};
 pub use image_tools::{place_image, resize_box, transform_image, BoxRect, ResizeHandle};
 pub use model::{
-    ErasureMask, Item, LibraryBackupEnvelope, Limits, MaskPoint, Note, Page, PageTemplate,
-    PdfFiles, PdfPage, ShapeKind, SingleNoteEnvelope, LIMITS, MAX_PAGE_H, PAGE_H, PAGE_W,
+    ErasureMask, Item, LibraryBackupEnvelope, Limits, MaskPoint, Note, NoteFiles, Page,
+    PageTemplate, PdfPage, ShapeKind, SingleNoteEnvelope, WordFile, LIMITS, MAX_PAGE_H, PAGE_H,
+    PAGE_W,
 };
 pub use runtime::{
-    check_pdfs, erase_items, fitted_image, parse_backup, parse_page_range, stroke_bounds,
+    check_files, erase_items, fitted_image, parse_backup, parse_page_range, stroke_bounds,
     translate_erasures, validate_page, RuntimeError, ValidatedBackup,
 };
 pub use split::{cut_ink, shape_stroke, split_ink};
