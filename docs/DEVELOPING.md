@@ -32,7 +32,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [freeink-input](../freeink-rs/crates/freeink-input/src/) | Pointer events, pen history, pressure and palm handling |
 | [freeink-ink](../freeink-rs/crates/freeink-ink/src/) | The shape of a stroke: `smooth.rs` steadies the points, `ribbon.rs` gives them width and ends |
 | [freeink-core](../freeink-rs/crates/freeink-core/src/) | Notes, history, selection geometry, stroke splitting, validation and EN/VI strings |
-| [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress, plus text, PDF pages and image export |
+| [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress and draws only the items that changed since the last time, plus text, PDF pages and image export |
 | [freeink-io](../freeink-rs/crates/freeink-io/src/) | SQLite, editable files, image import, Word import for files that `freeink-word` cannot edit, PDF import and vector export |
 | [freeink-word](../freeink-rs/crates/freeink-word/src/) | A Word file that is edited in place: `session.rs` opens and saves it, `story/rewrite.rs` puts changed text back into its XML, `typing.rs` and `caret.rs` edit, `ink.rs`, `object.rs` and `drawing.rs` are its ink, `view.rs` lays out the pages and `painter.rs` draws them on a thread of its own |
 

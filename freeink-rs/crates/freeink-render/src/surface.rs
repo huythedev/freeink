@@ -8,6 +8,9 @@ use crate::page_pixels;
 use crate::resources::RenderResources;
 use freeink_core::{stroke_bounds, BoxRect, Item, Page, PageTemplate, PAGE_H, PAGE_W};
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Instant;
 use tiny_skia::{BlendMode, Pixmap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +106,33 @@ pub struct WetDrySurface {
     wet_blend: BlendMode,
     pub scale: f32,
     pub last_wet_dirty: Option<DirtyRect>,
+    /// What is in `dry`, unless a better picture of the PDF is on its way.
+    shown: Option<Page>,
+}
+
+/// What a picture of a page still needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    Nothing,
+    /// The PDF behind the page is still being drawn.
+    Pdf,
+    /// There was no time for all items.
+    Items,
+}
+
+fn union(a: Option<DirtyRect>, b: Option<DirtyRect>) -> Option<DirtyRect> {
+    a.into_iter().chain(b).reduce(DirtyRect::union)
+}
+
+/// The items that are only in one of these lists, or all if they changed their order.
+fn changed_items<'a>(old: &'a [Arc<Item>], new: &'a [Arc<Item>]) -> Vec<&'a Arc<Item>> {
+    let set = |items: &[Arc<Item>]| items.iter().map(Arc::as_ptr).collect::<HashSet<_>>();
+    let (was, is) = (set(old), set(new));
+    let kept = |it: &&Arc<Item>| was.contains(&Arc::as_ptr(it)) && is.contains(&Arc::as_ptr(it));
+    let order = |items: &'a [Arc<Item>]| items.iter().filter(kept).map(Arc::as_ptr);
+    let same_order = order(old).eq(order(new));
+    let all = old.iter().chain(new);
+    all.filter(|it| !same_order || !kept(it)).collect()
 }
 
 impl WetDrySurface {
@@ -119,6 +149,7 @@ impl WetDrySurface {
             wet_blend: BlendMode::SourceOver,
             scale: s,
             last_wet_dirty: None,
+            shown: None,
         }
     }
 
@@ -134,6 +165,7 @@ impl WetDrySurface {
     /// Take a page that was drawn elsewhere: opaque pixels, `width` in a row. What is missing
     /// stays white.
     pub fn show_pixels(&mut self, width: u32, pixels: &[u8]) {
+        self.shown = None;
         self.dry.fill(tiny_skia::Color::WHITE);
         let rows = self.dry.width() as usize * 4;
         let given = width.max(1) as usize * 4;
@@ -146,43 +178,96 @@ impl WetDrySurface {
     }
 
     /// Draw items above what is there.
-    pub fn draw_over(&mut self, items: &[std::sync::Arc<Item>]) {
+    pub fn draw_over(&mut self, items: &[Arc<Item>]) {
         for item in items {
             draw_item(&mut self.dry, item, PageTemplate::Blank, self.scale);
         }
     }
 
-    /// Returns false when the PDF behind the page is still being drawn: rebuild again then.
-    /// `wait` draws it at once instead.
-    pub fn rebuild_dry(
+    /// Draws the whole page. `wait` also waits for the PDF behind it.
+    pub fn rebuild_dry(&mut self, page: &Page, resources: &mut RenderResources, wait: bool) {
+        self.shown = None;
+        self.update(page, resources, wait, None);
+    }
+
+    /// Brings the picture up to date. On a full page, drawing only what is different from the last
+    /// time is many times faster. Stops at `until`, and goes on there when it is called again.
+    /// Returns the part to update on screen, and what is missing.
+    pub fn update(
         &mut self,
         page: &Page,
         resources: &mut RenderResources,
         wait: bool,
-    ) -> bool {
-        let done = draw_page_background(&mut self.dry, page, self.scale, resources, wait);
-        for item in &page.items {
-            draw_item_with_resources(
-                &mut self.dry,
-                item,
-                page.template,
-                self.scale,
-                Some(resources),
-            );
+        until: Option<Instant>,
+    ) -> (Option<DirtyRect>, Missing) {
+        let mut part = self.clear_wet();
+        let mut missing = Missing::Nothing;
+        let same_paper = |old: &Page| (old.template, &old.pdf) == (page.template, &page.pdf);
+        let mut drawn = 0;
+        if let Some(old) = self.shown.take().filter(same_paper) {
+            let mut both = old.items.iter().zip(&page.items);
+            if old.items.len() <= page.items.len() && both.all(|(a, b)| Arc::ptr_eq(a, b)) {
+                drawn = old.items.len(); // the rest comes on top
+            } else {
+                let changed = changed_items(&old.items, &page.items);
+                let rect = |it: &Arc<Item>| item_rect(it, self.scale, &self.dry, Some(resources));
+                let rects: Vec<_> = changed.into_iter().filter_map(rect).collect();
+                let changed = rects.into_iter().reduce(DirtyRect::union);
+                if changed.is_none_or(|part| self.rebuild_part(page, part, resources, wait)) {
+                    self.shown = Some(page.clone());
+                    return (union(part, changed), missing);
+                }
+                part = Some(self.full_rect());
+                missing = self.draw_background(page, resources, wait);
+            }
+        } else {
+            part = Some(self.full_rect());
+            missing = self.draw_background(page, resources, wait);
         }
-        self.clear_wet();
-        done
+        for item in &page.items[drawn..] {
+            if missing == Missing::Nothing && until.is_some_and(|until| Instant::now() > until) {
+                missing = Missing::Items;
+                break;
+            }
+            let (template, scale) = (page.template, self.scale);
+            draw_item_with_resources(&mut self.dry, item, template, scale, Some(resources));
+            part = union(part, item_rect(item, scale, &self.dry, Some(resources)));
+            drawn += 1;
+        }
+        if missing != Missing::Pdf {
+            let mut shown = page.clone();
+            shown.items.truncate(drawn);
+            self.shown = Some(shown);
+        }
+        (part, missing)
     }
 
-    pub fn rect_around(&self, bounds: BoxRect) -> Option<DirtyRect> {
-        DirtyRect::around(bounds, self.scale, &self.dry)
+    fn draw_background(
+        &mut self,
+        page: &Page,
+        resources: &mut RenderResources,
+        wait: bool,
+    ) -> Missing {
+        match draw_page_background(&mut self.dry, page, self.scale, resources, wait) {
+            true => Missing::Nothing,
+            false => Missing::Pdf,
+        }
     }
 
-    /// Draw a part of the page again, with only the items that reach into it.
-    pub fn rebuild_part(&mut self, page: &Page, part: DirtyRect, resources: &mut RenderResources) {
+    /// Draw a part of the page again, with only the items that reach into it. Does nothing and
+    /// returns false when the PDF behind the page is not ready.
+    fn rebuild_part(
+        &mut self,
+        page: &Page,
+        part: DirtyRect,
+        resources: &mut RenderResources,
+        wait: bool,
+    ) -> bool {
         let (w, h) = (self.dry.width(), self.dry.height());
         let mut fresh = Pixmap::new(w, h).expect("allocate dry pixmap");
-        draw_page_background(&mut fresh, page, self.scale, resources, true);
+        if !draw_page_background(&mut fresh, page, self.scale, resources, wait) {
+            return false;
+        }
         for item in &page.items {
             let rect = item_rect(item, self.scale, &fresh, Some(resources));
             if rect.is_some_and(|r| r.meets(part)) {
@@ -201,6 +286,7 @@ impl WetDrySurface {
             let row = start..start + part.w as usize * 4;
             self.dry.data_mut()[row.clone()].copy_from_slice(&fresh.data()[row]);
         }
+        true
     }
 
     fn clear_rect_bytes(pixmap: &mut Pixmap, rect: DirtyRect) {
@@ -287,19 +373,17 @@ impl WetDrySurface {
             stroke_rect(points, style.width, style.tool, self.scale, wet)
         };
         self.last_wet_dirty = next;
-        match (prev, next) {
-            (Some(a), Some(b)) => Some(a.union(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        }
+        union(prev, next)
     }
 
     /// The stroke is done: draw it with the finished items.
-    pub fn commit_stroke(&mut self, item: &Item, template: PageTemplate) -> Option<DirtyRect> {
+    pub fn commit_stroke(&mut self, item: &Arc<Item>, template: PageTemplate) -> Option<DirtyRect> {
         draw_item(&mut self.dry, item, template, self.scale);
+        if let Some(shown) = &mut self.shown {
+            shown.items.push(item.clone());
+        }
         let wet_dirty = self.clear_wet();
-        let item_dirty = match item {
+        let item_dirty = match &**item {
             Item::Stroke {
                 points,
                 width,
@@ -308,12 +392,7 @@ impl WetDrySurface {
             } => stroke_rect(points, *width, *tool, self.scale, &self.dry),
             _ => item_rect(item, self.scale, &self.dry, None),
         };
-        match (wet_dirty, item_dirty) {
-            (Some(a), Some(b)) => Some(a.union(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        }
+        union(wet_dirty, item_dirty)
     }
 
     pub fn clear_wet(&mut self) -> Option<DirtyRect> {

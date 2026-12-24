@@ -1,8 +1,9 @@
 //! The pages on screen: their pictures, scrolling and zoom.
 
 use eframe::egui::{self, TextureHandle, Vec2};
-use freeink_core::{BoxRect, Item, PAGE_W};
-use freeink_render::{DirtyRect, WetDrySurface};
+use freeink_core::{Item, PAGE_W};
+use freeink_render::{DirtyRect, Missing, WetDrySurface};
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,7 +13,7 @@ pub struct PageView {
     pub surface: WetDrySurface,
     pub texture: Option<TextureHandle>,
     pub(super) stale: bool,
-    /// The only part that changed, when the rest of the page is not stale.
+    /// The part of a Word page that ink was added to, which is not on screen yet.
     pub(super) changed: Option<DirtyRect>,
     /// The PDF behind the page is still being drawn.
     pub waiting: bool,
@@ -57,24 +58,10 @@ pub const PAGE_MARGIN: f32 = 22.0;
 const PAGE_GAP: f32 = 24.0;
 
 impl FreeInkApp {
-    /// Redraw the current page before it is next shown.
+    /// Bring the current page up to date before it is next shown.
     pub fn rebuild_page(&mut self) {
         if let Some(view) = self.views.get_mut(&self.current_page_idx) {
             view.stale = true;
-        }
-    }
-
-    /// Redraw only what is around `bounds`: on a full page this is many times faster.
-    pub fn rebuild_around(&mut self, bounds: BoxRect) {
-        if self.word.is_some() {
-            return self.rebuild_page(); // the engine draws whole pages
-        }
-        if let Some(view) = self.views.get_mut(&self.current_page_idx) {
-            let part = view.surface.rect_around(bounds);
-            view.changed = match (view.changed, part) {
-                (Some(a), Some(b)) => Some(a.union(b)),
-                (a, b) => a.or(b),
-            };
         }
     }
 
@@ -103,6 +90,21 @@ impl FreeInkApp {
 
     /// Render the page if needed. Returns whether it had to.
     pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
+        self.prepare_page_until(ctx, idx, None)
+    }
+
+    /// For a page that is not in view yet: works on it only for a moment, or scrolling would
+    /// stop at every full page.
+    pub fn prepare_spare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
+        self.prepare_page_until(ctx, idx, Some(Instant::now() + Duration::from_millis(4)))
+    }
+
+    fn prepare_page_until(
+        &mut self,
+        ctx: &egui::Context,
+        idx: usize,
+        until: Option<Instant>,
+    ) -> bool {
         if self.word.is_some() {
             return self.prepare_word_page(ctx, idx);
         }
@@ -113,15 +115,7 @@ impl FreeInkApp {
             .views
             .entry(idx)
             .or_insert_with(|| PageView::new(scale));
-        let changed = view.changed.take();
-        if !view.stale && view.surface.scale == scale && !view.waiting {
-            if let Some(part) = changed {
-                view.surface.rebuild_part(page, part, &mut self.resources);
-                view.upload(ctx, part);
-                return true;
-            }
-        }
-        if !view.stale && changed.is_none() {
+        if !view.stale {
             if view.surface.scale == scale {
                 return false;
             }
@@ -136,18 +130,21 @@ impl FreeInkApp {
         // What is being moved or typed is shown above the page.
         let dragged = self.drag.as_ref().is_some_and(|d| d.moved);
         let typed = self.text_edit.as_ref().map(|t| t.item_id.as_str());
+        let mut page = Cow::Borrowed(page);
         if idx == self.current_page_idx && (dragged || typed.is_some()) {
-            let mut rest = page.clone();
-            rest.items.retain(|it| {
+            page.to_mut().items.retain(|it| {
                 !(dragged && is_selected(&self.selection, it))
                     && (typed.is_none() || it.id() != typed)
             });
-            view.waiting = !view.surface.rebuild_dry(&rest, &mut self.resources, wait);
-        } else {
-            view.waiting = !view.surface.rebuild_dry(page, &mut self.resources, wait);
         }
-        view.upload(ctx, view.surface.full_rect());
-        view.stale = false;
+        let (part, missing) = view.surface.update(&page, &mut self.resources, wait, until);
+        view.stale = missing == Missing::Items;
+        view.waiting = missing == Missing::Pdf;
+        if view.texture.is_none() && !view.stale {
+            view.upload(ctx, view.surface.full_rect());
+        } else if let (Some(part), Some(_)) = (part, &view.texture) {
+            view.upload(ctx, part);
+        }
         true
     }
 

@@ -185,6 +185,7 @@ impl FreeInkApp {
 
     /// Put what was just drawn on the page.
     fn add_drawn(&mut self, ctx: &egui::Context, item: Item) {
+        let item = Arc::new(item);
         let tpl = self.current_page().template;
         if let Some(view) = self.views.get_mut(&self.current_page_idx) {
             if let Some(rect) = view.surface.commit_stroke(&item, tpl) {
@@ -195,7 +196,7 @@ impl FreeInkApp {
             return self.add_word_ink(item);
         }
         self.push_history();
-        self.current_page_mut().items.push(Arc::new(item));
+        self.current_page_mut().items.push(item);
         self.mark_changed();
     }
 

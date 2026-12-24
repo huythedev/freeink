@@ -479,7 +479,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             }
             // One spare page per frame, and never while the pen is down.
             if !resp.is_pointer_button_down_on()
-                && near.into_iter().any(|i| app.prepare_page(ctx, i))
+                && near.into_iter().any(|i| app.prepare_spare_page(ctx, i))
             {
                 ctx.request_repaint();
             }

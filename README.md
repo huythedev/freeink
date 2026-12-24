@@ -14,7 +14,7 @@ Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-sourc
 
 ## Get started with [FreeInk 1.8.0](https://github.com/huythedev/freeink/releases/tag/v1.8.0)
 
-On Windows 10/11 x64, run the installer. To use FreeInk without installing it, open the [portable EXE](https://github.com/huythedev/freeink/releases/download/v1.8.0/FreeInk-1.8.0-rust-windows-x64.exe). On a Mac with Apple silicon, install the PKG. The current downloads are [unsigned](docs/CODE-SIGNING.md).
+On Windows 10/11 x64, run the installer. To use FreeInk without installing it, open the [portable EXE](https://github.com/huythedev/freeink/releases/download/v1.8.0/FreeInk-1.8.0-rust-windows-x64.exe). On a Mac with Apple silicon, install the PKG. The current downloads are [unsigned](docs/CODE-SIGNING.md). In the app, press **?** at the lower left for a short tour of its features.
 
 Already using FreeInk? [Move your notes from an older version](https://huythedev.com/freeink/upgrade.html) or [see what changed](https://huythedev.com/freeink/changelog.html).
 

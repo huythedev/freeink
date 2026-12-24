@@ -20,7 +20,7 @@ pub use draw::{
 pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures, PROTECTED};
 pub use picture::{strokes_png, strokes_svg};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
-pub use surface::{DirtyRect, WetDrySurface};
+pub use surface::{DirtyRect, Missing, WetDrySurface};
 
 use freeink_core::{Item, Page, PageTemplate, PAGE_W};
 use image::{ColorType, ImageFormat};

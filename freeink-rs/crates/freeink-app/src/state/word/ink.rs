@@ -217,14 +217,14 @@ impl WordDoc {
 
 impl FreeInkApp {
     /// Adds a line to the current page of the Word file. It is shown already.
-    pub fn add_word_ink(&mut self, item: Item) {
+    pub fn add_word_ink(&mut self, item: Arc<Item>) {
         let page = self.current_page_idx;
         let word = self.word.as_ref();
         if word.is_some_and(|w| w.ink_due.is_some() && !w.is_changed(page)) {
             self.write_drawn_ink(); // on another page
         }
         if let Some(word) = &mut self.word {
-            word.note.pages[page].items.push(Arc::new(item));
+            word.note.pages[page].items.push(item);
             word.ink_due = Some(Instant::now() + INK_AFTER);
             self.touch_word();
         }

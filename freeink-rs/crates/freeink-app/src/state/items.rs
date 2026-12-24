@@ -2,10 +2,10 @@
 
 use eframe::egui::{Rect, TextureHandle};
 use freeink_core::{
-    hit_item, ink_distance, item_bounds, move_item, resize_box, split_ink, stroke_bounds, BoxRect,
-    ErasureMask, Item, ResizeHandle,
+    hit_item, ink_distance, item_bounds, move_item, resize_box, split_ink, BoxRect, ErasureMask,
+    Item, ResizeHandle,
 };
-use freeink_ink::{InkTool, RawSample};
+use freeink_ink::RawSample;
 use freeink_io::ImportedImage;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -185,16 +185,16 @@ impl FreeInkApp {
         if self.before_erasing.is_none() {
             self.before_erasing = Some(self.snapshot());
         }
-        let gone = self.current_page_mut().items.remove(idx);
+        self.current_page_mut().items.remove(idx);
         self.mark_changed();
-        self.rebuild_around(self.bounds(&gone));
+        self.rebuild_page();
     }
 
     /// Cut the `touched` lines where the pixel eraser went through them. The page looks the
     /// same, but its parts can now be taken one by one.
     pub fn part_ink(&mut self, touched: impl Fn(&Self, &Item) -> bool) {
         let mut items = Vec::new();
-        let mut parted = Vec::new();
+        let mut parted = false;
         for it in &self.current_page().items {
             let erased = !it.erasures().is_empty() && touched(self, it);
             let parts = match &self.word {
@@ -203,17 +203,15 @@ impl FreeInkApp {
             };
             match parts {
                 Some(parts) => {
-                    parted.push(self.bounds(it));
+                    parted = true;
                     items.extend(parts.into_iter().map(Arc::new));
                 }
                 None => items.push(it.clone()),
             }
         }
-        if !parted.is_empty() {
+        if parted {
             self.current_page_mut().items = items;
-        }
-        for bounds in parted {
-            self.rebuild_around(bounds); // the ends may look a little different
+            self.rebuild_page(); // the ends may look a little different
         }
     }
 
@@ -221,7 +219,6 @@ impl FreeInkApp {
         if pts.is_empty() {
             return;
         }
-        let area = stroke_bounds(&pts, self.eraser_width, InkTool::Pen);
         let mask = ErasureMask {
             width: self.eraser_width,
             points: pts
@@ -239,7 +236,7 @@ impl FreeInkApp {
             self.current_page_mut().items = items;
             self.part_ink(|_, it| it.erasures().last() == Some(&mask));
             self.mark_changed();
-            self.rebuild_around(area);
+            self.rebuild_page();
         }
     }
 

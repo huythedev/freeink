@@ -2,7 +2,7 @@ use freeink_core::{split_ink, ErasureMask, Item, MaskPoint, Page, PageTemplate, 
 use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
 use freeink_render::{
     draw_item, draw_paper_template, draw_stroke_on_pixmap, render_page_export, ExportBackground,
-    ExportImageFormat, RenderResources, WetDrySurface,
+    ExportImageFormat, Missing, RenderResources, WetDrySurface,
 };
 use tiny_skia::Pixmap;
 
@@ -133,7 +133,9 @@ fn wet_dry_surface_tracks_tight_dirty_rect_and_clears_on_commit() {
         cut: [0.0; 2],
         erasures: Vec::new(),
     };
-    let committed = surface.commit_stroke(&item, PageTemplate::Ruled).unwrap();
+    let committed = surface
+        .commit_stroke(&item.clone().into(), PageTemplate::Ruled)
+        .unwrap();
     assert!(committed.w > 0 && committed.h > 0);
     assert!(surface.last_wet_dirty.is_none());
 }
@@ -172,7 +174,7 @@ fn ink_looks_the_same_before_and_after_the_pen_lifts() {
             };
             surface.paint_wet(points, style, "#f0a829", template);
             let wet = surface.composite_rgba_patch(surface.full_rect());
-            surface.commit_stroke(&item, template);
+            surface.commit_stroke(&item.clone().into(), template);
             let dry = surface.composite_rgba_patch(surface.full_rect());
             let diff = wet.iter().zip(&dry).map(|(a, b)| a.abs_diff(*b)).max();
             assert!(diff.unwrap() <= 2, "{tool:?} on {template:?}: {diff:?}");
@@ -491,16 +493,41 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
         let mut part = WetDrySurface::new(scale);
         part.rebuild_dry(&page, &mut resources, true);
         let before = part.dry.clone();
-        let gone = page.items.remove(1);
-        let Item::Stroke { points, .. } = &*gone else {
-            unreachable!()
+        let full = part.full_rect();
+        assert_eq!(
+            part.update(&page, &mut resources, true, None),
+            (None, Missing::Nothing)
+        );
+        let mut check = |page: &Page, is_part: bool| {
+            let (rect, missing) = part.update(page, &mut resources, true, None);
+            assert_eq!(missing, Missing::Nothing);
+            assert_eq!(rect.unwrap() != full, is_part, "{rect:?}");
+            let mut whole = WetDrySurface::new(scale);
+            whole.rebuild_dry(page, &mut resources, true);
+            assert!(part.dry.data() == whole.dry.data(), "at {scale}");
         };
-        let bounds = freeink_core::stroke_bounds(points, 6.0, InkTool::Pen);
-        let rect = part.rect_around(bounds).unwrap();
-        part.rebuild_part(&page, rect, &mut resources);
-        let mut whole = WetDrySurface::new(scale);
-        whole.rebuild_dry(&page, &mut resources, true);
-        assert!(part.dry.data() == whole.dry.data(), "at {scale}");
+        let gone = page.items.remove(1);
+        check(&page, true);
+        // It comes back in its place, another one moves, and one goes to the top.
+        page.items.insert(1, gone);
+        check(&page, true);
+        freeink_core::move_item(std::sync::Arc::make_mut(&mut page.items[3]), -40.0, 25.0);
+        check(&page, true);
+        let first = page.items.remove(0);
+        page.items.push(first);
+        check(&page, true);
+        page.template = PageTemplate::Dots;
+        check(&page, false);
         assert!(part.dry.data() != before.data());
+
+        // Without time, a call draws only the paper, and the next one goes on from there.
+        let mut slow = WetDrySurface::new(scale);
+        let past = Some(std::time::Instant::now());
+        let (rect, missing) = slow.update(&page, &mut resources, true, past);
+        assert_eq!((rect, missing), (Some(full), Missing::Items));
+        let (rect, missing) = slow.update(&page, &mut resources, true, None);
+        assert_eq!(missing, Missing::Nothing);
+        assert!(rect.unwrap() != full, "only what came on top");
+        assert!(slow.dry.data() == part.dry.data());
     }
 }
