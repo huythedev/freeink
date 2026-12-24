@@ -16,7 +16,7 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://huythedev.com/freeink/changelog.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <title>Changelog · FreeInk</title>
   <script src="main.js?v=6" defer></script>
 </head>
@@ -34,6 +34,7 @@
         <a href="features.html" data-i18n="navFeatures">Features</a>
         <a href="guide.html" data-i18n="footerManual">User guide</a>
         <a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a>
+        <a href="performance.html" data-vi="Hiệu năng">Performance</a>
         <a href="changelog.html" aria-current="page" data-vi="Lịch sử phiên bản">Changelog</a>
         <a href="./#faq" data-i18n="navFaq">FAQ</a>
         <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
@@ -51,7 +52,7 @@
     <div class="columns">
       <nav class="contents" aria-label="On this page">
         <strong data-vi="Trong trang này">On this page</strong>
-        <a data-vi="1.12  ·  Cuộn để thêm trang" href="#v1.12.0">1.12  ·  Scroll to add a page</a>
+        <a data-vi="1.12  ·  Cuộn để thêm trang" href="#v1.12.1">1.12  ·  Scroll to add a page</a>
         <a data-vi="1.11  ·  Đánh dấu theo chữ" href="#v1.11.0">1.11  ·  Highlight along the text</a>
         <a data-vi="1.10  ·  Cửa sổ in mới" href="#v1.10.0">1.10  ·  New print window</a>
         <a data-vi="1.9  ·  Giới thiệu tính năng" href="#v1.9.0">1.9  ·  Feature tour</a>
@@ -68,8 +69,17 @@
         <a data-vi="Bản đầu tiên ↓" href="#v0.2.0">First release ↓</a>
       </nav>
       <div class="entries">
+        <article class="release" id="v1.12.1">
+          <div class="version"><a href="#v1.12.1">v1.12.1</a><span data-vi="Mới nhất" class="badge">Latest</span><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
+          <h2><span data-vi="Nhanh hơn trên trang dày nét">Faster on pages full of ink</span></h2>
+          <ul>
+            <li data-vi="Mọi nhân của CPU cùng vẽ trang. Với 1.600 nét trên trang, chuyển sang ghi chú đó mất 70 ms thay vì 212 ms, thả phần đã chọn 13,9 ms thay vì 38 ms.">All cores of the processor draw a page. With 1,600 strokes on it, switching to the note takes 70 ms instead of 212 ms, and letting a selection go 13.9 ms instead of 38 ms.</li>
+            <li data-vi="Trang web có thêm mục Hiệu năng, so sánh mọi giai đoạn của FreeInk từ 0.2.0, kể cả những phần chậm đi.">The website has a new Performance page. It compares FreeInk from 0.2.0 to today, with what got slower, too.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.12.1">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
+        </article>
         <article class="release" id="v1.12.0">
-          <div class="version"><a href="#v1.12.0">v1.12.0</a><span data-vi="Mới nhất" class="badge">Latest</span><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
+          <div class="version"><a href="#v1.12.0">v1.12.0</a><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
           <h2><span data-vi="Cuộn hết trang là có trang mới">Scroll past the last page for a new one</span></h2>
           <ul>
             <li data-vi="Cuộn tiếp khi đã hết trang cuối là có ngay trang mới cùng loại giấy. Trang cuối còn trống thì không thêm nữa, và Hoàn tác bỏ trang vừa thêm.">Scroll on after the last page and a new one with the same paper is there. An empty last page adds no more, and Undo takes the new page away.</li>
@@ -77,8 +87,9 @@
             <li data-vi="Tẩy từng phần nhanh hơn khoảng bảy lần trên trang dày nét, hoàn tác và lasso trên trang đó cũng vậy.">The pixel eraser is about seven times as fast on pages full of ink, and so are undo and the lasso there.</li>
             <li data-vi="Mục Xóa trang trong menu ••• hiện mờ khi ghi chú chỉ có một trang, thay vì thành dòng trống.">Delete page in the ••• menu is gray when a note has a single page, instead of an empty line.</li>
             <li data-vi="Word: các chữ ít phông có, ví dụ ký hiệu trong khung chữ, không còn bị mất.">Word: letters that few fonts have, such as signs in a text box, no longer go missing.</li>
+            <li data-vi="Số đo với một vết tẩy ngắn trên 1.600 nét: 50 ms thay vì 78 ms. Vết tẩy càng dài thì càng lợi.">Measured with a short mark on 1,600 strokes: 50 ms instead of 78 ms. The longer the mark, the more it gains.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.12.0">GitHub release ↗</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.12.0">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
         </article>
         <article class="release" id="v1.11.0">
           <div class="version"><a href="#v1.11.0">v1.11.0</a><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
@@ -115,8 +126,9 @@
             <li data-vi="Trên trang nhiều nét, hoàn tác và di chuyển nhanh hơn nhiều, và cuộn tới trang mới không còn bị khựng.">On full pages, undoing and moving are much faster, and scrolling no longer stops when a new page comes into view.</li>
             <li data-vi="Bảng phím tắt được chia theo nhóm. Phím mới R bật hoặc tắt thước.">Keyboard shortcuts are listed by group. The new shortcut R turns the ruler on and off.</li>
             <li data-vi="Trên Windows, lối tắt đổi sang biểu tượng mới sau khi cập nhật. Trên Mac, biểu tượng có kích thước như các ứng dụng khác.">On Windows, shortcuts get the new icon after an update. On Mac, the icon has the size of other app icons.</li>
+            <li data-vi="Số đo ở 1.10.0: hình chậm nhất khi cuộn qua các trang đầy nét mất 4,1 ms, ở 1.7.0 là 46 ms.">Measured in 1.10.0: the slowest picture while scrolling through full pages takes 4.1 ms, in 1.7.0 46 ms.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.9.0">GitHub release ↗</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.9.0">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
         </article>
         <article class="release" id="v1.8.0">
           <div class="version"><a href="#v1.8.0">v1.8.0</a><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
@@ -197,8 +209,9 @@
             <li data-vi="Dùng hai ngón để di chuyển và phóng to trang. Phím B chọn bút, [ và ] đổi độ dày nét.">Two fingers move and zoom the page. B picks the pen, and [ and ] change its width.</li>
             <li data-vi="Hoàn tác và Làm lại chuyển tới trang vừa thay đổi. Trước đây một nét ở trang khác có thể mất mà bạn không thấy.">Undo and redo go to the page they change. Before, a stroke could go away on another page without you seeing it.</li>
             <li data-vi="Nếu một bản sau này không chạy được trên máy của bạn, FreeInk tự quay về bản này.">If a later version does not run on your computer, FreeInk goes back to this one by itself.</li>
+            <li data-vi="Số đo: thư viện 200 ghi chú mở trong 84 ms thay vì 782 ms.">Measured: a library with 200 notes opens in 84 ms instead of 782 ms.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.5.0">GitHub release ↗</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.5.0">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
         </article>
         <article class="release" id="v1.4.0">
           <div class="version"><a href="#v1.4.0">v1.4.0</a><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
@@ -219,8 +232,9 @@
             <li data-vi="Sổ dài vẫn mượt khi lưu, vì FreeInk chỉ ghi những trang bạn vừa sửa. Sổ đầy 100 trang: 15 ms thay vì 255 ms.">Long notebooks stay smooth while saving: FreeInk writes only the pages you changed. A full notebook of 100 pages takes 15 ms instead of 255 ms.</li>
             <li data-vi="Chữ viết xuất ra PDF chiếm chưa tới một nửa dung lượng cũ, chất lượng giữ nguyên.">Handwriting exported to PDF takes less than half the space, with the same quality.</li>
             <li data-vi="FreeInk 1.2 trở về trước không hiển thị được ghi chú mà bản 1.3 đã lưu.">FreeInk 1.2 and older cannot show notes that 1.3 saved.</li>
+            <li data-vi="Số đo: lưu một nét trong ghi chú 200 trang mất 6 ms thay vì 365 ms.">Measured: saving a stroke in a note of 200 pages takes 6 ms instead of 365 ms.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.3.0">GitHub release ↗</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.3.0">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
         </article>
         <article class="release" id="v1.2.1">
           <div class="version"><a href="#v1.2.1">v1.2.1</a><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
@@ -261,8 +275,9 @@
             <li data-vi="Bản viết bằng Rust trở thành bản tải chính cho Windows và Mac dùng chip Apple. Trình cập nhật Windows sao chép ghi chú từ ứng dụng Electron cũ.">The native Windows and Apple silicon apps became the main downloads. The Windows updater copies notebooks from the old Electron app.</li>
             <li data-vi="Viết lên PDF và xuất tệp giữ nguyên chữ và đồ họa vector gốc. Văn bản tiếng Việt cũng xuất được sang PDF.">Write on PDFs and export them with the original text and vectors intact. Vietnamese text also exports to PDF.</li>
             <li data-vi="Cuộn qua nhiều trang, dán ảnh và chuyển công cụ mà vẫn giữ thiết lập nét riêng. Windows hỗ trợ lực nhấn, độ nghiêng bút và chống chạm lòng bàn tay.">Scroll across pages, paste pictures and switch tools without losing your preferred ink settings. Windows gained pen pressure, tilt and palm rejection.</li>
+            <li data-vi="Số đo: với một ghi chú ngắn, ứng dụng cần 88 MB bộ nhớ thay vì 270 MB.">Measured: with a short note, the app needs 88 MB of memory instead of 270 MB.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.1.0">GitHub release ↗</a><a data-vi="Cách nâng cấp →" href="upgrade.html">How to upgrade →</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.1.0">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a><a data-vi="Cách nâng cấp →" href="upgrade.html">How to upgrade →</a></div>
         </article>
         <article class="release" id="v1.0.2">
           <div class="version"><a href="#v1.0.2">v1.0.2</a><span data-vi="Tag mã nguồn" class="badge tag">Source tag</span><time data-vi="22/12/2026" datetime="2026-12-22">22 Dec 2026</time></div>
@@ -376,6 +391,6 @@
       </div>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="https://github.com/huythedev/freeink/issues" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="https://github.com/huythedev/freeink/issues" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
 </body>
 </html>

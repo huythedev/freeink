@@ -14,7 +14,7 @@ async function check(page) {
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({width, height: 820});
-    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'features.html']) {
+    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'features.html']) {
       await page.goto(root + file + '?lang=en');
       for (const lang of ['vi', 'en']) {
         if (width <= 800) await page.click('.menu-toggle');
@@ -57,6 +57,26 @@ async function check(page) {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !location.hash);
   assert(await page.isVisible('[data-shot="intro"]'));
+
+  // Every chart is drawn from performance.json, and a choice of versions reaches the table and the curves.
+  await page.goto(root + 'performance.html?lang=vi');
+  await page.waitForSelector('.bars');
+  assert.equal(await page.locator('.chart:empty, [data-fact]:empty, [data-machine]:empty').count(), 0);
+  assert(!/undefined|NaN/.test(await page.innerText('main')));
+  await page.locator('[data-compare] select').first().selectOption('1.1.0');
+  assert.equal(await page.locator('[data-growth] select').first().inputValue(), '1.1.0');
+  for (const figure of await page.locator('.chart').all()) {
+    for (const id of await figure.locator('[data-pick]').evaluateAll(all => all.map(b => b.dataset.pick))) {
+      const button = figure.locator(`[data-pick="${id}"]`);
+      if (!await button.count()) continue;
+      await button.click();
+      assert(!/undefined|NaN/.test(await figure.innerText()), id);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id);
+    }
+  }
+  await page.locator('[data-trend] svg').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert(await page.isVisible('[data-trend] .tip'));
 
   // The cards of the home page: each shows the end of its scene when motion is reduced, and leads to its feature.
   await page.goto(root + '?lang=vi');

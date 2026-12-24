@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9ff">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="FreeInk versions from the first to the latest, measured on the same computer: start, pen, eraser, library, PDF and Word, with every result to explore.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FreeInk">
+  <meta property="og:title" content="Performance · FreeInk">
+  <meta property="og:description" content="FreeInk versions from the first to the latest, measured on the same computer: start, pen, eraser, library, PDF and Word, with every result to explore.">
+  <meta property="og:url" content="https://huythedev.com/freeink/performance.html">
+  <meta property="og:image" content="https://huythedev.com/freeink/assets/freeink-editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://huythedev.com/freeink/performance.html">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=6">
+  <title>Performance · FreeInk</title>
+  <script src="main.js?v=6" defer></script>
+  <script src="performance.js?v=1" defer></script>
+  <link rel="preload" href="performance.json" as="fetch" crossorigin>
+</head>
+<body id="top" class="docs performance" data-title-vi="Hiệu năng · FreeInk" data-description-vi="Các phiên bản FreeInk từ đầu đến nay, được đo trên cùng một máy: mở app, bút, tẩy, thư viện, PDF và Word, với mọi kết quả để bạn tự xem.">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <div class="top-glow" aria-hidden="true"></div>
+  <header class="site-header">
+    <nav class="nav-shell wrap" aria-label="Primary navigation">
+      <a class="brand" href="./" aria-label="FreeInk home">
+        <img class="brand-symbol" src="assets/favicon.svg" alt="">
+        <span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span>
+      </a>
+      <button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="nav-content"><span></span><span></span><span></span></button>
+      <div class="nav-links" id="nav-content">
+        <a href="features.html" data-i18n="navFeatures">Features</a>
+        <a href="guide.html" data-i18n="footerManual">User guide</a>
+        <a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a>
+        <a href="performance.html" aria-current="page" data-vi="Hiệu năng">Performance</a>
+        <a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a>
+        <a href="./#faq" data-i18n="navFaq">FAQ</a>
+        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
+        <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
+        <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap reading">
+    <div class="intro">
+      <h1><span data-vi="Hiệu năng">Performance</span><span class="hero-dot">.</span></h1>
+      <p data-vi="Từ bản đầu tiên đến bản mới nhất, đo trên cùng một máy Mac với cùng các ghi chú. Bạn tự chọn thứ muốn so sánh; phần nào chậm đi cũng có ở đây.">From the first release to the latest, measured on the same Mac with the same notes. Choose what to compare; what got slower is here too.</p>
+    </div>
+    <dl class="facts">
+      <div><dt data-vi="Mở app, ghi chú 200 trang">Start with a 200-page note</dt><dd data-fact="start:200"></dd></div>
+      <div><dt data-vi="Bộ nhớ cho ghi chú đó">Memory for it</dt><dd data-fact="memory:200"></dd></div>
+      <div><dt data-vi="Lưu một nét khi có 200 ghi chú">Saving a stroke among 200 notes</dt><dd data-fact="notes_save:200"></dd></div>
+      <div><dt data-vi="50 trang nét viết ra PDF">50 pages of ink to PDF</dt><dd data-fact="ink_export:50"></dd></div>
+    </dl>
+    <div class="columns">
+      <nav class="contents" aria-label="On this page">
+        <strong data-vi="Trong trang này">On this page</strong>
+        <a href="#compare" data-vi="So hai phiên bản">Compare two versions</a>
+        <a href="#start" data-vi="Mở app và bộ nhớ">Start and memory</a>
+        <a href="#writing" data-vi="Viết và sửa">Writing and editing</a>
+        <a href="#scrolling" data-vi="Cuộn và phóng to">Scrolling and zoom</a>
+        <a href="#library" data-vi="Thư viện và sao lưu">Library and backup</a>
+        <a href="#files" data-vi="PDF và Word">PDF and Word</a>
+        <a href="#growth" data-vi="Khi ghi chú lớn dần">When notes grow</a>
+        <a href="#size" data-vi="Dung lượng tải">Download size</a>
+        <a href="#why" data-vi="Điều gì tạo ra khác biệt">What made the difference</a>
+        <a href="#limits" data-vi="Chậm hơn, còn thiếu, chưa rõ">Slower, missing, unknown</a>
+        <a href="#method" data-vi="Cách đo">How it was measured</a>
+      </nav>
+      <div class="entries">
+        <section id="compare" class="lesson">
+          <div class="number">01</div>
+          <h2><span data-vi="So sánh hai phiên bản">Compare two versions</span></h2>
+          <p data-vi="Chọn hai phiên bản bất kỳ trong số đã đo. Mọi thời gian đều tính cả việc vẽ xong hình mới, không chỉ đến lúc app phản hồi.">Choose any two of the measured versions. Every time includes the work until the new picture is drawn, not only until the app has reacted.</p>
+          <div class="chart" data-compare></div>
+        </section>
+        <section id="start" class="lesson">
+          <div class="number">02</div>
+          <h2><span data-vi="Mở app và bộ nhớ">Start and memory</span></h2>
+          <p data-vi="App mở với một ghi chú 1 hoặc 200 trang, mỗi trang 250 nét. Bộ nhớ tính mọi tiến trình của app, bốn giây sau khi mở.">The app opens with one note of 1 or 200 pages, 250 strokes on each. Memory counts all processes of the app, four seconds after the start.</p>
+          <figure class="chart" data-bars="start memory memory_peak idle_cpu" data-size="200"></figure>
+        </section>
+        <section id="writing" class="lesson">
+          <div class="number">03</div>
+          <h2><span data-vi="Viết và sửa">Writing and editing</span></h2>
+          <p data-vi="Nét viết, tẩy và lasso thật trên trang đã có sẵn 100, 400 hoặc 1.600 nét. Màn hình 60 hình mỗi giây chỉ có 16,7 ms cho mỗi hình.">Real strokes, erasers and lassos on a page that already has 100, 400 or 1,600 strokes. A screen with 60 pictures a second leaves 16.7 ms for each.</p>
+          <figure class="chart" data-bars="pen_move_p95 pen_up erase_strokes erase_parts undo redo lasso_select lasso_move lasso_drop open_page" data-size="400"></figure>
+        </section>
+        <section id="scrolling" class="lesson">
+          <div class="number">04</div>
+          <h2><span data-vi="Cuộn, phóng to và số hình mỗi giây">Scrolling, zoom and pictures a second</span></h2>
+          <p data-vi="Ghi chú 12 trang, mỗi trang 400 nét. Số hình mỗi giây được đếm trong cửa sổ thật, trên màn hình 60 Hz: không bản nào hiện được hơn 60.">A note of 12 pages with 400 strokes on each. Pictures a second were counted in the real window, on a 60 Hz screen: no version can show more than 60.</p>
+          <figure class="chart" data-bars="scroll_p95 scroll_worst scroll_late zoom_sharp live_scroll_fps live_scroll_p99 live_write_fps live_write_p99" data-size="400"></figure>
+        </section>
+        <section id="library" class="lesson">
+          <div class="number">05</div>
+          <h2><span data-vi="Thư viện, lưu và sao lưu">Library, saving and backup</span></h2>
+          <p data-vi="Một ghi chú dài dần, rồi một thư viện có thêm nhiều ghi chú 4 trang. Tệp sao lưu chứa hai ghi chú 50 trang. Để đo việc cứu thư viện, tệp thư viện đã bị phá hỏng có chủ ý.">One note that gets longer, then a library that gets more notes of 4 pages. The backup file holds two notes of 50 pages. For the recovery, the library file was destroyed on purpose.</p>
+          <figure class="chart" data-bars="pages_open pages_save pages_size notes_open notes_save notes_size note_open backup restore daily_backup recovery" data-size="200"></figure>
+        </section>
+        <section id="files" class="lesson">
+          <div class="number">06</div>
+          <h2><span data-vi="PDF và Word">PDF and Word</span></h2>
+          <p data-vi="Hai bài báo 15 và 75 trang, và một đề bài Word có bảng và ảnh. Sau khi viết thêm một nét, mỗi PDF được xuất ra rồi đọc lại phần chữ.">Two papers of 15 and 75 pages and a worksheet with a table and a picture. After one stroke of ink, each PDF was exported and its text read again.</p>
+          <figure class="chart" data-bars="pdf_open pdf_open_blocked pdf_scroll_p95 pdf_text pdf_export_short pdf_export_short_size ink_export ink_export_size word_open word_save" data-size="15"></figure>
+        </section>
+        <section id="growth" class="lesson">
+          <div class="number">07</div>
+          <h2><span data-vi="Khi ghi chú lớn dần">What happens when notes grow</span></h2>
+          <p data-vi="Đường càng phẳng càng tốt: viết nhiều đến đâu, app vẫn mất chừng đó thời gian. Trỏ vào biểu đồ hoặc dùng phím mũi tên để xem số.">A flat line is a good line: the work stays the same however much you have written. Point at the chart or use the arrow keys to read it.</p>
+          <figure class="chart" data-growth="pages_save notes_save pages_open notes_open undo lasso_drop open_page notes_size"></figure>
+        </section>
+        <section id="size" class="lesson">
+          <div class="number">08</div>
+          <h2><span data-vi="Dung lượng tải và số gói">Download size and packages</span></h2>
+          <p data-vi="Tệp mà người dùng mới tải về, ở mọi bản đã phát hành.">The file that a new user downloads, for every release so far.</p>
+          <figure class="chart" data-trend></figure>
+          <p data-vi="Chỗ giảm ở 1.2.0 là lúc chuyển từ tệp chương trình trần sang bộ cài được nén. Chỗ tăng ở 1.7.0 là phần sửa Word cùng các phông chữ của nó. Số gói tính theo tệp khóa của dự án, gồm cả gói cho mọi hệ điều hành và gói dùng khi biên dịch.">The drop at 1.2.0 is the change from a bare program to a compressed installer. The rise at 1.7.0 is the Word editor with its fonts. Packages are the ones that the project names in its lock file, for all systems and for building.</p>
+        </section>
+        <section id="why" class="lesson">
+          <div class="number">09</div>
+          <h2><span data-vi="Điều gì tạo ra khác biệt">What made the difference</span></h2>
+          <dl class="gains">
+            <div><dt><span data-vi="Ứng dụng gốc thay cho trình duyệt">A native app instead of a browser</span> <span class="badge">1.1.0</span></dt><dd data-vi="FreeInk không còn mang theo cả một trình duyệt. Với một ghi chú ngắn, app cần 88 MB bộ nhớ thay vì 270 MB.">FreeInk no longer brings a whole browser along. With a short note it needs 88 MB of memory instead of 270 MB.</dd></div>
+            <div><dt><span data-vi="Mỗi trang được lưu riêng">Every page is saved by itself</span> <span class="badge">1.3.0</span></dt><dd data-vi="Trước đó, thêm một nét là ghi lại cả ghi chú. Với ghi chú 200 trang, việc lưu giảm từ 365 ms xuống 6 ms.">Before, one new stroke wrote the whole note again. In a note of 200 pages, saving it went from 365 ms to 6 ms.</dd></div>
+            <div><dt><span data-vi="Chỉ đọc ghi chú đang mở">Only the open note is read</span> <span class="badge">1.5.0</span></dt><dd data-vi="Ghi chú đang đóng nằm yên trên đĩa đến khi bạn mở, và nét viết chỉ chiếm một nửa chỗ. Thư viện 200 ghi chú mở trong 84 ms thay vì 782 ms.">Closed notes stay on the disk until you open them, and ink takes half the space. A library with 200 notes opens in 84 ms instead of 782 ms.</dd></div>
+            <div><dt><span data-vi="Tẩy tới đâu vẽ lại tới đó">Erasers draw only what they touched</span> <span class="badge">1.5.2</span></dt><dd data-vi="Trước đây cả trang được vẽ lại sau mỗi lần nhích tẩy. Với 1.600 nét, một lần nhích chậm mất 203 ms ở 1.5.0 và 7,1 ms ở 1.7.0.">The whole page used to be drawn again for every move of the eraser. With 1,600 strokes, a slow move took 203 ms in 1.5.0 and 7.1 ms in 1.7.0.</dd></div>
+            <div><dt><span data-vi="Trang kế được vẽ sẵn trước khi bạn cuộn tới">The next page is ready before you get there</span> <span class="badge">1.9.0</span></dt><dd data-vi="FreeInk vẽ dần từng chút, giữa hai hình trên màn hình. Hình chậm nhất khi cuộn giảm từ 46 ms xuống 4,1 ms. Hoàn tác cũng chỉ vẽ lại phần thay đổi như tẩy.">FreeInk draws it little by little, between two pictures on the screen. The slowest picture while scrolling went from 46 ms to 4.1 ms. Undo learned the same trick as the erasers.</dd></div>
+            <div><dt><span data-vi="Mỗi vết tẩy chỉ vẽ một lần">One picture for each eraser mark</span> <span class="badge">1.12.0</span></dt><dd data-vi="Vết tẩy đi qua nhiều nét được vẽ một lần rồi dùng lại. Nhấc tẩy từng phần trên trang 1.600 nét mất 50 ms, ở 1.10.0 là 78 ms.">A mark that crosses many strokes is drawn once and reused. Letting go of the pixel eraser on a page with 1,600 strokes takes 50 ms, in 1.10.0 78 ms.</dd></div>
+            <div><dt><span data-vi="Mọi nhân CPU cùng vẽ trang dày nét">All cores draw a full page</span> <span class="badge">1.12.1</span></dt><dd data-vi="Trước đây một nhân vẽ cả trang còn các nhân khác ngồi chờ. Giờ mỗi nhân vẽ vài hàng. Mở trang 1.600 nét giảm từ 212 ms xuống 70 ms, thả phần đã chọn từ 38 ms xuống 13,9 ms.">One core used to draw the whole page while the others waited. Now each takes a few rows. Opening a page with 1,600 strokes went from 212 ms to 70 ms, and letting a selection go from 38 ms to 13.9 ms.</dd></div>
+            <div><dt><span data-vi="Trang gốc được giữ nguyên">The original page stays as it is</span> <span class="badge">PDF</span></dt><dd data-vi="Các bản Electron biến mỗi trang PDF thành ảnh. Từ 1.1.0, nét viết được đặt lên trang gốc: chữ vẫn chọn được, và tệp xuất ra nặng 2 MB thay vì 7,4 MB.">The Electron versions made a picture of every PDF page. Since 1.1.0, your ink is put on the original: its text can still be selected, and the exported file has 2 MB instead of 7.4 MB.</dd></div>
+          </dl>
+        </section>
+        <section id="limits" class="lesson">
+          <div class="number">10</div>
+          <h2><span data-vi="Phần chậm đi và phần còn thiếu">What got slower, what is missing</span></h2>
+          <ul>
+            <li data-vi="Mở một trang rất dày nét chậm hơn 0.2.0: 70 ms so với 22 ms với 1.600 nét. Bản đó vẽ bằng card đồ họa, còn bản Rust vẽ bằng CPU.">Opening a very full page is slower than in 0.2.0: 70 ms against 22 ms with 1,600 strokes. That version drew on the graphics card, the native app draws on the processor.</li>
+            <li data-vi="Nhấc tẩy từng phần mất 45 ms với 1.600 nét, ở 1.0.1 là 6,1 ms. Bản đó đặt một vết tẩy đè lên cả trang. Giờ vết tẩy thuộc về từng nét nó chạm vào, nên đi theo nét khi bạn di chuyển.">Lifting the pixel eraser takes 45 ms with 1,600 strokes, in 1.0.1 it took 6.1 ms. That version put one mark over the whole page. Now the mark belongs to every line it touches, so it stays in place when you move the line.</li>
+            <li data-vi="Khi cuộn, nhóm 5% hình chậm nhất giờ mất 5 ms, trước 1.9.0 là 0,15 ms. Mỗi hình gánh một phần việc vẽ trang kế, thay vì dồn lại làm khựng một lần.">While scrolling, the slowest 5% of the pictures take 5 ms now, before 1.9.0 it was 0.15 ms. They carry a part of the work for the next page, which used to stop the scrolling all at once.</li>
+            <li data-vi="Thư viện nhiều ghi chú nặng hơn 1.0.1: 112 MB so với 30 MB với 200 ghi chú. Trình duyệt trong bản đó có nén dữ liệu. Nét viết thử lặp lại nhiều nên chữ viết thật sẽ nén được ít hơn.">Libraries with many notes are larger than in 1.0.1: 112 MB against 30 MB with 200 notes. Its browser compressed them. The test ink repeats itself, so real handwriting would shrink less.</li>
+            <li data-vi="Tệp tải cho Windows tăng từ 10,7 MB ở 1.6.1 lên 19,8 MB ở 1.7.0, vì phần sửa Word và các phông chữ của nó.">The download for Windows has grown from 10.7 MB in 1.6.1 to 19.8 MB in 1.7.0, for the Word editor and its fonts.</li>
+            <li data-vi="Ghi chú 200 trang dùng 296 MB bộ nhớ, nhiều hơn mức 252 MB của 1.3.0.">A note with 200 pages takes 296 MB of memory, more than the 252 MB of 1.3.0.</li>
+            <li data-vi="Bản 0.2.0 và 0.2.6 không mở được PDF: bộ đọc PDF đi kèm cần trình duyệt mới hơn trình duyệt bên trong app. Các bản đến 1.0.1 chỉ nhập 50 trang đầu, nên bài báo 75 trang không có số đo ở đó.">Versions 0.2.0 and 0.2.6 cannot open PDFs: the PDF reader they were released with needs a newer browser than the one inside. Versions up to 1.0.1 stop at 50 pages, so the paper of 75 pages has no result there.</li>
+            <li data-vi="Đến 1.5.0, tệp Word chỉ được chép vào ghi chú dưới dạng chữ và ảnh. Từ 1.7.0, bố cục được giữ và sửa được ngay trong tệp. Hai loại thời gian này ứng với hai việc khác nhau.">Until 1.5.0, a Word file was copied into a note as plain text and pictures. Since 1.7.0 its layout is kept and the file itself can be edited. Those times stand for different work.</li>
+          </ul>
+          <p data-vi="Chưa đo: độ trễ từ bút thật đến màn hình, mức hao pin, và mọi thứ ở trên khi chạy trên Windows. Máy Windows sẽ cho thời gian khác.">Not measured: the delay from a real pen to the screen, battery use, and all of this on Windows. A Windows computer will give other times.</p>
+        </section>
+        <section id="method" class="lesson">
+          <div class="number">11</div>
+          <h2><span data-vi="Cách đo">How it was measured</span></h2>
+          <dl class="specs">
+            <div><dt data-vi="Bộ xử lý">Processor</dt><dd data-machine="chip"></dd></div>
+            <div><dt data-vi="Bộ nhớ">Memory</dt><dd data-machine="memory"></dd></div>
+            <div><dt data-vi="Hệ điều hành">System</dt><dd data-machine="system"></dd></div>
+            <div><dt data-vi="Trình biên dịch">Compiler</dt><dd data-machine="rust"></dd></div>
+            <div><dt data-vi="Ngày đo">Measured on</dt><dd data-machine="measured"></dd></div>
+          </dl>
+          <ul>
+            <li data-vi="Mỗi phiên bản lấy từ đúng thẻ phát hành, và đều nhận cùng một chữ viết tạo sẵn: mỗi nét 40 điểm bút, cùng vị trí trên trang.">Every version comes from its release tag, and all got the same made-up handwriting: 40 pen samples in each stroke, the same places on the page.</li>
+            <li data-vi="Số hiện ra là giá trị giữa của ba lượt, và vạch mảnh trên thanh cho biết mức thấp nhất và cao nhất. Cứ hai lượt thì một lượt chạy từ bản mới nhất về bản cũ nhất. Thời gian mở app, bộ nhớ và số hình mỗi giây được đo trong một lượt, riêng mở app đo năm lần.">Values are the middle of three rounds, and the thin line on a bar shows the lowest and the highest. Every second round went from the newest version to the oldest. Start, memory and pictures a second were taken in one round, the start five times.</li>
+            <li data-vi="Ở các bản Rust, một chương trình thử đưa bút, con lăn và phím vào app rồi tính giờ từng hình trên luồng chính, không mở cửa sổ. Bước cuối, khi card đồ họa đưa hình đã vẽ lên màn hình, không được tính.">In the Rust versions, a test program put pen, wheel and keys into the app and timed each picture on the main thread, without a window. The last step, when the graphics card shows the finished picture, is not included.</li>
+            <li data-vi="Ở các bản Electron, cùng thao tác đó đi vào cửa sổ thật. Thời gian tính đến khi card đồ họa vẽ xong nét. Kết quả dưới 1 ms nhỏ hơn sai số của phép đo nên được ghi là “&lt; 1 ms”.">In the Electron versions, the same input went into the real window. The time ends when the graphics card has drawn the ink. Results below 1 ms are smaller than the measuring itself and shown as “&lt; 1 ms”.</li>
+            <li data-vi="Thời gian mở app và bộ nhớ lấy từ bản Mac đã phát hành, ngắt mạng để không bản nào tự cập nhật. Bản 0.2.0 không có tệp cho Mac, nên các bản Electron đều chạy từ mã nguồn.">Start and memory come from the released Mac app, without a network so that no version could update itself. There is no Mac download of 0.2.0, so all Electron versions ran from their source.</li>
+            <li data-vi="Sau mỗi bước, bài đo kiểm tra kết quả: đếm nét, tẩy rồi khôi phục, đủ ghi chú và trang, so chữ trong PDF xuất ra.">After each step the test checked the result: strokes counted, erased and brought back, notes and pages all there, text of the exported PDFs compared.</li>
+            <li data-vi="Trên máy còn có chương trình khác đang chạy. Chênh lệch nhỏ giữa hai phiên bản không có ý nghĩa.">Other programs were running on the computer. Small differences between two versions mean nothing.</li>
+          </ul>
+          <p><a href="performance.json" data-vi="Tải mọi kết quả ↗">All results as a file ↗</a> &nbsp; <a href="https://github.com/huythedev/freeink/tree/main/bench" data-vi="Bộ mã để tự đo lại ↗">Scripts to measure it yourself ↗</a></p>
+        </section>
+
+        <div class="next-links"><a data-vi="Xem thay đổi →" href="changelog.html">What changed →</a><a data-vi="Lên đầu trang ↑" href="#top">Back to top ↑</a></div>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="https://github.com/huythedev/freeink/issues" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+</body>
+</html>
