@@ -1,6 +1,8 @@
 //! Pages of imported PDFs, drawn on a background thread so scrolling stays smooth.
 
 use crate::pdf_rows::{PdfRows, SCALE};
+use crate::pdf_text::read_lines;
+use freeink_core::words::WordLine;
 use freeink_core::{PdfPage, PAGE_W};
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
@@ -153,6 +155,8 @@ pub struct PdfPictures {
     ready: Vec<Picture>,
     /// Where the page that was last clicked can be cut.
     rows: Option<(Job, PdfRows)>,
+    /// The text of the page that was last marked.
+    text: Option<(Job, Vec<WordLine>)>,
 }
 
 impl PdfPictures {
@@ -160,6 +164,7 @@ impl PdfPictures {
         self.asked.clear();
         self.ready.clear();
         self.rows = None;
+        self.text = None;
     }
 
     fn add(&mut self, new: Picture) {
@@ -187,6 +192,24 @@ impl PdfPictures {
             self.rows = Some((job, PdfRows::new(picture.ok()??)));
         }
         self.rows.as_ref().map(|(_, rows)| rows)
+    }
+
+    /// The text of a page, where the original has it.
+    pub fn text(&mut self, pdf: &PdfPage) -> &[WordLine] {
+        let Some(data) = &pdf.data else {
+            return &[];
+        };
+        if !self.text.as_ref().is_some_and(|(j, _)| j.same_page(pdf)) {
+            let text = guarded(|| read_lines(&open(data).ok()?, pdf.page));
+            let job = Job {
+                data: data.clone(),
+                page: pdf.page,
+                w: 0,
+                h: 0,
+            };
+            self.text = Some((job, text.ok().flatten().unwrap_or_default()));
+        }
+        self.text.as_ref().map_or(&[], |(_, text)| text)
     }
 
     /// Take finished pictures. Returns whether there were any.

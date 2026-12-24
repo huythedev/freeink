@@ -24,6 +24,8 @@ pub enum Change {
     /// As `#rrggbb`.
     Color(String),
     Font(String),
+    /// The color behind the letters, as `#rrggbb`.
+    Highlight(Option<String>),
     /// `left`, `center`, `right` or `both`, for whole paragraphs.
     Align(&'static str),
 }
@@ -37,6 +39,7 @@ pub struct Style {
     pub size: Option<f64>,
     pub color: Option<String>,
     pub font: Option<String>,
+    pub highlight: Option<String>,
     pub align: &'static str,
 }
 
@@ -393,6 +396,8 @@ impl Session {
                     h_ansi: Some(name.clone()),
                 });
             }
+            Change::Highlight(Some(color)) => delta.highlight = Patch::Set(color.clone()),
+            Change::Highlight(None) => delta.highlight = Patch::Clear,
             Change::Align(side) => {
                 let side = if *side == "both" { "justify" } else { side };
                 for (place, ..) in parts {
@@ -463,6 +468,10 @@ impl Session {
             .font
             .as_ref()
             .filter(|_| same(|a, b| a.font == b.font));
+        let highlight = first
+            .highlight
+            .as_ref()
+            .filter(|_| same(|a, b| a.highlight == b.highlight));
         Ok(Style {
             bold: looks.iter().all(|l| l.bold),
             italic: looks.iter().all(|l| l.italic),
@@ -470,6 +479,7 @@ impl Session {
             size: size.map(|half| half / 2.0),
             color: color.map(|c| format!("#{}", c.to_lowercase())),
             font: font.cloned(),
+            highlight: highlight.cloned(),
             align: paragraph.map_or("left", |p| p.alignment),
         })
     }

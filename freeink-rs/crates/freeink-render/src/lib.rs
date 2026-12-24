@@ -8,6 +8,7 @@
 mod draw;
 pub mod pdf_pages;
 pub mod pdf_rows;
+mod pdf_text;
 mod picture;
 pub mod resources;
 mod surface;

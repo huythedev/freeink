@@ -126,6 +126,27 @@ fn a_page_is_drawn_with_its_ink() {
     let page = session.view().unwrap().wait().unwrap();
     let mut colors = page.pixels.chunks(4);
     assert!(!colors.any(|p| p[2] > p[0].saturating_add(60)));
+
+    // The color behind the letters has no gaps between them.
+    let (from, _) = session.ends("body").unwrap();
+    let to = Place {
+        offset: 5,
+        ..from.clone()
+    };
+    let color = Change::Highlight(Some("#00FF00".into()));
+    session.format(&from, &to, &color).unwrap();
+    session.layout().unwrap();
+    session.paint(0, 1.7, &[]);
+    let view = session.view().unwrap();
+    let (page, area) = (view.wait().unwrap(), view.boxes(&from, &to)[0].1);
+    let [left, right, middle] =
+        [area.x, area.x + area.w, area.y + area.h / 2.0].map(|v| (v * 1.7) as usize);
+    let green = |y: usize| {
+        let row = &page.pixels[(y * page.width as usize + left + 2) * 4..];
+        let mut row = row.chunks(4).take(right - left - 4);
+        row.all(|p| p[..3] == [0, 255, 0])
+    };
+    assert!((middle - 20..middle).any(green));
 }
 
 #[test]
@@ -185,6 +206,7 @@ fn text_is_formatted_and_saved() {
         Change::Size(13.5),
         Change::Color("#ff0000".into()),
         Change::Font("Georgia".into()),
+        Change::Highlight(Some("#FBE7C3".into())),
         Change::Align("center"),
     ];
     for change in &changes {
@@ -196,6 +218,7 @@ fn text_is_formatted_and_saved() {
         (style.size, style.color.as_deref()),
         (Some(13.5), Some("#ff0000"))
     );
+    assert_eq!(style.highlight.as_deref(), Some("#FBE7C3"));
     assert_eq!(
         (style.align, style.font.as_deref()),
         ("center", Some("Georgia"))
@@ -212,6 +235,7 @@ fn text_is_formatted_and_saved() {
         Change::Bold(false),
         Change::Italic(false),
         Change::Underline(false),
+        Change::Highlight(None),
     ] {
         again.format(&from, &to, &change).unwrap();
     }
@@ -223,6 +247,7 @@ fn text_is_formatted_and_saved() {
     };
     let style = plain.style(&from, &to).unwrap();
     assert!(!style.bold && !style.italic && !style.underline);
+    assert_eq!(style.highlight, None);
     // What a style turns on can be turned off.
     let heading =
         r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>"#;

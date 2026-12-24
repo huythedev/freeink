@@ -4,6 +4,7 @@
 use freeink_core::room::{
     make_room, original_place, pages_of_original, rooms, shown_place, Area, PdfPart, Room,
 };
+use freeink_core::words::WordLine;
 use freeink_core::{move_item, Item, Page};
 use freeink_render::pdf_rows::TextLine;
 use std::ops::Range;
@@ -52,6 +53,28 @@ fn overlap(a: &Area, b: &Area) -> bool {
 impl FreeInkApp {
     fn pages_here(&self) -> Range<usize> {
         pages_of_original(&self.current_note().pages, self.current_page_idx)
+    }
+
+    /// The lines of the PDF that are on the current page, where they are shown.
+    pub fn shown_lines(&mut self) -> Vec<WordLine> {
+        let here = self.pages_here();
+        let n = self.current_page_idx - here.start;
+        let pages = &self.notes[self.current_note_idx].pages[here];
+        let Some(pdf) = &pages[0].pdf else {
+            return Vec::new();
+        };
+        let parts = parts(pages);
+        let shown = self.resources.pdfs.text(pdf).iter().filter_map(|line| {
+            let x = (line.left() + line.right()) / 2.0;
+            let row = (line.top + line.bottom) / 2.0;
+            let (_, y) = shown_place(&parts, x, row, None).filter(|(page, _)| *page == n)?;
+            Some(WordLine {
+                top: line.top + y - row,
+                bottom: line.bottom + y - row,
+                words: line.words.clone(),
+            })
+        });
+        shown.collect()
     }
 
     /// The areas that have room already, and the one at this place of the original page. `None`

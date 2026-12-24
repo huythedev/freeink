@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.11.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -23,10 +23,11 @@ Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ct
 ### 2. Viết và vẽ
 
 - **Bút mực, bút chì, bút đánh dấu, văn bản:** mỗi công cụ nhớ màu và độ dày riêng. Bấm **+** cạnh các ô màu để chọn màu khác.
+- **Bút đánh dấu theo chữ:** kéo qua chữ trong PDF, tệp Word hoặc chữ bạn đã gõ, màu sẽ phủ gọn từng từ. Chạm một cái để đánh dấu một từ. Chỗ không có chữ, như trang trắng hay PDF quét, thì bút vẽ như thường. Bấm lần nữa vào **Bút đánh dấu** để chọn **Theo chữ** hoặc **Tự do**. Trong tệp Word, đánh dấu lại đúng chỗ đó bằng cùng màu để bỏ.
 - **Lực nhấn bút:** nhấn mạnh thì nét đậm. Tắt trong menu **•••** nếu muốn mọi nét đều nhau.
 - **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
 - **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng, đậm nhạt theo lực bút.
-- **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. Kéo khung hoặc kéo chữ để di chuyển, kéo nút ở góc để đổi cỡ chữ, nút hai bên để đổi độ dài dòng. `Esc`, `Ctrl + Enter` hoặc bấm ra ngoài để xong. Dán chữ từ ứng dụng khác bằng `Ctrl + V`.
+- **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. Kéo khung hoặc kéo chữ để di chuyển, kéo nút ở góc để đổi cỡ chữ, nút hai bên để đổi độ dài dòng. `Esc`, `Ctrl + Enter` hoặc bấm ra ngoài để xong. Dán chữ từ ứng dụng khác bằng `Ctrl + V`. Chọn phông trên thanh công cụ, dùng được mọi phông có trên máy.
 - **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Kéo nút ở góc để đổi cỡ, giữ `Shift` để đổi cả tỉ lệ. Chọn màu hoặc độ dày trên thanh công cụ để đổi cho phần đã chọn. Bấm lần nữa vào chữ để sửa chữ. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh.
 - Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to. Trên touchpad, chụm hai ngón để phóng to.
 
@@ -41,7 +42,7 @@ Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ct
 **Sửa tệp Word**
 
 - **Viết và vẽ** trên trang bằng mọi công cụ như trong ghi chú: bút, bút đánh dấu, tẩy, khoanh chọn, hình dạng, thước. Nét là một phần của tài liệu: khi bạn thêm chữ phía trên, nét đi theo đoạn văn của nó. Word mở ra vẫn thấy và sửa được các nét này, và FreeInk sửa được nét vẽ từ Word.
-- **Sửa chữ:** chọn công cụ **Văn bản** (`T`) rồi bấm vào chữ, kể cả trong bảng. Thanh công cụ có đậm, nghiêng, gạch chân, căn lề, cỡ chữ và màu (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Hoàn tác dùng chung cho chữ và nét.
+- **Sửa chữ:** chọn công cụ **Văn bản** (`T`) rồi bấm vào chữ, kể cả trong bảng. Thanh công cụ có đậm, nghiêng, gạch chân, căn lề, phông, cỡ chữ và màu (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Hoàn tác dùng chung cho chữ và nét.
 - **Lưu:** tệp Word nằm trong danh sách ghi chú và tự lưu ở đó. Tệp `.docx` gốc chỉ thay đổi khi bạn bấm `Ctrl + S`; nếu tệp đang mở trong Word thì phải đóng ở Word trước. Nếu tệp gốc đã bị chương trình khác sửa, bản đó được giữ lại thành một ghi chú riêng. Bảng **Lưu** còn lưu được thành tệp `.freeink` hoặc tệp Word khác.
 - **Chưa sửa được ở đây:** đoạn có theo dõi thay đổi và vài loại trường. Chữ ở đó bị khóa nhưng vẫn viết lên được. Phần nào FreeInk không hiểu thì giữ nguyên khi lưu. Để chèn ảnh, in hoặc xuất PDF, hãy lưu tệp `.docx` rồi mở bằng Word.
 - Tệp mà FreeInk không mở để sửa được sẽ thành một ghi chú có chữ và ảnh của tệp, còn tệp gốc không đổi.
@@ -51,7 +52,7 @@ Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ct
 - **Lưu ▸ Lưu thành tệp .freeink…** (`Ctrl + Shift + S`): tệp sửa được, để giữ hoặc chuyển sang máy khác. Sau đó `Ctrl + S` ghi lại vào chính tệp đó.
 - **Lưu ▸ Sao lưu tất cả ghi chú…:** mọi ghi chú trong một tệp. Hãy làm việc này trước khi gỡ FreeInk hoặc đổi máy.
 - **Xuất tệp** (`Ctrl + E`): PDF (nét luôn sắc, trang PDF gốc giữ nguyên), PNG hoặc JPG.
-- **Lưu ▸ In…** (`Ctrl + P`): xem trước từng trang trên giấy, rồi chọn máy in, trang cần in, số bản, khổ giấy, màu và in hai mặt. **Cài đặt máy in…** mở những phần còn lại của máy in, như khay giấy. Trên Mac, cửa sổ in của hệ thống sẽ mở. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
+- **Lưu ▸ In…** (`Ctrl + P`): xem trước từng trang trên giấy, rồi chọn máy in, trang cần in, số bản, khổ giấy, màu và in hai mặt. **Cài đặt máy in…** mở những phần còn lại của máy in, như khay giấy. Nếu máy in chỉ in được một mặt, FreeInk in mặt trước trước, rồi chỉ cách đặt lại giấy để in mặt sau. Trên Mac, cửa sổ in của hệ thống sẽ mở. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
 
 ### 5. Tệp liên kết và khôi phục
 
@@ -97,7 +98,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 ## English
 
-This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.11.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
@@ -114,10 +115,11 @@ This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl
 ### 2. Write and draw
 
 - **Pen, pencil, highlighter and text** each remember their own color and width. Click **+** next to the colors for any other color.
+- **Highlight along the text:** draw over the text of a PDF, a Word file or a text that you typed, and the color covers whole words. A tap marks one word. Where there is no text, as on an empty page or a scan, the highlighter draws as usual. Click **Highlighter** once more to choose **Along the text** or **Freely**. In a Word file, mark the same words again in the same color to take it away.
 - **Pen pressure:** press harder for a wider line. Turn it off in the **•••** menu for lines of one width.
 - **Eraser** — The *Object eraser* removes a whole stroke. The *Pixel eraser* removes only what it touches. If it cuts a stroke in two, you can select or erase either piece. You can also use the eraser end of a pen.
 - **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines, and pressure still changes their width.
-- **Text:** click the page to type, click existing text to edit it. Drag its frame, or the text itself, to move it. The handles at the corners change the size of the letters, those at the sides the length of the lines. Finish with `Esc`, `Ctrl + Enter` or a click elsewhere. `Ctrl + V` also pastes text from other apps.
+- **Text:** click the page to type, click existing text to edit it. Drag its frame, or the text itself, to move it. The handles at the corners change the size of the letters, those at the sides the length of the lines. Finish with `Esc`, `Ctrl + Enter` or a click elsewhere. `Ctrl + V` also pastes text from other apps. Choose the font in the toolbar; every font of your computer is there.
 - **Lasso:** draw around things or click one, then drag to move. Drag a corner to resize, with `Shift` to change the proportions. A color or width from the toolbar is given to what is selected. Another click on a text edits it. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture.
 - Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page. On a touch screen, two fingers move and zoom the page. On a touchpad, pinch to zoom.
 
@@ -132,7 +134,7 @@ This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl
 **Edit Word files**
 
 - **Write and draw** on the pages with all tools you know from notes: pens, highlighter, erasers, lasso, shapes and ruler. Ink is a part of the document: when you add text above it, it moves with its paragraph. Word shows this ink and can edit it, and FreeInk can edit ink drawn in Word.
-- **Edit text:** choose the **Text** tool (`T`) and click in the text, also in tables. The toolbar has bold, italic, underline, alignment, size and color (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Undo works across text and ink.
+- **Edit text:** choose the **Text** tool (`T`) and click in the text, also in tables. The toolbar has bold, italic, underline, alignment, font, size and color (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Undo works across text and ink.
 - **Save:** a Word file is in your list of notes and saves itself there. The `.docx` changes only when you press `Ctrl + S`; if it is open in Word, close it there first. If another program changed the `.docx`, that version is kept as a note of its own. The **Save** menu can also save it as a `.freeink` file or as another Word file.
 - **Not editable here yet:** paragraphs with tracked changes and some kinds of fields. Their text is locked, but you can write on them. Whatever FreeInk does not understand stays as it is when you save. To insert pictures, print or export to PDF, save the `.docx` and open it in Word.
 - A file that FreeInk cannot open for editing becomes a note with its text and pictures. The file itself does not change.
@@ -142,7 +144,7 @@ This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl
 - **Save ▸ Save to .freeink file…** (`Ctrl + Shift + S`): an editable file to keep or take to another computer. After that, `Ctrl + S` writes to the same file.
 - **Save ▸ Back up all notes…:** every note in one file. Do this before you remove FreeInk or change computers.
 - **Export** (`Ctrl + E`): PDF (ink stays sharp, original PDF pages stay as they are), PNG or JPG.
-- **Save ▸ Print…** (`Ctrl + P`): see the pages on their paper, and choose the printer, the pages, the copies, the paper size, color and both sides. **Printer settings…** opens everything else that your printer can do, such as its trays. On a Mac, the print window of the system opens. Each page fits the paper, and wide pages turn by themselves.
+- **Save ▸ Print…** (`Ctrl + P`): see the pages on their paper, and choose the printer, the pages, the copies, the paper size, color and both sides. **Printer settings…** opens everything else that your printer can do, such as its trays. If your printer prints one side only, FreeInk prints the fronts first and then tells how to put the paper back for the other sides. On a Mac, the print window of the system opens. Each page fits the paper, and wide pages turn by themselves.
 
 ### 5. Linked files and recovery
 

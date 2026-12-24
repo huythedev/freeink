@@ -42,6 +42,7 @@ fn set(style: &mut Style, change: &Change) {
         Change::Size(size) => style.size = Some(*size),
         Change::Color(color) => style.color = Some(color.clone()),
         Change::Font(font) => style.font = Some(font.clone()),
+        Change::Highlight(color) => style.highlight.clone_from(color),
         Change::Align(side) => style.align = side,
     }
 }
@@ -185,9 +186,9 @@ impl FreeInkApp {
         }
     }
 
-    /// The pointer with the text tool, in dots of the current page.
-    pub(super) fn word_pointer(&mut self, (x, y): (f64, f64), down: bool, time: f64, shift: bool) {
-        // It may go on to another page.
+    /// The page at a place of the current one, which may be another page, the place on it, and
+    /// where that is in the text.
+    pub(super) fn word_place(&self, (x, y): (f64, f64)) -> Option<(usize, (f64, f64), Place)> {
         let here = self.current_page_idx;
         let zoom = f64::from(self.zoom);
         let top = f64::from(self.page_top(here));
@@ -195,11 +196,16 @@ impl FreeInkApp {
         let page = self.page_at(on_canvas as f32);
         let y = y + (top - f64::from(self.page_top(page))) / zoom;
         let x = x + (self.page_size(page).0 - self.page_size(here).0) / 2.0;
-        let Some(word) = &self.word else {
+        let place = self.word.as_ref()?.session.view()?.place_at(page, x, y)?;
+        Some((page, (x, y), place))
+    }
+
+    /// The pointer with the text tool, in dots of the current page.
+    pub(super) fn word_pointer(&mut self, at: (f64, f64), down: bool, time: f64, shift: bool) {
+        let Some((_, (x, y), place)) = self.word_place(at) else {
             return;
         };
-        let view = word.session.view();
-        let Some(place) = view.and_then(|v| v.place_at(page, x, y)) else {
+        let Some(word) = &self.word else {
             return;
         };
         let at = pos2(x as f32, y as f32);

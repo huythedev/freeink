@@ -7,6 +7,7 @@ pub mod model;
 pub mod room;
 pub mod runtime;
 pub mod split;
+pub mod words;
 
 pub use color::{hex_to_hsv, hsv_to_hex, normalize_hex, parse_rgba8, Hsv};
 pub use history::{HistorySnapshot, HistoryStack, PageSnapshot};

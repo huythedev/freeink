@@ -124,6 +124,8 @@ pub struct FreeInkApp {
     pub tool: ActiveTool,
     pub last_eraser: ActiveTool,
     pub shape_kind: ShapeKind,
+    /// The highlighter marks whole words where there is text.
+    pub follow_text: bool,
     /// Color and width of the tool in use. For text, the width is the letter size.
     pub color: String,
     pub width: f64,
@@ -156,6 +158,7 @@ pub struct FreeInkApp {
     pub live_erase_pts: Vec<RawSample>,
     pub live_shape: Option<((f64, f64), (f64, f64))>,
     pub live_lasso: Vec<(f64, f64)>,
+    pub marking: Option<crate::canvas::Marking>,
     pub copied: Option<clipboard::Copied>,
     /// What was changed in the toolbar, for what is selected.
     pub restyle: Restyle,
@@ -376,6 +379,7 @@ impl FreeInkApp {
             view_size: Vec2::ZERO,
             tool: ActiveTool::Pen,
             last_eraser: ActiveTool::ObjectEraser,
+            follow_text: true,
             shape_kind: ShapeKind::Line,
             color: default_color.clone(),
             width: 3.0,
@@ -401,6 +405,7 @@ impl FreeInkApp {
             live_tool: InkTool::Pen,
             live_erase_pts: Vec::new(),
             live_shape: None,
+            marking: None,
             live_lasso: Vec::new(),
             copied: None,
             restyle: Restyle::default(),

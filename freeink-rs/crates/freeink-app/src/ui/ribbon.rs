@@ -202,6 +202,22 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
                 })
                 .response
             }
+            // The first click takes it, another one opens its menu.
+            Some(Highlighter) if app.tool == Highlighter => {
+                egui::menu::menu_custom_button(ui, button, |ui| {
+                    crate::ui::roomy_menu(ui);
+                    for (follow, name) in [(true, "Along the text"), (false, "Freely")] {
+                        if ui
+                            .selectable_label(app.follow_text == follow, tr(lang, name))
+                            .clicked()
+                        {
+                            app.follow_text = follow;
+                            ui.close_menu();
+                        }
+                    }
+                })
+                .response
+            }
             Some(Shape) => {
                 egui::menu::menu_custom_button(ui, button, |ui| {
                     crate::ui::roomy_menu(ui);
@@ -262,7 +278,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
                 color,
             );
         }
-        if matches!(tool, Some(Shape | ObjectEraser | PixelEraser)) {
+        if matches!(tool, Some(Highlighter | Shape | ObjectEraser | PixelEraser)) {
             let x = if labels {
                 center.x + 21.
             } else {
@@ -273,6 +289,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         let name = match tool {
             Some(ObjectEraser) => app.t("Object eraser"),
             Some(PixelEraser) => app.t("Pixel eraser"),
+            Some(Highlighter) if app.follow_text => app.t("Highlighter: along the text"),
             None => app.t("Ruler: draw straight lines"),
             _ => label,
         };

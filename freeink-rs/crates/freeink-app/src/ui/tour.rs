@@ -16,7 +16,7 @@ const STEPS: [(&[&str], &str, &str); 11] = [
     (
         &["Pen", "Highlighter"],
         "Pen, pencil and highlighter",
-        "Each one remembers its own color and width. The keys are P, K and H.",
+        "Each one remembers its own color and width. The highlighter follows the text under it, or click it again to draw freely. The keys are P, K and H.",
     ),
     (
         &["Colors"],

@@ -8,11 +8,13 @@ use freeink_input::{InputSource, PointerEvent, PointerPhase};
 use std::time::Instant;
 
 mod gesture;
+mod marking;
 mod selection;
 mod text_box;
 mod word_text;
 
 use gesture::pointer_events;
+pub use marking::Marking;
 use selection::SELECTED;
 pub use word_text::{word_text_id, WordText};
 
@@ -416,6 +418,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let edge = Stroke::new(1.5_f32, Color32::from_rgb(91, 108, 134));
                 painter.circle_stroke(at(last), size / 2.0, edge);
             }
+
+            app.draw_marking(&painter.with_clip_rect(avail), rect_of);
 
             // Live shape preview
             if let Some(((x, y), (x2, y2))) = app.live_shape {

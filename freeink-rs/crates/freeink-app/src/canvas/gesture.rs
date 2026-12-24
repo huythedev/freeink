@@ -94,7 +94,12 @@ impl FreeInkApp {
         }
         match self.gesture_tool {
             ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
-                if down && p == (px, py) {
+                let marks = self.gesture_tool == ActiveTool::Highlighter;
+                if self.marking.is_some() {
+                    self.mark_to((px, py));
+                } else if down && marks && p == (px, py) && self.start_marking(p) {
+                    // It marks the text.
+                } else if down && p == (px, py) {
                     self.live_tool = match self.gesture_tool {
                         ActiveTool::Pencil => InkTool::Pencil,
                         ActiveTool::Highlighter => InkTool::Highlighter,
@@ -178,25 +183,28 @@ impl FreeInkApp {
         self.live_stroke = None;
         self.live_erase_pts.clear();
         self.live_shape = None;
+        self.marking = None;
         self.live_lasso.clear();
         self.drag = None;
         self.rebuild_page();
     }
 
     /// Put what was just drawn on the page.
-    fn add_drawn(&mut self, ctx: &egui::Context, item: Item) {
-        let item = Arc::new(item);
+    pub(super) fn add_drawn(&mut self, ctx: &egui::Context, items: Vec<Item>) {
+        let items: Vec<_> = items.into_iter().map(Arc::new).collect();
         let tpl = self.current_page().template;
         if let Some(view) = self.views.get_mut(&self.current_page_idx) {
-            if let Some(rect) = view.surface.commit_stroke(&item, tpl) {
-                view.upload(ctx, rect);
+            for item in &items {
+                if let Some(rect) = view.surface.commit_stroke(item, tpl) {
+                    view.upload(ctx, rect);
+                }
             }
         }
         if self.word.is_some() {
-            return self.add_word_ink(item);
+            return items.into_iter().for_each(|item| self.add_word_ink(item));
         }
         self.push_history();
-        self.current_page_mut().items.push(item);
+        self.current_page_mut().items.extend(items);
         self.mark_changed();
     }
 
@@ -209,6 +217,7 @@ impl FreeInkApp {
                 None => self.history.push(before),
             }
         }
+        self.finish_marking(ctx);
         if let Some(buf) = self.live_stroke.take() {
             let pts = buf.finalize();
             if !pts.is_empty() {
@@ -223,7 +232,7 @@ impl FreeInkApp {
                     cut: [0.0; 2],
                     erasures: Vec::new(),
                 };
-                self.add_drawn(ctx, item);
+                self.add_drawn(ctx, vec![item]);
             }
         }
         if !self.live_erase_pts.is_empty() {
@@ -246,7 +255,7 @@ impl FreeInkApp {
                     color,
                     erasures: Vec::new(),
                 };
-                self.add_drawn(ctx, item);
+                self.add_drawn(ctx, vec![item]);
             }
         }
         // A tap on the selected text goes into it.

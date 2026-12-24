@@ -5,7 +5,7 @@ use crate::painter::{Order, Painted, Painter};
 use crate::story::INK;
 use crate::{Place, WordError};
 use docx_edit::{layout_request, EngineSession, GeometryRead};
-use docx_layout::display_list::{DisplayList, DisplayPage, ImagePrimitive, Primitive};
+use docx_layout::display_list::{DecoKind, DisplayList, DisplayPage, ImagePrimitive, Primitive};
 use docx_layout::hit::{caret_rect, hit_test, range_rects, vertical_move, VerticalDirection};
 use docx_layout::MeasureFonts;
 use freeink_core::BoxRect;
@@ -280,6 +280,7 @@ impl View {
                 .primitives
                 .insert(ink.index, Primitive::Image(image));
         }
+        join_highlights(&mut content.primitives);
         self.orders += 1;
         self.painter.order(Order {
             page,
@@ -420,6 +421,30 @@ fn side(n: &serde_json::Number) -> f64 {
 }
 
 /// The first and the last position in the text of a page.
+/// The engine colors each letter on its own, with a thin gap at places between two dots.
+fn join_highlights(primitives: &mut Vec<Primitive>) {
+    let number = |n: &serde_json::Number| n.as_f64().unwrap_or(0.0);
+    let mut before: Option<usize> = None;
+    for primitive in std::mem::take(primitives) {
+        if let Primitive::Decoration(new) = &primitive {
+            if matches!(new.deco, DecoKind::Highlight) {
+                let last = before.and_then(|i| primitives.get_mut(i));
+                if let Some(Primitive::Decoration(last)) = last {
+                    let same = (&last.y, &last.h, &last.color) == (&new.y, &new.h, &new.color);
+                    let gap = number(&new.x) - number(&last.x) - number(&last.w);
+                    if same && gap.abs() < 0.1 {
+                        let width = number(&new.x) + number(&new.w) - number(&last.x);
+                        last.w = serde_json::Number::from_f64(width).unwrap_or(0.into());
+                        continue;
+                    }
+                }
+                before = Some(primitives.len());
+            }
+        }
+        primitives.push(primitive);
+    }
+}
+
 fn span_of(page: &DisplayPage) -> Option<(i64, i64)> {
     match page.position_span {
         Some([from, to]) => Some((from, to)),

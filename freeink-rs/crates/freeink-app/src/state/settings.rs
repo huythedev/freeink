@@ -20,6 +20,7 @@ pub struct Settings {
     font: String,
     eraser_width: f64,
     pixel_eraser: bool,
+    follow_text: bool,
     smoothing: SmoothingLevel,
     pressure: bool,
     /// None follows the system.
@@ -38,6 +39,7 @@ impl Default for Settings {
             font: String::new(),
             eraser_width: 20.0,
             pixel_eraser: false,
+            follow_text: true,
             smoothing: SmoothingLevel::Natural,
             pressure: true,
             dark: None,
@@ -105,6 +107,7 @@ impl FreeInkApp {
             font: self.font.clone(),
             eraser_width: self.eraser_width,
             pixel_eraser: self.last_eraser == ActiveTool::PixelEraser,
+            follow_text: self.follow_text,
             smoothing: self.smoothing,
             pressure: self.pressure,
             dark: self.dark,
@@ -137,6 +140,7 @@ impl FreeInkApp {
         if s.pixel_eraser {
             self.last_eraser = ActiveTool::PixelEraser;
         }
+        self.follow_text = s.follow_text;
         self.smoothing = s.smoothing;
         self.pressure = s.pressure;
         self.dark = s.dark;
@@ -226,6 +230,7 @@ mod tests {
         app.width = 7.0;
         app.font = "Georgia".into();
         app.pressure = false;
+        app.follow_text = false;
         app.dark = Some(false);
         app.last_eraser = ActiveTool::PixelEraser;
         app.save_settings();
@@ -233,7 +238,7 @@ mod tests {
         assert_eq!((app.lang, app.width), (Language::Vi, 7.0));
         assert_eq!(app.font, "Georgia");
         assert_eq!(app.color, "#db464c");
-        assert!(!app.pressure && app.last_eraser == ActiveTool::PixelEraser);
+        assert!(!app.follow_text && !app.pressure && app.last_eraser == ActiveTool::PixelEraser);
         assert_eq!(app.dark, Some(false));
 
         // Unreadable settings fall back to the defaults.
