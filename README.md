@@ -1,6 +1,6 @@
 # FreeInk website
 
-[Home](https://huythedev.com/freeink/) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
+[Home](https://huythedev.com/freeink/) · [Feature tour](https://huythedev.com/freeink/features.html) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
 
 GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/docs/GITHUB-RELEASES.md) live on `main`.
 
@@ -8,9 +8,15 @@ GitHub Pages publishes the root of `gh-pages`. The app and its [release instruct
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [localhost](http://127.0.0.1:8080/). No build step is needed. Check desktop and phone widths with `?lang=en` and `?lang=vi`.
 
-Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all four pages. The two screenshots in `assets/` show the native editor. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
+Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all five pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
-When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all four pages. Browsers can cache those files longer than the HTML.
+When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all five pages. For changes to `tour.js`, bump its URL in `features.html`. Browsers can cache those files longer than the HTML.
+
+## Feature tour
+
+The tour uses native FreeInk 1.8.0 screenshots with sample notes. Each button in `features.html` points to a pair of English and Vietnamese images in `assets/`. Its `data-box` gives the left edge, top edge, width and height in pixels on the original 1300 × 900 image. Keep the instructions in the same order as the buttons. Link to a step with its `data-step` name, for example [the PDF exercise](https://huythedev.com/freeink/features.html#pdf).
+
+After changing the editor layout, check each highlight in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
 
 ## After a release
 
