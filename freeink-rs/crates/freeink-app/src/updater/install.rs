@@ -95,12 +95,12 @@ pub(super) struct Swap<'a> {
 }
 
 /// Paths come as variables: a script cannot hold letters such as "ễ", which are common in
-/// Windows user names.
+/// Windows user names. Programs come with their folder: Git has another `find`, which would not wait.
 #[cfg(not(target_os = "macos"))]
 const SWAP_SCRIPT: &str = "@echo off\r\n\
 for /L %%I in (1,1,60) do (\r\n\
-  tasklist /FI \"PID eq %FREEINK_PID%\" /NH 2>NUL | find \"%FREEINK_PID%\" >NUL || goto swap\r\n\
-  ping -n 2 127.0.0.1 >NUL\r\n\
+  %SystemRoot%\\System32\\tasklist /FI \"PID eq %FREEINK_PID%\" /NH 2>NUL | %SystemRoot%\\System32\\find \"%FREEINK_PID%\" >NUL || goto swap\r\n\
+  %SystemRoot%\\System32\\ping -n 2 127.0.0.1 >NUL\r\n\
 )\r\n\
 :swap\r\n\
 del /f /q \"%FREEINK_AWAY%\" >NUL 2>&1\r\n\
