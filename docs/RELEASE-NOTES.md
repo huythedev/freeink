@@ -13,6 +13,8 @@
 - Blank lines at the end of a section or before a page break stay on the page where you see them.
 - Text and ink below a table or form at the very end of a document can be saved.
 - Text typed next to a symbol has the font of the text around it, and ink that is in line with the text stays there.
+- `Delete` in a blank line with handwriting removes the line below it and leaves the handwriting.
+- Holding `Enter`, drawing and scrolling are much faster in long files, and the arrow keys no longer get stuck in a table that goes over two pages.
 
 Good to know: install 1.8.0 on every computer you use. Older versions show Word notes as blank pages, and PDF pages without the added room; do not edit such notes there. The words of a PDF itself cannot be changed.
 
@@ -43,6 +45,8 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 - Dòng trống ở cuối phần (section) hoặc trước chỗ ngắt trang nằm đúng trang bạn thấy.
 - Lưu được chữ và nét ở dưới bảng hoặc biểu mẫu nằm cuối tài liệu.
 - Chữ gõ cạnh ký hiệu có đúng phông của chữ xung quanh, và nét nằm cùng dòng với chữ giữ nguyên chỗ.
+- Bấm `Delete` ở dòng trống có nét viết thì bỏ dòng bên dưới, nét viết vẫn còn.
+- Giữ `Enter`, viết và cuộn trong tệp dài nhanh hơn nhiều, và phím mũi tên không còn bị kẹt trong bảng dài qua hai trang.
 
 Cần biết: hãy cài 1.8.0 trên mọi máy bạn dùng. Bản cũ hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm; đừng sửa các ghi chú đó ở bản cũ. Chưa sửa được chữ có sẵn trong PDF.
 
