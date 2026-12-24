@@ -38,7 +38,7 @@ function showStep(index) {
     else button.removeAttribute('aria-current');
   });
   for (const [i, note] of Array.from(notes).entries()) note.hidden = i !== index;
-  count.textContent = index ? index + ' / ' + topics.length : 'FreeInk 1.8.0';
+  count.textContent = index ? index + ' / ' + topics.length : 'FreeInk';
   if (!topic && (document.activeElement === back || document.activeElement === view)) next.focus({preventScroll:true});
   back.hidden = view.hidden = !topic;
   next.children[0].hidden = !!topic;
