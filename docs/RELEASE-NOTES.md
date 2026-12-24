@@ -8,7 +8,7 @@
 
 ## Fixed
 
-- **Windows:** the window could open with its bottom bar behind the taskbar, most of all on screens at 125%. It now fills the space above the taskbar at every scale, and no longer flickers at the start.
+- **Windows:** the window could open with its bottom bar behind the taskbar, most of all on screens at 125%. It now fills the space above the taskbar at every scale.
 - **••• menu:** the empty line below **Clear page** was **Delete page**, which a note with a single page cannot use. It is now gray instead of invisible. In a low window, the menu scrolls.
 - **Word:** letters that few fonts have, such as signs in a text box, no longer go missing.
 
@@ -40,7 +40,7 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 **Đã sửa**
 
-- **Windows:** lúc mở, thanh dưới của cửa sổ có thể bị thanh tác vụ che, nhất là khi màn hình để 125%. Giờ cửa sổ luôn nằm trọn phía trên thanh tác vụ ở mọi mức phóng, và không còn nháy khi mở.
+- **Windows:** lúc mở, thanh dưới của cửa sổ có thể bị thanh tác vụ che, nhất là khi màn hình để 125%. Giờ cửa sổ luôn nằm trọn phía trên thanh tác vụ ở mọi mức phóng.
 - **Menu •••:** dòng trống dưới **Xóa nội dung trang** là mục **Xóa trang**, không dùng được khi ghi chú chỉ có một trang. Giờ mục này hiện mờ thay vì biến mất. Cửa sổ thấp thì menu cuộn được.
 - **Word:** các chữ ít phông có, ví dụ ký hiệu trong khung chữ, không còn bị mất.
 
