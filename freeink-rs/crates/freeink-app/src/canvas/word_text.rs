@@ -305,7 +305,7 @@ impl FreeInkApp {
         };
         // One undo takes a word, not everything that was typed.
         let ends_step = text.is_selection() || letters.starts_with(char::is_whitespace);
-        let only_break = letters == "\n";
+        let only_break = letters.chars().all(|c| c == '\n');
         let next = text.next.clone();
         if let Some(word) = self.word.as_mut().filter(|_| ends_step) {
             word.end_step();
@@ -478,7 +478,6 @@ impl FreeInkApp {
             Key::Backspace | Key::Delete => {
                 self.erase_text(key == Key::Backspace, whole_word);
             }
-            Key::Enter if !m.command => self.type_text("\n"),
             Key::Tab if !m.any() => self.type_text("\t"),
             Key::Escape => {
                 if let Some(word) = &mut self.word {
@@ -510,9 +509,30 @@ impl FreeInkApp {
 
     /// What was typed since the last frame.
     fn word_events(&mut self, ctx: &egui::Context) {
+        // Letters that came while the last ones were placed are placed together.
+        let mut typed = String::new();
         for event in ctx.input(|i| i.events.clone()) {
+            match &event {
+                Event::Text(text) => {
+                    typed += text;
+                    continue;
+                }
+                Event::Key {
+                    key: Key::Enter,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if !modifiers.command => {
+                    typed.push('\n');
+                    continue;
+                }
+                Event::Key { pressed: false, .. } => continue,
+                _ => {}
+            }
+            if !typed.is_empty() {
+                self.type_text(&std::mem::take(&mut typed));
+            }
             match event {
-                Event::Text(text) => self.type_text(&text),
                 Event::Paste(text) => self.type_text(&text),
                 Event::Ime(egui::ImeEvent::Preedit(text)) => self.draft_text(&text, false),
                 Event::Ime(egui::ImeEvent::Commit(text)) => self.draft_text(&text, true),
@@ -533,6 +553,9 @@ impl FreeInkApp {
                 } => self.word_key(key, modifiers),
                 _ => {}
             }
+        }
+        if !typed.is_empty() {
+            self.type_text(&typed);
         }
     }
 

@@ -168,7 +168,7 @@ impl View {
             .layout_document_with_regions_retained(&self.request.to_string())
             .map_err(WordError::Engine)?;
         self.find_lines(engine);
-        self.build(engine)
+        self.build(engine, 0..0)
     }
 
     fn find_lines(&mut self, engine: &EngineSession) {
@@ -189,14 +189,21 @@ impl View {
         }
     }
 
-    fn build(&mut self, engine: &EngineSession) -> Result<(), WordError> {
+    /// Reads the content of the pages that are shown, but for those in `ready`.
+    fn build(&mut self, engine: &EngineSession, ready: Range<usize>) -> Result<(), WordError> {
         let shown = self.shown.clone();
+        let is_new = |page: &usize| shown.contains(page) && !ready.contains(page);
         let (list, _) = engine
-            .retained_pages_display_list(&self.chains, &|page| shown.contains(&page))
+            .retained_pages_display_list(&self.chains, &|page| is_new(&page))
             .map_err(WordError::Engine)?;
-        self.list = list;
-        self.inks.clear();
-        for (page, content) in self.list.pages.iter_mut().enumerate() {
+        let old = std::mem::replace(&mut self.list, list);
+        let kept = |page: &usize| shown.contains(page) && ready.contains(page);
+        for (page, content) in old.pages.into_iter().enumerate().filter(|(p, _)| kept(p)) {
+            self.list.pages[page] = content;
+        }
+        self.inks.retain(|ink| kept(&ink.page));
+        let pages = self.list.pages.iter_mut().enumerate();
+        for (page, content) in pages.filter(|(p, _)| is_new(p)) {
             let all = std::mem::take(&mut content.primitives).into_iter();
             for (index, primitive) in all.enumerate() {
                 match (ink_of(&primitive), primitive) {
@@ -234,8 +241,8 @@ impl View {
             return Ok(false);
         }
         let _scope = self.store.enter();
-        self.shown = pages;
-        self.build(engine)?;
+        let ready = std::mem::replace(&mut self.shown, pages);
+        self.build(engine, ready)?;
         Ok(true)
     }
 
@@ -315,15 +322,21 @@ impl View {
 
     /// The first paragraph that starts on a page that is shown.
     pub fn first_on(&self, page: usize) -> Option<Place> {
-        let content = self.list.pages.get(page)?;
+        let (from, to) = span_of(self.list.pages.get(page)?)?;
         let mut lines: Vec<&Span> = self.lines.iter().collect();
-        lines.retain(|l| covers(content, l.start));
+        lines.retain(|l| (from..=to).contains(&l.start));
         lines.sort_by_key(|l| l.start);
         let mut places = lines.into_iter().map(|l| l.place(l.start));
         places.find(|p| self.caret(p).is_some_and(|c| c.page == page))
     }
 
     /// The paragraph before or after the one of a place, at its start.
+    /// The start of the document, also when that is in a table.
+    pub fn first(&self) -> Option<Place> {
+        let first = self.lines.iter().min_by_key(|l| l.start)?;
+        Some(first.place(first.start))
+    }
+
     pub fn beside(&self, place: &Place, back: bool) -> Option<Place> {
         let here = self.span(place)?.start;
         let lines = self.lines.iter();
@@ -358,7 +371,7 @@ impl View {
         self.list
             .pages
             .iter()
-            .position(|page| covers(page, position))
+            .position(|page| span_of(page).is_some_and(|(a, b)| (a..=b).contains(&position)))
     }
 
     pub fn caret(&self, place: &Place) -> Option<Caret> {
@@ -406,13 +419,12 @@ fn side(n: &serde_json::Number) -> f64 {
     n.as_f64().unwrap_or(0.0)
 }
 
-/// Whether the text at a position is between the first and the last of a page.
-fn covers(page: &DisplayPage, position: i64) -> bool {
-    let span = match page.position_span {
+/// The first and the last position in the text of a page.
+fn span_of(page: &DisplayPage) -> Option<(i64, i64)> {
+    match page.position_span {
         Some([from, to]) => Some((from, to)),
         None => docx_layout::hit::body_range_span(page),
-    };
-    span.is_some_and(|(from, to)| (from..=to).contains(&position))
+    }
 }
 
 /// The ink that this shows.

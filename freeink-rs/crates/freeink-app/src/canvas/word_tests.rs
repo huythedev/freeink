@@ -483,6 +483,37 @@ fn typing_goes_on_between_the_same_letters_when_ink_comes_and_goes() {
 }
 
 #[test]
+fn keys_that_wait_are_typed_in_their_order() {
+    let path = word_file(BODY);
+    let mut desk = Desk::open(&path);
+    desk.app.tool = ActiveTool::Text;
+    desk.click("body", 0, 3);
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: true,
+        modifiers: Modifiers::NONE,
+    };
+    let text = |text: &str| Event::Text(text.into());
+    let (enter, back) = (key(Key::Enter), key(Key::Backspace));
+    desk.frame(vec![
+        enter.clone(),
+        enter.clone(),
+        text("a"),
+        back,
+        enter,
+        text("b"),
+    ]);
+    assert!(
+        desk.text().starts_with("One\n\n\nb two three\n"),
+        "{}",
+        desk.text()
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn accents_and_buttons_do_not_change_how_typed_letters_look() {
     let path = word_file(BODY);
     let mut desk = Desk::open(&path);

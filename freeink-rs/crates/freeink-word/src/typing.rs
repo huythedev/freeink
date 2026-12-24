@@ -171,15 +171,13 @@ impl Session {
         let position = self.position(&at)?;
         let mut look = self.look_at(&at)?.1;
         look.remove("hidden"); // a new line behind hidden text is there to be seen
-        self.doc()
+        let halves = self
+            .doc()
             .split_paragraph(&local(), position, None)
             .map_err(failed)?;
-        let all = self.paragraphs(&at.story)?;
-        let index = all.iter().position(|p| p.id == at.paragraph);
-        let next = index.and_then(|i| all.get(i + 1));
         let next = Place {
             story: at.story.clone(),
-            paragraph: next.ok_or(WordError::Damaged)?.id.clone(),
+            paragraph: halves.second_para_id,
             offset: 0,
         };
         self.move_marks(&at, &next)?;
@@ -357,8 +355,16 @@ impl Session {
         if other.story != at.story || other == *at {
             return Ok(at.clone());
         }
-        let (from, to) = if back { (&other, at) } else { (at, &other) };
-        self.delete(from, to)
+        if back {
+            return self.delete(&other, at);
+        }
+        let mut at = at.clone();
+        if other.paragraph != at.paragraph {
+            // Only ink can be between the caret and the end of its paragraph, and that stays.
+            let (text, start) = self.letters(&at)?;
+            at.offset = start + text.encode_utf16().count() as u32;
+        }
+        self.delete(&at, &other)
     }
 
     /// Changes how the text between two places of a story looks.
@@ -435,8 +441,9 @@ impl Session {
         if looks.is_empty() {
             looks.push(Look::of(&self.look_at(to)?.1));
         }
-        let paragraphs = self.read(&from.story)?;
-        let paragraph = paragraphs.into_iter().find(|p| p.id == from.paragraph);
+        let segments = self.doc().paragraph_segments(&from.story, &from.paragraph);
+        let paragraph = story::read(segments.map_err(failed)?.unwrap_or_default());
+        let paragraph = paragraph.into_iter().next();
         let first = &looks[0];
         let same = |other: fn(&Look, &Look) -> bool| looks.iter().all(|l| other(l, first));
         let size = first.size.filter(|_| same(|a, b| a.size == b.size));

@@ -330,3 +330,48 @@ fn deleting_letters_leaves_the_ink_of_their_paragraph() {
     assert!(session.undo() && session.undo());
     assert_eq!(state(&session), ("First\nMiddle\nLast".into(), 3));
 }
+
+#[test]
+fn deleting_a_line_end_leaves_the_ink_of_the_line() {
+    let body = "<w:p><w:r><w:t>One</w:t></w:r></w:p><w:p/><w:p/><w:p/><w:sectPr/>";
+    let mut session = open(body);
+    let blank = place(&session, "body", 1, 0);
+    let at = session.view().unwrap().caret(&blank).unwrap();
+    let ink = vec![stroke("pen")];
+    session.insert_ink(&blank, ink, (at.x, at.y)).unwrap();
+    let lines = session.paragraphs("body").unwrap().len();
+    // In front of the ink, where a click in the line puts the caret.
+    session.erase(&blank, false, false).unwrap();
+    assert_eq!(session.paragraphs("body").unwrap().len(), lines - 1);
+    assert_eq!(session.letters_of_all().unwrap()[1].1.chars().count(), 1);
+}
+
+#[test]
+fn arrows_leave_a_table_row_that_goes_over_two_pages() {
+    let long = "word ".repeat(2500);
+    let table = format!(
+        "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>{long}</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Last</w:t></w:r></w:p><w:sectPr/>"
+    );
+    let mut session = open(&table);
+    let count = session.view().unwrap().page_count();
+    session.show(0..count).unwrap();
+    let last = place(&session, "body", 0, 0);
+    let mut at = session.moved(&last, Move::Start, 0.0).unwrap();
+    assert_ne!(at.story, "body", "the document starts in the table");
+    let caret = |at: &freeink_word::Place| session.view().unwrap().caret(at).unwrap();
+    for way in [Move::Down, Move::Up] {
+        for _ in 0..500 {
+            let next = session.moved(&at, way, caret(&at).x).unwrap();
+            if next == at {
+                break;
+            }
+            let (a, b) = (caret(&at), caret(&next));
+            let on = ((a.page, a.y as i64) < (b.page, b.y as i64)) == (way == Move::Down);
+            assert!(on, "{way:?} from {a:?} to {b:?}");
+            at = next;
+        }
+        let page = caret(&at).page;
+        assert_eq!(page, if way == Move::Down { count - 1 } else { 0 });
+        assert_eq!(at.story == "body", way == Move::Down);
+    }
+}

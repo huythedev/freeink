@@ -130,6 +130,13 @@ impl Session {
         from: &Place,
         to: &Place,
     ) -> Result<Vec<(Place, u32, u32)>, WordError> {
+        if from.paragraph == to.paragraph {
+            let place = Place {
+                offset: 0,
+                ..from.clone()
+            };
+            return Ok(vec![(place, from.offset, to.offset)]);
+        }
         let all = self.paragraphs(&from.story)?;
         let index = |p: &Place| all.iter().position(|l| l.id == p.paragraph);
         let (Some(first), Some(last)) = (index(from), index(to)) else {
@@ -154,6 +161,10 @@ impl Session {
 
     /// Two places of one story, the first one first.
     pub fn in_order(&self, a: &Place, b: &Place) -> Option<(Place, Place)> {
+        if a.story == b.story && a.paragraph == b.paragraph {
+            let (from, to) = if a.offset <= b.offset { (a, b) } else { (b, a) };
+            return Some((from.clone(), to.clone()));
+        }
         let all = self.paragraphs(&a.story).ok()?;
         let index = |p: &Place| {
             let i = all.iter().position(|l| l.id == p.paragraph)?;
@@ -284,7 +295,33 @@ impl Session {
                     _ => self.beside(place, back)?,
                 }
             }
-            Move::Up | Move::Down => view.above(place, way == Move::Up, goal),
+            Move::Up | Move::Down => {
+                let up = way == Move::Up;
+                let goes_on = |to: &Place| {
+                    let ends = view.caret(place).zip(view.caret(to));
+                    ends.is_none_or(|(a, b)| {
+                        let (a, b) = ((a.page, a.y), (b.page, b.y));
+                        if up {
+                            b < a
+                        } else {
+                            b > a
+                        }
+                    })
+                };
+                match view.above(place, up, goal).filter(goes_on) {
+                    Some(to) => Some(to),
+                    // The engine finds no way out of a table row that goes over two pages.
+                    None => {
+                        let (side, on) = if up {
+                            (Move::LineStart, Move::Left)
+                        } else {
+                            (Move::LineEnd, Move::Right)
+                        };
+                        let end = self.moved(place, side, goal)?;
+                        Some(self.moved(&end, on, goal)?).filter(|to| *to != end)
+                    }
+                }
+            }
             Move::LineStart | Move::LineEnd => {
                 let (text, start) = self.letters(place)?;
                 let caret = view.caret(place);
@@ -304,7 +341,7 @@ impl Session {
                 }
                 stops.into_iter().take_while(same).last().map(to)
             }
-            Move::Start => Some(self.ends("body")?.0),
+            Move::Start => view.first(),
             Move::End => Some(self.ends("body")?.1),
         };
         Ok(found.unwrap_or_else(|| place.clone()))
