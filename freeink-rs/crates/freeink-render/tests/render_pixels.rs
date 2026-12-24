@@ -516,6 +516,14 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
         let first = page.items.remove(0);
         page.items.push(first);
         check(&page, true);
+        // Letters that are wider than the line they are in.
+        let words = std::sync::Arc::make_mut(page.items.last_mut().unwrap());
+        if let Item::Text { text, w, size, .. } = words {
+            (*text, *w, *size) = ("WMW".into(), 6.0, 60.0);
+        }
+        check(&page, true);
+        page.items.pop();
+        check(&page, true);
         page.template = PageTemplate::Dots;
         check(&page, false);
         assert!(part.dry.data() != before.data());

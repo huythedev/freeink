@@ -15,7 +15,9 @@ pub use hit::{
     point_segment_distance, TextHeight,
 };
 pub use i18n::{tr, tr_fmt, tr_message, Language};
-pub use image_tools::{place_image, resize_box, transform_image, BoxRect, ResizeHandle};
+pub use image_tools::{
+    place_image, resize_box, stretch_item, transform_image, BoxRect, ResizeHandle,
+};
 pub use model::{
     ErasureMask, Item, LibraryBackupEnvelope, Limits, MaskPoint, Note, NoteFiles, Page,
     PageTemplate, PdfPage, ShapeKind, SingleNoteEnvelope, WordFile, LIMITS, MAX_PAGE_H, PAGE_H,

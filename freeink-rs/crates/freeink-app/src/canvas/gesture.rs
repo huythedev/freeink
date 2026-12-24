@@ -1,6 +1,6 @@
 //! What the pen, the mouse and fingers do to the page.
 
-use crate::state::{new_id, ActiveTool, FreeInkApp};
+use crate::state::{new_id, ActiveTool, Drag, FreeInkApp};
 use freeink_core::{point_in_polygon, Item};
 use freeink_ink::{InkTool, RawSample};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
@@ -145,7 +145,7 @@ impl FreeInkApp {
                     *end = p;
                 }
             }
-            ActiveTool::Lasso if down => {
+            ActiveTool::Lasso if down && self.drag.is_none() => {
                 let reach = 12.0 / f64::from(self.zoom);
                 if !self.start_drag((px, py), reach) {
                     self.selection.clear();
@@ -247,6 +247,17 @@ impl FreeInkApp {
                     erasures: Vec::new(),
                 };
                 self.add_drawn(ctx, item);
+            }
+        }
+        // A tap on the selected text goes into it.
+        let still = |d: &&Drag| !d.moved && d.resize.is_none();
+        if let Some((x, y)) = self.drag.as_ref().filter(still).map(|d| d.from) {
+            let text = self.selected_text_item();
+            if text.is_some_and(|it| self.hits(&it, x, y)) {
+                self.drag = None;
+                self.tool = ActiveTool::Text;
+                self.use_tool_ink();
+                self.open_text_box(ctx, x, y);
             }
         }
         self.finish_drag();

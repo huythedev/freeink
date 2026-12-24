@@ -1,17 +1,15 @@
-//! Everything on a page: select, move, erase, type and insert.
+//! Everything on a page: erase, type, insert, copy and layer.
 
-use eframe::egui::{Rect, TextureHandle};
+use eframe::egui::Rect;
 use freeink_core::{
-    hit_item, ink_distance, item_bounds, move_item, resize_box, split_ink, BoxRect, ErasureMask,
-    Item, ResizeHandle,
+    hit_item, ink_distance, item_bounds, move_item, split_ink, BoxRect, ErasureMask, Item,
 };
 use freeink_ink::RawSample;
 use freeink_io::ImportedImage;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::room::RoomCaret;
-use super::{new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
+use super::{is_selected, new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
 
 pub struct TextEditSession {
     /// A new text has its id from the start, so every save writes the same item.
@@ -31,6 +29,8 @@ pub struct TextEditSession {
     pub room: Option<RoomCaret>,
     /// It moved, so bring its caret into view.
     pub follow: bool,
+    /// Where the text was clicked on its page: the caret goes there.
+    pub click: Option<(f64, f64)>,
 }
 
 impl TextEditSession {
@@ -74,74 +74,6 @@ impl TextEditSession {
         }
         true
     }
-}
-
-/// The selection being moved or resized. The page changes once, when the drag ends; until
-/// then the items are hidden on it and shown as a picture above it.
-pub struct Drag {
-    /// `None` moves the selection.
-    pub handle: Option<ResizeHandle>,
-    /// Bounds of the selection when the drag began.
-    pub start: BoxRect,
-    pub from: (f64, f64),
-    pub to: (f64, f64),
-    pub keep_aspect: bool,
-    /// Width and height.
-    pub page: (f64, f64),
-    pub moved: bool,
-    pub picture: Option<TextureHandle>,
-}
-
-impl Drag {
-    pub fn target(&self) -> BoxRect {
-        let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
-        let b = self.start;
-        match self.handle {
-            Some(h) => resize_box(
-                b,
-                h,
-                dx,
-                dy,
-                self.page.0,
-                self.page.1,
-                self.keep_aspect,
-                24.0,
-            ),
-            None => BoxRect {
-                x: keep_near(b.x + dx, b.w, self.page.0),
-                y: keep_near(b.y + dy, b.h, self.page.1),
-                ..b
-            },
-        }
-    }
-}
-
-/// Half of a moved box, or of the page when the box is larger, stays on the page. So it can
-/// always be grabbed again.
-fn keep_near(start: f64, size: f64, page: f64) -> f64 {
-    let stays = size.min(page) / 2.0;
-    start.clamp(stays - size, page - stays)
-}
-
-pub fn is_selected(selection: &HashSet<String>, item: &Item) -> bool {
-    item.id().is_some_and(|id| selection.contains(id))
-}
-
-/// Resize handles of a box: corners first, they win on small images.
-pub fn handles(b: BoxRect) -> [(ResizeHandle, f64, f64); 8] {
-    use ResizeHandle::*;
-    let (r, m) = (b.x + b.w, b.x + b.w / 2.0);
-    let (d, c) = (b.y + b.h, b.y + b.h / 2.0);
-    [
-        (Nw, b.x, b.y),
-        (Ne, r, b.y),
-        (Se, r, d),
-        (Sw, b.x, d),
-        (N, m, b.y),
-        (E, r, c),
-        (S, m, d),
-        (W, b.x, c),
-    ]
 }
 
 impl FreeInkApp {
@@ -238,124 +170,6 @@ impl FreeInkApp {
             self.mark_changed();
             self.rebuild_page();
         }
-    }
-
-    /// Bounds around the selected items.
-    pub fn selection_bounds(&self) -> Option<BoxRect> {
-        self.bounds_of(&self.selected_items())
-    }
-
-    pub fn selected_items(&self) -> Vec<Arc<Item>> {
-        let items = self.current_page().items.iter();
-        let selected = items.filter(|it| is_selected(&self.selection, it));
-        selected.cloned().collect()
-    }
-
-    /// Bounds around several items.
-    pub fn bounds_of(&self, items: &[Arc<Item>]) -> Option<BoxRect> {
-        let boxes = items.iter().map(|it| self.bounds(it));
-        boxes.reduce(|a, b| {
-            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-            BoxRect {
-                x,
-                y,
-                w: (a.x + a.w).max(b.x + b.w) - x,
-                h: (a.y + a.h).max(b.y + b.h) - y,
-            }
-        })
-    }
-
-    /// The selection is a single image, which can be resized.
-    pub fn image_selected(&self) -> bool {
-        let mut items = self.current_page().items.iter();
-        self.selection.len() == 1
-            && items
-                .any(|it| matches!(**it, Item::Image { .. }) && is_selected(&self.selection, it))
-    }
-
-    /// Grab the selection at a page point: a resize handle within `reach`, or an item.
-    pub fn start_drag(&mut self, p: (f64, f64), reach: f64) -> bool {
-        let Some(start) = self.selection_bounds() else {
-            return false;
-        };
-        let near = |&(_, x, y): &(ResizeHandle, f64, f64)| (x - p.0).hypot(y - p.1) <= reach;
-        let handle = self
-            .image_selected()
-            .then(|| handles(start).into_iter().find(near))
-            .flatten()
-            .map(|(h, ..)| h);
-        let mut items = self.current_page().items.iter();
-        // Anywhere in the box that is shown around a selected item.
-        let inside =
-            |b: BoxRect| (b.x..=b.x + b.w).contains(&p.0) && (b.y..=b.y + b.h).contains(&p.1);
-        if handle.is_none()
-            && !items.any(|it| is_selected(&self.selection, it) && inside(self.bounds(it)))
-        {
-            return false;
-        }
-        self.drag = Some(Drag {
-            handle,
-            start,
-            from: p,
-            to: p,
-            keep_aspect: true,
-            page: self.page_size(self.current_page_idx),
-            moved: false,
-            picture: None,
-        });
-        true
-    }
-
-    pub fn finish_drag(&mut self) {
-        let Some(drag) = self.drag.take().filter(|d| d.moved) else {
-            return;
-        };
-        self.push_history();
-        let next = drag.target();
-        let sel = self.selection.clone();
-        for it in &mut self.current_page_mut().items {
-            if !is_selected(&sel, it) {
-                continue;
-            }
-            match Arc::make_mut(it) {
-                Item::Image {
-                    x,
-                    y,
-                    w,
-                    h,
-                    erasures,
-                    ..
-                } if drag.handle.is_some() => {
-                    let mut b = drag.start;
-                    freeink_core::transform_image(&mut b, erasures, next);
-                    (*x, *y, *w, *h) = (b.x, b.y, b.w, b.h);
-                }
-                item => move_item(item, next.x - drag.start.x, next.y - drag.start.y),
-            }
-        }
-        self.mark_changed();
-        self.rebuild_page();
-    }
-
-    pub fn delete_selection(&mut self) {
-        if self.selection.is_empty() {
-            return;
-        }
-        self.push_history();
-        let sel = std::mem::take(&mut self.selection);
-        self.current_page_mut()
-            .items
-            .retain(|it| !is_selected(&sel, it));
-        self.mark_changed();
-        self.rebuild_page();
-    }
-
-    pub fn select_all(&mut self) {
-        self.commit_text_edit();
-        self.tool = ActiveTool::Lasso;
-        let items = self.current_page().items.iter();
-        let ids = items.filter(|it| !it.is_locked()).filter_map(|it| it.id());
-        self.selection = ids.map(String::from).collect();
     }
 
     /// Copy the selection next to itself and select the copy.
@@ -465,6 +279,15 @@ impl FreeInkApp {
         self.show_toast(self.t("Image inserted"), None, None);
     }
 
+    /// Typing is done. The text stays selected, to move or resize it.
+    pub fn finish_text(&mut self) {
+        let id = self.text_edit.as_ref().map(|t| t.item_id.clone());
+        self.commit_text_edit();
+        if self.tool == ActiveTool::Text {
+            self.selection = id.into_iter().collect();
+        }
+    }
+
     pub fn commit_text_edit(&mut self) {
         let Some(sess) = self.text_edit.take() else {
             return;
@@ -493,6 +316,7 @@ mod tests {
     use freeink_core::{Note, PageTemplate, ShapeKind};
     use freeink_ink::InkTool;
     use freeink_input::{InputSource, PointerEvent};
+    use std::collections::HashSet;
 
     fn set(ids: &[impl ToString]) -> HashSet<String> {
         ids.iter().map(ToString::to_string).collect()
@@ -608,6 +432,15 @@ mod tests {
         ];
         app.finish_gesture(&egui::Context::default());
         assert_eq!(app.selection, set(&["ruled"]));
+        // The color and width of the toolbar are for what is selected.
+        app.set_color("#db4545");
+        (app.width, app.restyle) = (9.0, (true, true));
+        app.restyle_selection();
+        let red =
+            |it: &Item| matches!(it, Item::Stroke { color, width: 9.0, .. } if color == "#db4545");
+        assert!(red(&app.current_page().items[0]));
+        app.undo();
+        assert!(!red(&app.current_page().items[0]));
         app.current_page_mut().items = kept;
 
         // Ink that is all gone leaves nothing behind.
@@ -684,131 +517,6 @@ mod tests {
         assert!(items[0].erasures().is_empty(), "the paper cannot be erased");
         assert!(items.iter().any(|it| !it.erasures().is_empty()));
     }
-    #[test]
-    fn a_text_longer_than_the_page_moves_with_the_pen_and_still_opens() {
-        let mut app = app();
-        app.add_note(Note::new("n".into(), "long", PageTemplate::Blank, 1));
-        let text = Item::Text {
-            id: Some("long".into()),
-            text: "word\n".repeat(1500),
-            x: 100.0,
-            y: 20.0,
-            w: 280.0,
-            size: 22.0,
-            weight: 400,
-            color: "#000000".into(),
-            erasures: Vec::new(),
-        };
-        app.current_page_mut().items = vec![text.into()];
-        app.selection = ["long".into()].into();
-        let mut drag = |by: f64| {
-            assert!(app.start_drag((120.0, 500.0), 1.0));
-            let drag = app.drag.as_mut().unwrap();
-            (drag.to.1, drag.moved) = (500.0 + by, true);
-            app.finish_drag();
-            let y = app.selection_bounds().unwrap().y;
-            let note = serde_json::to_value(app.current_page()).unwrap();
-            assert!(freeink_core::validate_page(&note).is_ok(), "opens at {y}");
-            y
-        };
-        let (start, next) = (drag(10.0), drag(10.0));
-        assert_eq!(next, start + 10.0);
-        let end = drag(-1e6);
-        assert!(
-            end < -20_000.0,
-            "its end can be brought into the page: {end}"
-        );
-    }
-
-    #[test]
-    fn a_picture_at_the_edge_of_the_page_keeps_its_size_when_it_is_taken_by_a_handle() {
-        for (x, y) in [(-200.0, 500.0), (616.0, 500.0), (100.0, -100.0)] {
-            let picture = BoxRect {
-                x,
-                y,
-                w: 400.0,
-                h: 200.0,
-            };
-            for (handle, ..) in handles(picture) {
-                for keep_aspect in [true, false] {
-                    let drag = Drag {
-                        handle: Some(handle),
-                        start: picture,
-                        from: (0.0, 0.0),
-                        to: (0.0, 0.0),
-                        keep_aspect,
-                        page: (816.0, 1056.0),
-                        moved: true,
-                        picture: None,
-                    };
-                    assert_eq!(drag.target(), picture, "{handle:?} {keep_aspect}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_picture_opens_again_after_it_was_moved_and_resized_a_lot() {
-        // Up to 1.5.0 a picture could be saved without a size.
-        let sizes = [
-            (0.0, 50.0),
-            (50.0, 0.0),
-            (0.0, 0.0),
-            (400.0, 300.0),
-            (300.0, 12_000.0),
-        ];
-        for ((w, h), handle, keep_aspect) in sizes
-            .into_iter()
-            .flat_map(|size| (0..8).map(move |handle| (size, handle)))
-            .flat_map(|(size, handle)| [true, false].map(|keep| (size, handle, keep)))
-        {
-            let mut app = app();
-            let (x, y) = (100.0, 100.0);
-            let picture = Item::Image {
-                id: Some("p".into()),
-                src: "data:image/png;base64,".into(),
-                x,
-                y,
-                w,
-                h,
-                locked: false,
-                erasures: vec![ErasureMask {
-                    width: 20.0,
-                    points: vec![freeink_core::MaskPoint { x: 101.0, y: 101.0 }],
-                    aspect: None,
-                    even: true,
-                }],
-            };
-            app.current_page_mut().items = vec![picture.into()];
-            app.selection = ["p".into()].into();
-            for round in 0..30 {
-                let start = app.selection_bounds().unwrap();
-                let (handle, x, y) = handles(start)[handle];
-                let (middle_x, middle_y) = (start.x + start.w / 2.0, start.y + start.h / 2.0);
-                let out = ((x - middle_x).signum() * 5e3, (y - middle_y).signum() * 5e3);
-                // Larger, and then half out of the page, which makes room to grow again.
-                for (handle, (dx, dy)) in [(Some(handle), out), (None, (-out.0, -out.1))] {
-                    app.drag = Some(Drag {
-                        handle,
-                        start: app.selection_bounds().unwrap(),
-                        from: (0.0, 0.0),
-                        to: (dx, dy),
-                        keep_aspect,
-                        page: (816.0, 1056.0),
-                        moved: true,
-                        picture: None,
-                    });
-                    app.finish_drag();
-                    let b = app.selection_bounds().unwrap();
-                    let page = serde_json::to_value(app.current_page()).unwrap();
-                    let opens = freeink_core::validate_page(&page).is_ok();
-                    let how = format!("{w} x {h}, {handle:?}, {keep_aspect}, {round}: {b:?}");
-                    assert!(opens && b.w >= 1.0 && b.h >= 1.0, "{how}");
-                }
-            }
-        }
-    }
-
     #[test]
     fn a_picture_lands_where_the_eyes_are_on_a_page_of_any_height() {
         for height in [459.0, 3000.0] {

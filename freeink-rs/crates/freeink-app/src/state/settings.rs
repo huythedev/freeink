@@ -43,6 +43,9 @@ impl Default for Settings {
     }
 }
 
+/// How large letters can be.
+pub const TEXT_SIZES: RangeInclusive<f64> = 8.0..=96.0;
+
 /// The language to start with, before one was chosen.
 fn system_language() -> Language {
     match sys_locale::get_locale() {
@@ -73,7 +76,7 @@ impl FreeInkApp {
     pub fn tool_size(&mut self) -> (&mut f64, RangeInclusive<f64>) {
         match self.tool {
             ActiveTool::PixelEraser => (&mut self.eraser_width, 2.0..=100.0),
-            ActiveTool::Text => (&mut self.width, 8.0..=96.0),
+            ActiveTool::Text => (&mut self.width, TEXT_SIZES),
             _ => (&mut self.width, 1.0..=24.0),
         }
     }
@@ -83,6 +86,7 @@ impl FreeInkApp {
         let (size, limits) = self.tool_size();
         let step = (*size * 0.2).round().max(1.0);
         *size = (*size + direction * step).clamp(*limits.start(), *limits.end());
+        self.restyle.1 = true;
     }
 
     fn settings(&self) -> Settings {

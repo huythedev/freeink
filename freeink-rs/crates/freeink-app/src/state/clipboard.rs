@@ -70,7 +70,7 @@ impl FreeInkApp {
             Some(copied) if copied.mark == clipboard_mark() => {
                 self.paste_items(&copied.items.clone());
             }
-            _ => self.paste_image(),
+            _ => self.paste_other(),
         }
     }
 
@@ -135,8 +135,8 @@ impl FreeInkApp {
         self.tool = ActiveTool::Lasso;
     }
 
-    /// Insert the picture, or the copied picture files, on the clipboard.
-    fn paste_image(&mut self) {
+    /// Insert what another program put on the clipboard: picture files, a picture or words.
+    fn paste_other(&mut self) {
         let Ok(mut clipboard) = arboard::Clipboard::new() else {
             return;
         };
@@ -151,8 +151,35 @@ impl FreeInkApp {
                 Ok(img) => self.insert_image(img),
                 Err(e) => self.show_toast(e.to_string(), None, None),
             },
-            Err(_) => self.show_toast(self.t("There is no picture to paste"), None, None),
+            Err(_) => match clipboard.get_text() {
+                Ok(text) if !text.trim().is_empty() => self.paste_text(&text),
+                _ => self.show_toast(self.t("There is nothing to paste"), None, None),
+            },
         }
+    }
+
+    /// Words of another program become a text in the middle of the view.
+    fn paste_text(&mut self, text: &str) {
+        if self.word.is_some() {
+            return self.show_toast(self.t("A Word file takes only ink here"), None, None);
+        }
+        let (color, size) = match self.ink {
+            3 => (self.color.clone(), self.width),
+            _ => self.inks[3].clone(),
+        };
+        let view = self.visible_part();
+        let w = 560.0;
+        self.paste_items(&[Arc::new(Item::Text {
+            id: None,
+            text: text.replace("\r\n", "\n").trim_end().into(),
+            x: (view.w - w) / 2.0,
+            y: view.y + view.h / 4.0,
+            w,
+            size,
+            weight: 400,
+            color,
+            erasures: Vec::new(),
+        })]);
     }
 
     pub fn copy_current_page_image(&mut self) {
@@ -172,7 +199,7 @@ impl FreeInkApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::tests::app;
+    use crate::state::tests::{app, has_text};
     use freeink_core::{Note, Page, ShapeKind};
 
     #[test]
@@ -227,5 +254,11 @@ mod tests {
         app.paste_items(&items);
         let (view, new) = (app.visible_part(), place(&app));
         assert!(new.y > view.y && new.y + new.h < view.y + view.h, "{new:?}");
+
+        // Words of another program come into view, too.
+        app.paste_text("one\r\ntwo\r\n");
+        let new = place(&app);
+        assert!(new.y > view.y && new.y + new.h < view.y + view.h, "{new:?}");
+        assert!(has_text(app.current_note(), "one\ntwo"));
     }
 }

@@ -11,6 +11,13 @@
 
 On a Mac, the print window of the system opens as before.
 
+## Move and resize everything
+
+- **Text:** drag a text or its frame to move it, also while you type. The corners change the size of the letters, the sides the length of the lines. Another click puts the cursor where you clicked.
+- **Handwriting and shapes** can be resized, too: select them with the lasso and drag a corner.
+- A color or width that you choose in the toolbar is given to what is selected.
+- `Ctrl + V` also pastes text from other apps.
+
 ## Updates that you can follow
 
 - While FreeInk downloads a new version, a button in the top bar shows how far it is. It then becomes **Restart to update**, or tells what went wrong and tries again with a click.
@@ -23,6 +30,8 @@ On a Mac, the print window of the system opens as before.
 
 ## Fixed
 
+- **PDF:** `Delete` takes blank lines away, too, and both `Delete` and `Backspace` also work from the line of text beside them.
+- **PDF:** several typed lines in a blank space ran over the text below. That text now moves down, and typed lines are as long as those of the page.
 - **PDF:** on a page with columns above each other, making room in both could cover a part of the text on the screen. Every part has its own place now. Such a page is put right the next time you add or remove a line on it.
 - **PDF:** Enter next to the thick border of a table made a black box.
 - **PDF:** a Vietnamese letter that got its accent while the app was busy could take an empty line away.
@@ -58,6 +67,13 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 Trên Mac, cửa sổ in của hệ thống vẫn mở như trước.
 
+**Di chuyển và đổi cỡ mọi thứ**
+
+- **Chữ:** kéo chữ hoặc khung của nó để di chuyển, cả khi đang gõ. Kéo góc để đổi cỡ chữ, kéo hai bên để đổi độ dài dòng. Bấm lại vào chữ thì con trỏ nằm đúng chỗ vừa bấm.
+- **Nét viết và hình vẽ** cũng đổi cỡ được: khoanh chọn rồi kéo góc.
+- Màu hoặc độ dày bạn chọn trên thanh công cụ được đổi luôn cho phần đang chọn.
+- `Ctrl + V` dán được cả chữ từ ứng dụng khác.
+
 **Theo dõi được quá trình cập nhật**
 
 - Khi FreeInk tải bản mới, một nút trên thanh trên cùng cho biết đã tải bao nhiêu. Tải xong, nút đổi thành **Khởi động lại để cập nhật**. Nếu có lỗi, nút báo lỗi và bấm vào để thử lại.
@@ -70,6 +86,8 @@ Trên Mac, cửa sổ in của hệ thống vẫn mở như trước.
 
 **Đã sửa**
 
+- **PDF:** `Delete` cũng xóa được dòng trống. Cả `Delete` và `Backspace` đều dùng được khi con trỏ nằm ở dòng chữ ngay cạnh chỗ trống.
+- **PDF:** gõ nhiều dòng vào chỗ trống bị đè lên chữ bên dưới. Giờ phần bên dưới tự dời xuống, và dòng gõ dài bằng dòng của trang.
 - **PDF:** trên trang có các khối cột nằm trên dưới nhau, chừa chỗ ở cả hai khối có thể che mất một phần chữ trên màn hình. Giờ mỗi phần có chỗ riêng. Trang đã bị như vậy sẽ tự đúng lại khi bạn thêm hoặc bớt một dòng trên đó.
 - **PDF:** bấm Enter cạnh đường viền dày của bảng tạo ra một khối đen.
 - **PDF:** gõ chữ có dấu đúng lúc app đang bận có thể làm mất một dòng trống.

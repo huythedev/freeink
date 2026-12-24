@@ -1,116 +1,20 @@
-use crate::state::{handles, is_selected, ActiveTool, FreeInkApp, PAGE_MARGIN};
+use crate::state::{ActiveTool, FreeInkApp, PAGE_MARGIN};
 use crate::ui::tour::mark;
 use crate::ui::{arrow_button, bar, divider, menu_arrow, menu_title, sign_button, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use freeink_core::{parse_rgba8, BoxRect, Page, ResizeHandle, ShapeKind};
+use freeink_core::{parse_rgba8, Page, ResizeHandle, ShapeKind};
 use freeink_ink::{RawSample, StrokeStyle};
 use freeink_input::{InputSource, PointerEvent, PointerPhase};
-use freeink_render::render_items;
 use std::time::Instant;
 
 mod gesture;
+mod selection;
 mod text_box;
 mod word_text;
 
 use gesture::pointer_events;
+use selection::SELECTED;
 pub use word_text::{word_text_id, WordText};
-
-impl FreeInkApp {
-    fn draw_selection(&mut self, ctx: &egui::Context, painter: &egui::Painter, page: Rect) {
-        let Some(bounds) = self.selection_bounds() else {
-            return;
-        };
-        let zoom = self.zoom;
-        let at = |x: f64, y: f64| page.min + Vec2::new(x as f32, y as f32) * zoom;
-        let on_screen = |b: BoxRect| Rect::from_min_max(at(b.x, b.y), at(b.x + b.w, b.y + b.h));
-        let blue = Color32::from_rgb(0x34, 0x85, 0xed);
-        let line = Stroke::new(1.5_f32, blue);
-        let outline = |b| painter.rect_stroke(on_screen(b), 0.0, line, egui::StrokeKind::Outside);
-
-        let mut shown = bounds;
-        let template = self.current_page().template;
-        let (width, height) = self.page_size(self.current_page_idx);
-        if let Some(drag) = self.drag.as_ref().filter(|d| d.moved) {
-            shown = drag.target();
-            if drag.picture.is_none() {
-                let mut items = self.current_page().items.clone();
-                items.retain(|it| is_selected(&self.selection, it));
-                let scale = self.views[&self.current_page_idx].surface.scale;
-                let picture = render_items(
-                    &items,
-                    template,
-                    (width, height),
-                    scale,
-                    &mut self.resources,
-                );
-                let picture = picture.map(|p| {
-                    let size = [p.width() as usize, p.height() as usize];
-                    let img = egui::ColorImage::from_rgba_premultiplied(size, p.data());
-                    ctx.load_texture("freeink_drag", img, egui::TextureOptions::LINEAR)
-                });
-                if let Some(drag) = &mut self.drag {
-                    drag.picture = picture;
-                }
-            }
-            if let Some(tex) = self.drag.as_ref().and_then(|d| d.picture.as_ref()) {
-                let uv = |x: f64, y: f64| Pos2::new((x / width) as f32, (y / height) as f32);
-                let b = bounds;
-                let uv = Rect::from_min_max(uv(b.x, b.y), uv(b.x + b.w, b.y + b.h));
-                painter.image(tex.id(), on_screen(shown), uv, Color32::WHITE);
-            }
-            outline(shown);
-        } else {
-            for it in &self.current_page().items {
-                if is_selected(&self.selection, it) {
-                    outline(self.bounds(it));
-                }
-            }
-        }
-        if self.image_selected() && self.tool == ActiveTool::Lasso {
-            for (_, x, y) in handles(shown) {
-                painter.circle(at(x, y), 5.0, Color32::WHITE, line);
-            }
-        }
-        if self.drawing.is_some() {
-            return;
-        }
-
-        let clip = painter.clip_rect();
-        let anchor = on_screen(shown);
-        let pos = Pos2::new(
-            anchor.left().clamp(
-                clip.left() + 8.,
-                (clip.right() - 420.).max(clip.left() + 8.),
-            ),
-            (anchor.top() - 52.).clamp(clip.top() + 8., (clip.bottom() - 52.).max(clip.top() + 8.)),
-        );
-        egui::Area::new(egui::Id::new("selection_actions"))
-            .fixed_pos(pos)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        if self.word.is_none() {
-                            if ui.button(self.t("To front")).clicked() {
-                                self.layer_selection(true);
-                            }
-                            if ui.button(self.t("To back")).clicked() {
-                                self.layer_selection(false);
-                            }
-                        }
-                        if ui.button(self.t("Copy")).clicked() {
-                            self.copy_selection();
-                        }
-                        if ui.button(self.t("Duplicate")).clicked() {
-                            self.duplicate_selection();
-                        }
-                        if ui.button(self.t("Delete")).clicked() {
-                            self.delete_selection();
-                        }
-                    });
-                });
-            });
-    }
-}
 
 fn paper_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let current_tpl = app.current_page().template;
@@ -319,6 +223,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             for sample in pointer_events(ctx, &app.pen_queue) {
                 let accepted = app.palm.should_accept(&sample);
                 let pos = Pos2::new(sample.x as f32, sample.y as f32);
+                let on_page = |app: &FreeInkApp| {
+                    let page = rect_of(app, app.current_page_idx).min;
+                    let from = |at: f64, start: f32| (at - f64::from(start)) / f64::from(app.zoom);
+                    (from(sample.x, page.x), from(sample.y, page.y))
+                };
                 if sample.phase == PointerPhase::Down {
                     if !accepted {
                         continue;
@@ -340,8 +249,21 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     if (moving && !sample.eraser_tip) || popup_open || !on_canvas || in_text {
                         continue;
                     }
-                    // Drawing goes to the page that was pressed.
-                    app.select_page(app.page_at(pos.y - avail.top()));
+                    let hold = |app: &mut FreeInkApp| {
+                        let text = app.tool == ActiveTool::Text && !sample.eraser_tip;
+                        text && app.word.is_none() && app.hold_text(pos, on_page(app))
+                    };
+                    // The frame of the text being typed may lie on the next page.
+                    let typed = app.text_edit.is_some() && hold(app);
+                    if !typed {
+                        // Drawing goes to the page that was pressed.
+                        app.select_page(app.page_at(pos.y - avail.top()));
+                    }
+                    if typed || hold(app) {
+                        app.gesture_tool = ActiveTool::Lasso;
+                        app.drawing = Some(sample.source);
+                        continue;
+                    }
                     app.gesture_tool = if sample.eraser_tip {
                         app.last_eraser
                     } else {
@@ -365,15 +287,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     continue;
                 }
                 if let Some(drag) = &mut app.drag {
-                    let corner = !matches!(
-                        drag.handle,
-                        Some(ResizeHandle::N | ResizeHandle::E | ResizeHandle::S | ResizeHandle::W)
-                    );
-                    drag.keep_aspect = corner && !ctx.input(|i| i.modifiers.shift);
+                    drag.free = ctx.input(|i| i.modifiers.shift);
                 }
-                let page = rect_of(app, app.current_page_idx).min;
-                let x = (sample.x - f64::from(page.x)) / f64::from(app.zoom);
-                let y = (sample.y - f64::from(page.y)) / f64::from(app.zoom);
+                let (x, y) = on_page(app);
                 if app.gesture_tool == ActiveTool::Text {
                     let down = sample.phase == PointerPhase::Down;
                     let shift = ctx.input(|i| i.modifiers.shift);
@@ -407,9 +323,28 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             }
             let page_rect = rect_of(app, app.current_page_idx);
 
+            let hovered = resp
+                .hover_pos()
+                .filter(|_| app.tool == ActiveTool::Text && app.word.is_none() && !panning);
+            let hold = hovered.and_then(|pos| {
+                let page = app.page_at(pos.y - avail.top());
+                let at = (pos - rect_of(app, page).min) / app.zoom;
+                let (id, handle) = app.text_hold(page, pos, (at.x.into(), at.y.into()))?;
+                Some((page, id, handle))
+            });
             if resp.hovered() {
                 ctx.set_cursor_icon(match app.tool {
                     _ if panning => egui::CursorIcon::Grab,
+                    ActiveTool::Text if hold.is_some() => {
+                        use ResizeHandle::{Ne, Nw, Se, Sw, E, N, S, W};
+                        match hold.as_ref().and_then(|(.., handle)| *handle) {
+                            Some(Nw | Se) => egui::CursorIcon::ResizeNwSe,
+                            Some(Ne | Sw) => egui::CursorIcon::ResizeNeSw,
+                            Some(E | W) => egui::CursorIcon::ResizeHorizontal,
+                            Some(N | S) => egui::CursorIcon::ResizeVertical,
+                            None => egui::CursorIcon::Move,
+                        }
+                    }
                     ActiveTool::Text => egui::CursorIcon::Text,
                     _ => egui::CursorIcon::Crosshair,
                 });
@@ -521,10 +456,30 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 };
             }
 
-            if !matches!(app.tool, ActiveTool::Lasso | ActiveTool::Hand) {
+            let keeps_selection = match app.tool {
+                ActiveTool::Lasso | ActiveTool::Hand => true,
+                ActiveTool::Text => app.selected_text_item().is_some(),
+                _ => false,
+            };
+            if !keeps_selection {
                 app.selection.clear();
             }
             app.draw_selection(ctx, &painter.with_clip_rect(avail), page_rect);
+            // A text under the pointer shows that it can be moved.
+            let other = |(_, id, _): &(usize, String, _)| !app.selection.contains(id);
+            if let Some((page, id, _)) = hold.filter(|h| app.drawing.is_none() && other(h)) {
+                let mut items = app.current_note().pages[page].items.iter();
+                if let Some(item) = items.find(|it| it.id() == Some(&id)) {
+                    let b = app.frame_of(std::slice::from_ref(item), app.bounds(item));
+                    let page = rect_of(app, page).min;
+                    let at = |x: f64, y: f64| page + Vec2::new(x as f32, y as f32) * app.zoom;
+                    let frame = Rect::from_min_max(at(b.x, b.y), at(b.x + b.w, b.y + b.h));
+                    let line = Stroke::new(1_f32, SELECTED.gamma_multiply(0.6));
+                    let outside = egui::StrokeKind::Outside;
+                    let painter = painter.with_clip_rect(avail);
+                    painter.rect_stroke(frame, 0., line, outside);
+                }
+            }
 
             // Lasso preview
             if app.live_lasso.len() >= 2 {

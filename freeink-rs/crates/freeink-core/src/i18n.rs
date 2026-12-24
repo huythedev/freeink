@@ -129,7 +129,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "To front" => "Lên trên cùng",
         "To back" => "Xuống dưới cùng",
         "Image inserted" => "Đã chèn ảnh",
-        "There is no picture to paste" => "Không có ảnh để dán",
+        "There is nothing to paste" => "Không có gì để dán",
         "Drop files to open or insert them" => "Thả tệp để mở hoặc chèn",
         "Pen pressure" => "Lực nhấn bút",
         "Off draws every stroke at one width" => "Tắt để mọi nét có cùng một độ dày",
@@ -271,8 +271,8 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Ellipse" => "Hình elip",
         "Triangle" => "Hình tam giác",
         "Type your note…" => "Nhập nội dung…",
-        "Press Enter for blank lines here, Backspace to remove them" => {
-            "Bấm Enter để chừa dòng trống ở đây, Backspace để bỏ bớt"
+        "Press Enter for blank lines here, Delete to remove them" => {
+            "Bấm Enter để chừa dòng trống ở đây, Delete để bỏ bớt"
         }
         "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
             "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."

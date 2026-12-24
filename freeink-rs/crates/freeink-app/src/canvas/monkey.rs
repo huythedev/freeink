@@ -192,18 +192,19 @@ impl Monkey {
             let Some(b) = self.app.selection_bounds() else {
                 return;
             };
-            let (_, x, y) = handles(b)[self.random.next(8)];
+            let b = self.app.frame_of(&self.app.selected_items(), b);
+            let (_, x, y) = crate::state::handles(b)[self.random.next(8)];
             let inside = (b.x + b.w / 2., b.y + b.h / 2.);
             let from = [(x, y), inside][self.random.next(2)];
             let far = [30., 3000.][self.random.next(2)];
             let (dx, dy) = (self.random.within(-far, far), self.random.within(-far, far));
-            let keep_aspect = self.random.next(2) == 0;
-            let how = format!("take {from:?} of {b:?} by {dx}, {dy}, {keep_aspect}");
+            let free = self.random.next(2) == 0;
+            let how = format!("take {from:?} of {b:?} by {dx}, {dy}, {free}");
             self.log.push(how);
             if self.app.start_drag(from, 1.) {
                 let drag = self.app.drag.as_mut().unwrap();
                 drag.to = (from.0 + f64::from(dx), from.1 + f64::from(dy));
-                (drag.keep_aspect, drag.moved) = (keep_aspect, true);
+                (drag.free, drag.moved) = (free, true);
                 self.app.finish_drag();
             }
         }

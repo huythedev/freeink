@@ -109,7 +109,7 @@ fn enter_makes_room_and_ink_moves_with_its_text() {
     assert_eq!(app.current_note().pages[0].items.last().unwrap(), &more);
     assert_eq!(place(&app, 912.0).0, 1);
     for _ in 0..40 {
-        app.remove_room_line();
+        app.remove_room_line(true);
     }
     assert_eq!(app.current_note().pages.len(), 1, "back on one page");
     assert_eq!(app.current_page().items.len(), 4);
@@ -180,6 +180,41 @@ fn ink_behind_the_text_moves_too_and_rooms_do_not_mix() {
         kept
     );
     assert!(kept.iter().flatten().all(|p| p.right <= PAGE_W));
+}
+
+#[test]
+fn delete_and_backspace_take_empty_lines_away_wherever_the_caret_is() {
+    let mut app = app();
+    open(&mut app);
+    let lines = |app: &FreeInkApp| (place(app, 312.0).1 - 312.0) / ROOM_LINE;
+    click(&mut app, 300.0, 212.0);
+    for _ in 0..6 {
+        app.add_room_line();
+    }
+    // On the text above, Delete takes the lines below.
+    app.commit_text_edit();
+    click(&mut app, 300.0, 212.0);
+    app.remove_room_line(true);
+    assert_eq!(lines(&app), 6.0, "a held key does not go on above");
+    app.delete_room_line();
+    assert_eq!(lines(&app), 5.0);
+    // On an empty line it takes that one, and the caret stays until it is the last.
+    app.move_room_caret(true);
+    app.move_room_caret(true);
+    let y = typing(&app).y;
+    app.delete_room_line();
+    assert_eq!((lines(&app), typing(&app).y), (4.0, y));
+    // On the text below, Backspace takes the lines above.
+    app.commit_text_edit();
+    click(&mut app, 300.0, 312.0 + 4.0 * ROOM_LINE);
+    app.remove_room_line(false);
+    assert_eq!(lines(&app), 3.0);
+    let on_line = |app: &FreeInkApp| (typing(app).y - place(app, 300.0).1).abs() < 15.0;
+    assert!(on_line(&app), "the caret goes up with its text");
+    for _ in 0..9 {
+        app.remove_room_line(false);
+    }
+    assert_eq!(app.current_page().pdf.as_ref().unwrap().parts, []);
 }
 
 #[test]
@@ -291,7 +326,7 @@ fn random_room(path: &std::path::Path) {
         for _ in 0..random(12.0) as usize {
             let start = std::time::Instant::now();
             match random(8.0) as usize {
-                0 => app.remove_room_line(),
+                0 => app.remove_room_line(true),
                 1 => app.move_room_caret(true),
                 _ => app.add_room_line(),
             }

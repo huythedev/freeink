@@ -125,7 +125,11 @@ impl FreeInkApp {
         };
         let height = line.bottom - line.top;
         let on_line = middle(None, line.top, height);
+        let mut width = 280.0_f64;
         let place = if caret.above > 0.0 {
+            // As wide as the text of the page.
+            let right = caret.lines.iter().map(|l| l.right).fold(0.0, f64::max);
+            width = width.max(right - line.left);
             middle(Some(caret.above - ROOM_LINE), line.cut, ROOM_LINE).map(|at| (at, line.left))
         } else if let Some((x, y)) = caret.click {
             // Beside the line it stands where the user clicked: there may be a blank to fill in.
@@ -142,34 +146,49 @@ impl FreeInkApp {
         if let Some(session) = &mut self.text_edit {
             session.x = x;
             session.y = y - session.size * 0.62; // the middle of its first line
-            session.w = 280.0_f64.min(freeink_core::PAGE_W - x);
+            session.w = width.min(freeink_core::PAGE_W - x);
             session.follow = true;
         }
     }
 
+    /// The line of text that the caret is behind, and how much of the room there is above it.
+    fn room_place(&self) -> Option<(usize, f64)> {
+        let caret = self.text_edit.as_ref()?.room.as_ref()?;
+        Some((caret.line, caret.above))
+    }
+
+    /// How high the empty lines behind a line of text are together.
+    fn empty_lines(&self, line: usize) -> f64 {
+        let caret = self.text_edit.as_ref().and_then(|t| t.room.as_ref());
+        let Some((caret, cut)) = caret.and_then(|c| Some((c, c.lines.get(line)?.cut))) else {
+            return 0.0;
+        };
+        let made = rooms(&parts(&self.current_note().pages[self.pages_here()]));
+        let mut made = made.iter();
+        let room = made.find(|r| r.row == cut && holds(&caret.area, r.x, r.row));
+        room.map_or(0.0, |r| (r.height / ROOM_LINE).floor() * ROOM_LINE)
+    }
+
     /// Moves the caret to the line above or below.
     pub fn move_room_caret(&mut self, down: bool) {
-        let here = self.pages_here();
-        let made = rooms(&parts(&self.current_note().pages[here]));
+        let Some((line, above)) = self.room_place() else {
+            return;
+        };
+        let (below, before) = (
+            self.empty_lines(line),
+            self.empty_lines(line.wrapping_sub(1)),
+        );
         let Some(caret) = self.text_edit.as_mut().and_then(|t| t.room.as_mut()) else {
             return;
         };
-        let height = |line: usize| {
-            let (area, cut) = (&caret.area, caret.lines[line].cut);
-            let room = made
-                .iter()
-                .find(|r| r.row == cut && holds(area, r.x, r.row));
-            room.map_or(0.0, |r| r.height)
-        };
-        let whole = |height: f64| (height / ROOM_LINE).floor() * ROOM_LINE;
-        if down && caret.above + ROOM_LINE <= height(caret.line) {
+        if down && above + ROOM_LINE <= below {
             caret.above += ROOM_LINE;
-        } else if down && caret.line + 1 < caret.lines.len() {
-            (caret.line, caret.above) = (caret.line + 1, 0.0);
-        } else if !down && caret.above > 0.0 {
-            caret.above = (caret.above - ROOM_LINE).max(0.0);
-        } else if !down && caret.line > 0 {
-            (caret.line, caret.above) = (caret.line - 1, whole(height(caret.line - 1)));
+        } else if down && line + 1 < caret.lines.len() {
+            (caret.line, caret.above) = (line + 1, 0.0);
+        } else if !down && above > 0.0 {
+            caret.above = (above - ROOM_LINE).max(0.0);
+        } else if !down && line > 0 {
+            (caret.line, caret.above) = (line - 1, before);
         } else {
             return;
         }
@@ -179,26 +198,79 @@ impl FreeInkApp {
 
     /// Enter: one more empty line behind the caret, which goes there.
     pub fn add_room_line(&mut self) {
-        self.change_room(ROOM_LINE);
+        if let Some((line, above)) = self.room_place() {
+            self.change_room(line, above, ROOM_LINE, above + ROOM_LINE);
+        }
     }
 
-    /// Backspace: takes the empty line of the caret away. One with ink stays.
-    pub fn remove_room_line(&mut self) {
-        self.change_room(-ROOM_LINE);
-    }
-
-    fn change_room(&mut self, more: f64) {
-        let here = self.pages_here();
-        let Some(caret) = self.text_edit.as_ref().and_then(|t| t.room.as_ref()) else {
+    /// Backspace: takes the empty line of the caret away, or the one above a line of text. One
+    /// with ink stays. A `held` key stops at the text, or it would go on in the room above.
+    pub fn remove_room_line(&mut self, held: bool) {
+        let Some((line, above)) = self.room_place() else {
             return;
         };
-        let (cut, above, stepped) = (caret.lines[caret.line].cut, caret.above, caret.stepped);
-        if more < 0.0 && above <= 0.0 {
+        if above > 0.0 {
+            if !self.change_room(line, above, -ROOM_LINE, above - ROOM_LINE) {
+                self.move_room_caret(false);
+            }
+        } else if line > 0 && !held {
+            let above = self.empty_lines(line - 1);
+            self.change_room(line - 1, above, -ROOM_LINE, 0.0);
+        }
+    }
+
+    /// Delete: takes the empty line of the caret away, or the one below a line of text, and what
+    /// is below comes to the caret.
+    pub fn delete_room_line(&mut self) {
+        let Some((line, above)) = self.room_place() else {
+            return;
+        };
+        let more_below = above + ROOM_LINE <= self.empty_lines(line);
+        if above > 0.0 {
+            let caret = if more_below { above } else { above - ROOM_LINE };
+            self.change_room(line, above, -ROOM_LINE, caret);
+        } else if more_below {
+            self.change_room(line, ROOM_LINE, -ROOM_LINE, 0.0);
+        }
+    }
+
+    /// What is typed on an empty line pushes the text of the page down when it needs more lines.
+    pub fn grow_room(&mut self) {
+        let (Some((line, above)), Some(text)) = (self.room_place(), &self.text_edit) else {
+            return;
+        };
+        if above <= 0.0 || text.text.is_empty() {
             return;
         }
+        let (weight, mut fonts) = (text.weight, self.resources.text.borrow_mut());
+        // With a letter on the line that was just begun.
+        let begun = format!("{}.", text.text);
+        let height = fonts.height(&begun, text.w, text.size, weight);
+        drop(fonts);
+        // The last line may stick out a little: below the letters it is empty.
+        let end = above - ROOM_LINE + height - text.size * 0.4;
+        while self.empty_lines(line) < end {
+            let last = self.empty_lines(line);
+            if !self.change_room(line, last, ROOM_LINE, above) {
+                break;
+            }
+        }
+    }
+
+    /// Adds an empty line at this height of the room behind a line of text, or takes the one away
+    /// that ends there. Then the caret has `caret_above` of its room above it. Returns whether that was possible.
+    fn change_room(&mut self, line: usize, above: f64, more: f64, caret_above: f64) -> bool {
+        if more < 0.0 && above <= 0.0 {
+            return false;
+        }
+        let here = self.pages_here();
+        let Some(caret) = self.text_edit.as_ref().and_then(|t| t.room.as_ref()) else {
+            return false;
+        };
+        let (cut, stepped) = (caret.lines[line].cut, caret.stepped);
         let x = (caret.area.left + caret.area.right) / 2.0;
         let Some((mut areas, of_caret)) = self.areas_at(here.clone(), x, cut) else {
-            return;
+            return false;
         };
         let pages = &self.current_note().pages[here.clone()];
         let old = parts(pages);
@@ -218,7 +290,7 @@ impl FreeInkApp {
                 in_room(i).is_some_and(|y| y - half < line.end && y + half > line.start)
             };
             if items.iter().any(on_it) {
-                return self.move_room_caret(false);
+                return false;
             }
         }
         let below: Vec<bool> = items
@@ -288,13 +360,14 @@ impl FreeInkApp {
             .splice(here.clone(), new_pages);
         self.current_page_idx = here.start;
         if let Some(caret) = self.text_edit.as_mut().and_then(|t| t.room.as_mut()) {
-            caret.above = (above + more).max(0.0);
+            caret.above = caret_above.max(0.0);
             caret.click = None;
             caret.stepped = true;
         }
         self.show_room_caret();
         self.mark_changed();
         self.rebuild_all_pages();
+        true
     }
 
     fn placed_items(&self, pages: &[Page]) -> Vec<Placed> {

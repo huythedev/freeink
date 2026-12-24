@@ -27,14 +27,16 @@ mod pages;
 mod room;
 #[cfg(test)]
 pub use room::tests::open as open_exam;
+mod selection;
 mod settings;
 mod update;
 mod word;
 
 pub use export::{ExportModalState, ExportTab, FreeInkScope, ImageScope, PdfScope};
-pub use items::{handles, is_selected, Drag, TextEditSession};
+pub use items::TextEditSession;
 pub use old_notes::OLD_LIBRARY;
 pub use pages::{PageTurn, PageView, PAGE_MARGIN};
+pub use selection::{handles, is_selected, Drag};
 pub use settings::Settings;
 pub use word::{Edit, WordDoc};
 
@@ -152,6 +154,8 @@ pub struct FreeInkApp {
     pub live_shape: Option<((f64, f64), (f64, f64))>,
     pub live_lasso: Vec<(f64, f64)>,
     pub copied: Option<clipboard::Copied>,
+    /// The toolbar was given another color or width, for what is selected.
+    pub restyle: (bool, bool),
     /// Moving or resizing the selection.
     pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
@@ -390,6 +394,7 @@ impl FreeInkApp {
             live_shape: None,
             live_lasso: Vec::new(),
             copied: None,
+            restyle: (false, false),
             drag: None,
             drawing: None,
             before_erasing: None,
@@ -604,6 +609,7 @@ pub(crate) mod tests {
             link_was_saved: false,
             room: None,
             follow: false,
+            click: None,
         })
     }
 

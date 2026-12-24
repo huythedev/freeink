@@ -1,4 +1,4 @@
-use crate::model::{ErasureMask, MAX_ITEM_SIZE, PAGE_W};
+use crate::model::{ErasureMask, Item, MAX_ITEM_SIZE, PAGE_W};
 use serde::{Deserialize, Serialize};
 
 #[inline]
@@ -40,7 +40,7 @@ impl ResizeHandle {
     fn south(self) -> bool {
         matches!(self, Self::Sw | Self::S | Self::Se)
     }
-    fn is_corner(self) -> bool {
+    pub fn is_corner(self) -> bool {
         matches!(self, Self::Nw | Self::Ne | Self::Se | Self::Sw)
     }
 }
@@ -205,4 +205,45 @@ pub fn transform_image(current: &mut BoxRect, erasures: &mut [ErasureMask], next
         }
     }
     *current = next;
+}
+
+/// Stretches an item as the box `from` around it, and maybe around others, is stretched to `to`.
+/// Handwriting looks the same in another size, a shape keeps the width of its lines, and letters
+/// grow as the box gets wider.
+pub fn stretch_item(item: &mut Item, from: BoxRect, to: BoxRect) {
+    let mut from = with_size(from);
+    let start = from;
+    transform_image(&mut from, item.erasures_mut(), to);
+    let (sx, sy) = (to.w / start.w, to.h / start.h);
+    let place = |x: &mut f64, y: &mut f64| {
+        *x = to.x + (*x - start.x) * sx;
+        *y = to.y + (*y - start.y) * sy;
+    };
+    match item {
+        Item::Stroke {
+            points, width, cut, ..
+        } => {
+            for p in points {
+                place(&mut p.x, &mut p.y);
+                *p = p.rounded();
+            }
+            let scale = (sx * sy).sqrt();
+            *width = clamp(*width * scale, 0.1, 100.0);
+            *cut = cut.map(|cut| (cut * scale).min(1e9));
+        }
+        Item::Shape { x, y, x2, y2, .. } => {
+            place(x, y);
+            place(x2, y2);
+        }
+        Item::Image { x, y, w, h, .. } => {
+            place(x, y);
+            *w = clamp(w.max(1.0) * sx, 1.0, MAX_ITEM_SIZE);
+            *h = clamp(h.max(1.0) * sy, 1.0, MAX_ITEM_SIZE);
+        }
+        Item::Text { x, y, w, size, .. } => {
+            place(x, y);
+            *w = clamp(*w * sx, 1.0, MAX_ITEM_SIZE);
+            *size = clamp(*size * sx, 1.0, 200.0);
+        }
+    }
 }

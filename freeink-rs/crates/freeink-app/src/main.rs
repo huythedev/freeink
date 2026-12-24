@@ -215,8 +215,11 @@ impl FreeInkApp {
         } else if i.key_pressed(egui::Key::R) {
             self.ruler = !self.ruler;
         } else if i.key_pressed(egui::Key::Escape) {
-            self.commit_text_edit();
-            self.selection.clear();
+            if self.text_edit.is_some() {
+                self.finish_text();
+            } else {
+                self.selection.clear();
+            }
             self.color_picker.open = false;
         }
     }
@@ -268,7 +271,13 @@ impl FreeInkApp {
         // The sidebar comes first: its edge is one line from the top of the window to the bottom.
         ui::sidebar::draw_sidebar(self, ctx);
         ui::topbar::draw_topbar(self, ctx);
+        let chosen = (self.color.clone(), self.width);
         ui::ribbon::draw_ribbon(self, ctx);
+        self.restyle.0 |= self.color != chosen.0;
+        self.restyle.1 |= self.width != chosen.1;
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.restyle_selection(); // one step in the history for a whole pull at a slider
+        }
         let ink = self.ink;
         self.use_tool_ink();
         if ink != self.ink {

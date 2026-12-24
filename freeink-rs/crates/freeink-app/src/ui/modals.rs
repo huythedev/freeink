@@ -84,7 +84,7 @@ const SHORTCUTS: &[(&str, Keys)] = &[
     (
         "Text tool",
         &[
-            ("Enter / Backspace", "Leave room in a PDF / Take it back"),
+            ("Enter / Delete", "Leave room in a PDF / Take it back"),
             ("Ctrl + B / I / U", "Bold / Italic / Underline (Word)"),
             ("Ctrl + Enter", "Finish typing"),
         ],

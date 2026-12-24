@@ -26,15 +26,15 @@ Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ct
 - **Lực nhấn bút:** nhấn mạnh thì nét đậm. Tắt trong menu **•••** nếu muốn mọi nét đều nhau.
 - **Tẩy:** *Xóa đối tượng* xóa cả nét; *Tẩy từng phần* chỉ xóa chỗ đầu tẩy đi qua. Một nét bị tẩy đứt làm hai thì mỗi phần được chọn hoặc xóa riêng. Lật đầu tẩy của bút cũng dùng được.
 - **Hình dạng:** đường thẳng, mũi tên, chữ nhật, elip, tam giác. **Thước:** nét bút thành đường thẳng, đậm nhạt theo lực bút.
-- **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. `Ctrl + Enter` hoặc bấm ra ngoài để xong.
-- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh. Ảnh có 8 nút để đổi cỡ. Giữ `Shift` để đổi tỉ lệ ở góc.
+- **Văn bản:** bấm lên trang để gõ, bấm vào chữ có sẵn để sửa. Kéo khung hoặc kéo chữ để di chuyển, kéo nút ở góc để đổi cỡ chữ, nút hai bên để đổi độ dài dòng. `Esc`, `Ctrl + Enter` hoặc bấm ra ngoài để xong. Dán chữ từ ứng dụng khác bằng `Ctrl + V`.
+- **Khoanh chọn:** khoanh quanh hoặc bấm vào nét, rồi kéo để di chuyển. Kéo nút ở góc để đổi cỡ, giữ `Shift` để đổi cả tỉ lệ. Chọn màu hoặc độ dày trên thanh công cụ để đổi cho phần đã chọn. Bấm lần nữa vào chữ để sửa chữ. Thanh nhỏ phía trên có đưa lên/xuống, sao chép, nhân bản, xóa. `Ctrl + C` / `Ctrl + X` rồi `Ctrl + V` chuyển phần đã chọn sang trang hoặc ghi chú khác mà vẫn sửa được. Ứng dụng khác nhận một bức ảnh.
 - Cuộn để di chuyển trang, `Ctrl` + cuộn để phóng to, giữ `Space` để kéo trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to. Trên touchpad, chụm hai ngón để phóng to.
 
 ### 3. Mở tệp và chèn ảnh
 
 - **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. Bấm đúp vào tệp `.freeink` cũng mở được. Với PDF, bấm chuột phải rồi chọn **Mở bằng ▸ FreeInk**.
 - **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. Ghi chú giữ một bản sao không còn mật khẩu. PDF trên 300 MB chưa mở được.
-- **Chừa chỗ để giải trong PDF:** chọn **Văn bản**, bấm vào cuối câu hỏi rồi bấm `Enter`. Mỗi lần bấm thêm một dòng trống, phần bên dưới và nét viết ở đó dời xuống, hết chỗ thì sang một trang thêm ngay sau. `Backspace` bỏ bớt một dòng (dòng đã có nét viết thì giữ lại), mũi tên lên xuống để đổi chỗ, `Ctrl + Z` để hoàn tác. Khi xuất, chữ và hình của PDF vẫn là bản gốc. Chưa sửa được chữ có sẵn trong PDF.
+- **Chừa chỗ để giải trong PDF:** chọn **Văn bản**, bấm vào cuối câu hỏi rồi bấm `Enter`. Mỗi lần bấm thêm một dòng trống, phần bên dưới và nét viết ở đó dời xuống, hết chỗ thì sang một trang thêm ngay sau. `Delete` hoặc `Backspace` bỏ bớt một dòng (dòng đã có nét viết thì giữ lại). Gõ nhiều dòng vào đó thì phần bên dưới tự dời thêm. Dùng mũi tên lên xuống để đổi chỗ, `Ctrl + Z` để hoàn tác. Khi xuất, chữ và hình của PDF vẫn là bản gốc. Chưa sửa được chữ có sẵn trong PDF.
 - **Word (.docx):** mở ra thành một ghi chú sửa được, đúng bố cục trang. Xem mục bên dưới.
 - **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
 
@@ -90,7 +90,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 | Chọn tất cả / Nhân bản / Xóa | `Ctrl + A` / `Ctrl + D` / `Delete` |
 | Sao chép / Cắt / Dán | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
 | Bỏ chọn | `Esc` |
-| Chừa chỗ trống trong PDF / Bớt lại (công cụ Văn bản) | `Enter` / `Backspace` |
+| Chừa chỗ trống trong PDF / Bớt lại (công cụ Văn bản) | `Enter` / `Delete` |
 | Đậm / Nghiêng / Gạch chân trong tệp Word | `Ctrl + B` / `Ctrl + I` / `Ctrl + U` |
 | Nhập xong văn bản | `Ctrl + Enter` |
 | Ghi chú mới | `Ctrl + N` |
@@ -117,15 +117,15 @@ This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl
 - **Pen pressure:** press harder for a wider line. Turn it off in the **•••** menu for lines of one width.
 - **Eraser** — The *Object eraser* removes a whole stroke. The *Pixel eraser* removes only what it touches. If it cuts a stroke in two, you can select or erase either piece. You can also use the eraser end of a pen.
 - **Shapes:** line, arrow, rectangle, ellipse, triangle. **Ruler:** the pen draws straight lines, and pressure still changes their width.
-- **Text:** click the page to type, click existing text to edit it. Finish with `Ctrl + Enter` or a click elsewhere.
-- **Lasso:** draw around things or click one, then drag to move. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture. Drag one of eight handles to resize a picture. Hold `Shift` at a corner to change the proportions.
+- **Text:** click the page to type, click existing text to edit it. Drag its frame, or the text itself, to move it. The handles at the corners change the size of the letters, those at the sides the length of the lines. Finish with `Esc`, `Ctrl + Enter` or a click elsewhere. `Ctrl + V` also pastes text from other apps.
+- **Lasso:** draw around things or click one, then drag to move. Drag a corner to resize, with `Shift` to change the proportions. A color or width from the toolbar is given to what is selected. Another click on a text edits it. The small bar above brings them to the front or back, copies, duplicates or deletes. `Ctrl + C` or `Ctrl + X`, then `Ctrl + V` takes them to another page or note, where you can still edit them. Other apps get a picture.
 - Scroll to move, `Ctrl` + scroll to zoom, hold `Space` to drag the page. On a touch screen, two fingers move and zoom the page. On a touchpad, pinch to zoom.
 
 ### 3. Open files and add pictures
 
 - **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. You can also double-click a `.freeink` file, or right-click a PDF and choose **Open with ▸ FreeInk**.
 - **PDF:** write right on its pages. They keep their full quality when you export. If a PDF has a password, FreeInk asks for it. The note keeps a copy without the password. PDFs over 300 MB cannot be opened yet.
-- **Room for your answers in a PDF:** choose **Text**, click at the end of a question and press `Enter`. Each press adds one blank line. What is below moves down with its ink, and goes to an extra page right behind when there is no space left. `Backspace` takes a line away (one with ink on it stays), the up and down arrows move to other lines, and `Ctrl + Z` undoes. Exports keep the original text and graphics of the PDF. The words of the PDF itself cannot be changed yet.
+- **Room for your answers in a PDF:** choose **Text**, click at the end of a question and press `Enter`. Each press adds one blank line. What is below moves down with its ink, and goes to an extra page right behind when there is no space left. `Delete` or `Backspace` takes a line away (one with ink on it stays). When you type several lines there, what is below moves further down. The up and down arrows move to other lines, and `Ctrl + Z` undoes. Exports keep the original text and graphics of the PDF. The words of the PDF itself cannot be changed yet.
 - **Word (.docx):** opens as a note that you can edit, with its page layout. See below.
 - **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
 
@@ -181,7 +181,7 @@ On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an
 | Select all / Duplicate / Delete | `Ctrl + A` / `Ctrl + D` / `Delete` |
 | Copy / Cut / Paste | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
 | Deselect | `Esc` |
-| Leave room in a PDF / Take it back (Text tool) | `Enter` / `Backspace` |
+| Leave room in a PDF / Take it back (Text tool) | `Enter` / `Delete` |
 | Bold / Italic / Underline in a Word file | `Ctrl + B` / `Ctrl + I` / `Ctrl + U` |
 | Finish typing | `Ctrl + Enter` |
 | New note | `Ctrl + N` |

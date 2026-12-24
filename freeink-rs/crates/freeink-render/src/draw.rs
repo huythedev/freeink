@@ -422,11 +422,14 @@ pub(crate) fn item_rect(
     pixmap: &Pixmap,
     resources: Option<&RenderResources>,
 ) -> Option<DirtyRect> {
-    let b = item_bounds(item, &|text, width, size, weight| {
+    let mut b = item_bounds(item, &|text, width, size, weight| {
         resources.map_or(0.0, |r| {
             r.text.borrow_mut().height(text, width, size, weight)
         })
     });
+    if let Item::Text { size, .. } = item {
+        b.w += size * 2.0; // a letter may be wider than its line
+    }
     DirtyRect::around(b, scale, pixmap)
 }
 

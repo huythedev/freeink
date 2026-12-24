@@ -574,7 +574,7 @@ fn images_move_resize_layer_and_undo() {
 
     let img = import_image_rgba(200, 100, vec![200; 200 * 100 * 4]).unwrap();
     app.insert_image(img.clone());
-    assert!(app.image_selected() && app.tool == ActiveTool::Lasso);
+    assert!(app.selection.len() == 1 && app.tool == ActiveTool::Lasso);
     let b = image_box(&app);
     near(b.x + b.w / 2., PAGE_W / 2.);
     assert!(b.y >= 0. && b.y + b.h < app.view_size.y as f64 / app.zoom as f64);
@@ -605,7 +605,7 @@ fn images_move_resize_layer_and_undo() {
     app.selection.clear();
     let inside = (r.x + 20., r.y + 20.);
     drag(&mut app, inside, inside);
-    assert!(app.image_selected());
+    assert!(app.selection.len() == 1);
     let first = app.selection.clone();
     app.insert_image(img.clone());
     app.insert_image(img);
@@ -618,9 +618,15 @@ fn images_move_resize_layer_and_undo() {
     assert!(boxes[1].x != boxes[2].x);
     app.selection = first.clone();
     app.layer_selection(true);
-    assert!(is_selected(&first, &app.current_page().items[2]));
+    assert!(crate::state::is_selected(
+        &first,
+        &app.current_page().items[2]
+    ));
     app.layer_selection(false);
-    assert!(is_selected(&first, &app.current_page().items[0]));
+    assert!(crate::state::is_selected(
+        &first,
+        &app.current_page().items[0]
+    ));
     app.delete_selection();
     assert_eq!(app.current_page().items.len(), 2);
 }
