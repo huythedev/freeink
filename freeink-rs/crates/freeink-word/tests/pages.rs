@@ -150,6 +150,26 @@ fn a_page_is_drawn_with_its_ink() {
 }
 
 #[test]
+fn letters_in_a_text_box_have_a_font_too() {
+    let mut db = Database::new();
+    db.load_system_fonts();
+    let known = |f: &(String, _)| ["Segoe UI Symbol", "Apple Symbols"].contains(&f.0.as_str());
+    if !db.faces().any(|f| f.families.iter().any(known)) {
+        return; // without a font for arrows there is nothing to test
+    }
+    // Letters without a font all look the same.
+    let picture = |letters: &str| {
+        let xml = format!(
+            r#"<w:p><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>1000000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>1000000</wp:posOffset></wp:positionV><wp:extent cx="1500000" cy="700000"/><wp:wrapNone/><wp:docPr id="1" name="Box"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1500000" cy="700000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>{letters}</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>"#
+        );
+        let mut session = open(&xml);
+        session.paint(0, 1.0, &[]);
+        session.view().unwrap().wait().unwrap().pixels
+    };
+    assert!(picture("⇐⇐") != picture("⇒⇒"));
+}
+
+#[test]
 fn the_caret_moves_through_the_text_and_past_ink() {
     let mut session = open(BODY);
     session.draw(0, &[vec![line(300.0, 500.0)]]).unwrap();

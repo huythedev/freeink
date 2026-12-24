@@ -122,12 +122,15 @@ impl View {
             .map_err(|e| WordError::Engine(e.to_string()))?;
         let mut request = layout_request::region_layout_request(&package, PAGE_GAP);
         request["measurement"] = layout_request::measurement(&package);
+        // Also the letters in text boxes, which are not in the text that is edited.
+        let all = package.to_string();
+        let letters = all.chars().filter(|c| !c.is_ascii()).collect();
         Ok(Self {
             request,
             store: MeasureFonts::default(),
             fonts: Fonts::new(db),
             chains: Arc::default(),
-            letters: BTreeSet::new(),
+            letters,
             list: DisplayList {
                 contract_version: None,
                 pages: Vec::new(),
