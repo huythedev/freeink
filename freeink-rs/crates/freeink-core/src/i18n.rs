@@ -200,6 +200,23 @@ pub fn tr(lang: Language, key: &str) -> String {
         "No" => "Không",
         "Long edge" => "Cạnh dài",
         "Short edge" => "Cạnh ngắn",
+        "This printer prints one side at a time. FreeInk prints the front sides, then shows how to put the sheets back for the others." => {
+            "Máy in này mỗi lần chỉ in một mặt. FreeInk in các mặt trước, rồi chỉ cách đặt giấy lại để in mặt sau."
+        }
+        "Turn the sheets over" => "Lật giấy để in mặt sau",
+        "1. Wait until all sheets have come out." => "1. Chờ máy in ra hết giấy.",
+        "2. Put the stack back so that the empty sides get printed. The edge that came out first goes in first again." => {
+            "2. Đặt cả xấp giấy lại vào máy sao cho mặt trống được in. Cạnh nào ra trước thì lại cho vào trước."
+        }
+        "3. Look at the sheet on top of the stack. Which page is printed on it?" => {
+            "3. Nhìn tờ nằm trên cùng của xấp giấy. Tờ đó đã in trang nào?"
+        }
+        "The first one: page {page}" => "Trang đầu: trang {page}",
+        "The last one: page {page}" => "Trang cuối: trang {page}",
+        "Not sure how your printer takes the paper? Try it with two sheets first." => {
+            "Chưa rõ máy in lấy giấy kiểu nào? Hãy thử trước với hai tờ."
+        }
+        "Print the back sides" => "In mặt sau",
         "Sheets of paper: {count}" => "Số tờ giấy: {count}",
         "No printer is set up" => "Chưa cài máy in nào",
         "Undo / Redo" => "Hoàn tác / Làm lại",

@@ -92,6 +92,52 @@ pub fn draw_print(app: &mut FreeInkApp, ctx: &egui::Context) {
     }
 }
 
+/// The front sides are printed. The user puts the sheets back, and says how they lie: that differs
+/// from printer to printer.
+pub fn draw_print_backs(app: &mut FreeInkApp, ctx: &egui::Context) {
+    if !app.asks_for_backs() {
+        return;
+    }
+    let Some([first, last]) = app.print_backs.as_ref().map(|backs| backs.ends) else {
+        return;
+    };
+    let (mut print, mut cancel) = (false, false);
+    let close = dialog(ctx, app.t("Turn the sheets over"), 460., |ui| {
+        ui.spacing_mut().item_spacing.y = 10.;
+        let steps = [
+            "1. Wait until all sheets have come out.",
+            "2. Put the stack back so that the empty sides get printed. The edge that came out first goes in first again.",
+            "3. Look at the sheet on top of the stack. Which page is printed on it?",
+        ];
+        for step in &steps[..if first == last { 2 } else { 3 }] {
+            ui.label(app.t(step));
+        }
+        if first != last {
+            let page = |text, page| app.tf(text, "page", page);
+            let tops = [
+                (false, page("The first one: page {page}", first)),
+                (true, page("The last one: page {page}", last)),
+            ];
+            let mut top = app.last_sheet_on_top;
+            ui.vertical_centered_justified(|ui| choices(ui, &mut top, tops));
+            app.last_sheet_on_top = top;
+        }
+        let hint =
+            app.t("Not sure how your printer takes the paper? Try it with two sheets first.");
+        ui.label(RichText::new(hint).size(12.5).color(muted(ui)));
+        ui.add_space(6.);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            print = ui.add(primary(app.t("Print the back sides"))).clicked();
+            cancel = ui.add(secondary(app.t("Cancel"))).clicked();
+        });
+    });
+    if print {
+        app.run_print_backs(ctx);
+    } else if close || cancel {
+        app.print_backs = None;
+    }
+}
+
 fn sheets(printer: &Printer, pages: usize) -> usize {
     let one = if printer.sides == Sides::One {
         pages
@@ -280,14 +326,16 @@ fn printer_choices(
         ];
         ui.vertical_centered_justified(|ui| choices(ui, &mut printer.color, colors));
     }
-    if printer.can_duplex {
-        title(ui, "Print on both sides");
-        let sides = [
-            (Sides::One, tr(lang, "No")),
-            (Sides::Long, tr(lang, "Long edge")),
-            (Sides::Short, tr(lang, "Short edge")),
-        ];
-        ui.vertical_centered_justified(|ui| choices(ui, &mut printer.sides, sides));
+    title(ui, "Print on both sides");
+    let sides = [
+        (Sides::One, tr(lang, "No")),
+        (Sides::Long, tr(lang, "Long edge")),
+        (Sides::Short, tr(lang, "Short edge")),
+    ];
+    ui.vertical_centered_justified(|ui| choices(ui, &mut printer.sides, sides));
+    if printer.sides != Sides::One && !printer.can_duplex {
+        let text = tr(lang, "This printer prints one side at a time. FreeInk prints the front sides, then shows how to put the sheets back for the others.");
+        ui.label(RichText::new(text).size(12.5).color(muted(ui)));
     }
     next
 }
@@ -361,7 +409,13 @@ mod tests {
                 assert!(first.0 == 0 && !first.2);
 
                 let dialog = app.print_dialog.as_mut().unwrap();
-                (dialog.printer, dialog.names) = (Some(printer()), vec![printer().name]);
+                // The most that the window has to show.
+                let printer = Printer {
+                    can_duplex: false,
+                    sides: Sides::Short,
+                    ..printer()
+                };
+                (dialog.names, dialog.printer) = (vec![printer.name.clone()], Some(printer));
                 dialog.shown = 1;
                 show(&mut app, None);
                 show(&mut app, None);

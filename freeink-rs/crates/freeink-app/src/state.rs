@@ -182,6 +182,9 @@ pub struct FreeInkApp {
     pub tour: Option<usize>,
     pub printing: Option<crate::print::Printing>,
     pub print_dialog: Option<crate::print::PrintDialog>,
+    pub print_backs: Option<crate::print::Backs>,
+    /// How the sheets lay in the printer for their back sides the last time.
+    pub last_sheet_on_top: bool,
     /// The printer of the last job, until the app closes.
     pub last_printer: Option<String>,
     /// Ids of notes with changes not yet in the database.
@@ -281,6 +284,7 @@ impl FreeInkApp {
             || self.show_shortcuts
             || self.tour.is_some()
             || self.print_dialog.is_some()
+            || self.asks_for_backs()
             || self.backup.dialog_open
     }
 
@@ -440,6 +444,8 @@ impl FreeInkApp {
             tour: None,
             printing: None,
             print_dialog: None,
+            print_backs: None,
+            last_sheet_on_top: false,
             last_printer: None,
             unsaved: HashSet::new(),
             unsaved_since: None,

@@ -42,6 +42,47 @@ pub struct Printer {
     pub driver: Vec<u64>,
 }
 
+/// One side of a sheet.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Side {
+    /// None stays empty.
+    pub page: Option<Page>,
+    pub upside_down: bool,
+}
+
+/// The back sides, for a printer that prints one side only. They wait until the user has put the
+/// sheets back into it.
+pub struct Backs {
+    printer: Printer,
+    title: String,
+    sides: Vec<Side>,
+    /// The numbers of the pages on the first and on the last sheet.
+    pub ends: [usize; 2],
+}
+
+/// The front sides, and the back sides in the same order. The edge that came out of the printer
+/// first goes in first again, and that is a short one: so the sheets are turned over their long
+/// edge.
+/// shortcut: a printer that takes small paper with the long edge first mixes up the two choices,
+/// ask how the paper lies if anyone has one.
+fn both_sides(pages: Vec<Page>, sides: Sides) -> (Vec<Side>, Vec<Side>) {
+    let mut fronts = Vec::new();
+    let mut backs = Vec::new();
+    let mut pages = pages.into_iter();
+    while let Some(front) = pages.next() {
+        fronts.push(Side {
+            page: Some(front),
+            upside_down: false,
+        });
+        backs.push(Side {
+            page: pages.next(),
+            upside_down: sides == Sides::Short,
+        });
+    }
+    (fronts, backs)
+}
+
 /// The names of all printers, and the one that was asked for.
 pub type Found = Result<(Vec<String>, Printer), String>;
 
@@ -138,27 +179,82 @@ impl FreeInkApp {
         };
         let note = self.current_note();
         let title = note.title.clone();
-        let pages: Vec<Page> = pages.iter().map(|page| note.pages[*page].clone()).collect();
+        let copy = |page: &usize| note.pages[*page].clone();
+        let copies: Vec<Page> = pages.iter().map(copy).collect();
         let Some(printer) = self.print_dialog.as_mut().and_then(|d| d.printer.take()) else {
             return;
         };
         self.print_dialog = None;
         self.last_printer = Some(printer.name.clone());
+        if printer.sides == Sides::One || printer.can_duplex || pages.len() < 2 {
+            let side = |page| Side {
+                page: Some(page),
+                upside_down: false,
+            };
+            self.send(
+                ctx,
+                &printer,
+                &title,
+                copies.into_iter().map(side).collect(),
+            );
+            return;
+        }
+        let last = (pages.len() - 1) / 2 * 2; // the last front side
+        let ends = [pages[0] + 1, pages[last] + 1];
+        let (fronts, sides) = both_sides(copies, printer.sides);
+        if self.send(ctx, &printer, &title, fronts) {
+            self.print_backs = Some(Backs {
+                printer,
+                title,
+                sides,
+                ends,
+            });
+        }
+    }
+
+    /// The sheets are in the printer again.
+    pub fn run_print_backs(&mut self, ctx: &egui::Context) {
+        if let Some(mut backs) = self.print_backs.take() {
+            if self.last_sheet_on_top {
+                backs.sides.reverse();
+            }
+            self.send(ctx, &backs.printer, &backs.title, backs.sides);
+        }
+    }
+
+    /// Whether the back sides wait for the user. The front sides are with the printer.
+    pub fn asks_for_backs(&self) -> bool {
+        self.print_backs.is_some() && self.printing.is_none()
+    }
+
+    /// Print in the background. Returns whether that began.
+    fn send(
+        &mut self,
+        ctx: &egui::Context,
+        printer: &Printer,
+        title: &str,
+        sides: Vec<Side>,
+    ) -> bool {
         // Here, because the printer may ask where to save a file.
-        let job = match system::start(&printer, &title) {
+        let job = match system::start(printer, title) {
             Ok(Some(job)) => job,
-            Ok(None) => return,
-            Err(e) => return self.show_toast(self.print_error(&e), None, None),
+            Ok(None) => return false,
+            Err(e) => {
+                self.show_toast(self.print_error(&e), None, None);
+                return false;
+            }
         };
         let (done, answers) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
+        let gray = !printer.color;
         // Drawing many pages takes a while.
         std::thread::spawn(move || {
-            let _ = done.send(job.print(&pages, !printer.color));
+            let _ = done.send(job.print(&sides, gray));
             ctx.request_repaint();
         });
         self.printing = Some(Printing(answers));
         self.show_toast(self.t("Printing…"), None, None);
+        true
     }
 
     /// Hear from the printers, and tell how the print job in the background ended.
@@ -185,7 +281,10 @@ impl FreeInkApp {
         self.printing = None;
         let text = match result {
             Ok(()) => self.t("Sent to the printer"),
-            Err(e) => self.print_error(&e),
+            Err(e) => {
+                self.print_backs = None;
+                self.print_error(&e)
+            }
         };
         self.show_toast(text, None, None);
     }
@@ -257,12 +356,12 @@ use crate::print_windows as system;
 /// Elsewhere the window of the system prints.
 #[cfg(not(windows))]
 mod system {
-    use super::{Found, Page, Printer};
+    use super::{Found, Printer, Side};
 
     pub struct Job;
 
     impl Job {
-        pub fn print(&self, _: &[Page], _: bool) -> Result<(), String> {
+        pub fn print(&self, _: &[Side], _: bool) -> Result<(), String> {
             Ok(())
         }
     }
@@ -398,6 +497,42 @@ pub mod tests {
         let dialog = app.print_dialog.as_mut().unwrap();
         (dialog.scope, dialog.range) = (PdfScope::Custom, "7-9".into());
         assert!(app.pages_to_print().is_err());
+    }
+
+    #[test]
+    fn a_printer_for_one_side_gets_the_fronts_and_then_the_backs() {
+        let pages: Vec<Page> = (0..5).map(|_| slide()).collect();
+        for (sides, turned) in [(Sides::Long, false), (Sides::Short, true)] {
+            let mut pages = pages.clone();
+            for (i, page) in pages.iter_mut().enumerate() {
+                page.pdf.as_mut().unwrap().page = i as u32;
+            }
+            let (fronts, backs) = both_sides(pages, sides);
+            let number = |side: &Side| side.page.as_ref().map(|p| p.pdf.as_ref().unwrap().page);
+            let numbers = |sides: &[Side]| sides.iter().map(number).collect::<Vec<_>>();
+            assert_eq!(numbers(&fronts), [Some(0), Some(2), Some(4)]);
+            // The last sheet goes through as well, or the others would get the wrong page.
+            assert_eq!(numbers(&backs), [Some(1), Some(3), None]);
+            assert!(fronts.iter().all(|side| !side.upside_down));
+            assert!(backs.iter().all(|side| side.upside_down == turned));
+        }
+
+        // The backs wait for the printer to get the fronts, and are gone when that fails.
+        let mut app = app();
+        for (result, asks) in [(Ok(()), true), (Err("no".into()), false)] {
+            let (done, answers) = std::sync::mpsc::channel();
+            app.printing = Some(Printing(answers));
+            app.print_backs = Some(Backs {
+                printer: printer(),
+                title: String::new(),
+                sides: Vec::new(),
+                ends: [1, 5],
+            });
+            assert!(!app.asks_for_backs());
+            done.send(result).unwrap();
+            app.poll_printing();
+            assert_eq!(app.asks_for_backs(), asks);
+        }
     }
 
     #[test]

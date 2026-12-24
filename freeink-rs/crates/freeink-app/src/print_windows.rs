@@ -1,7 +1,6 @@
 //! The printers of Windows, for the print window of the app.
 
-use crate::print::{fit, picture, Found, Printer, Sides};
-use freeink_core::Page;
+use crate::print::{fit, picture, Found, Printer, Side, Sides};
 use freeink_render::RenderResources;
 use windows::core::{w, Error, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE};
@@ -29,15 +28,25 @@ pub fn look(name: Option<String>, set: Option<Printer>, wide: bool) -> Found {
         },
     };
     let driver = ask_driver(&name, Some(&with_choices(&set)?), false)?;
-    read(&name, driver.unwrap_or_default()).map(|printer| (names, printer))
+    Ok((names, read_again(&set, driver.unwrap_or_default())?))
 }
 
 /// The window of the driver, with everything that it knows.
 pub fn settings(printer: &mut Printer) -> Result<(), String> {
     if let Some(driver) = ask_driver(&printer.name, Some(&with_choices(printer)?), true)? {
-        *printer = read(&printer.name, driver)?;
+        *printer = read_again(printer, driver)?;
     }
     Ok(())
+}
+
+/// The same printer after its driver has seen the settings. When it prints one side only, it knows
+/// nothing of the choice to turn the sheets by hand.
+fn read_again(old: &Printer, driver: Vec<u64>) -> Result<Printer, String> {
+    let mut printer = read(&old.name, driver)?;
+    if !printer.can_duplex {
+        printer.sides = old.sides;
+    }
+    Ok(printer)
 }
 
 fn names() -> Result<Vec<String>, String> {
@@ -256,10 +265,10 @@ fn start_into(printer: &Printer, title: &str, file: Option<&str>) -> Result<Opti
 }
 
 impl Job {
-    pub fn print(&self, pages: &[Page], gray: bool) -> Result<(), String> {
+    pub fn print(&self, sides: &[Side], gray: bool) -> Result<(), String> {
         let mut resources = RenderResources::new();
-        for page in pages {
-            if let Err(e) = self.print_page(page, gray, &mut resources) {
+        for side in sides {
+            if let Err(e) = self.print_side(side, gray, &mut resources) {
                 unsafe { AbortDoc(self.0) };
                 return Err(e);
             }
@@ -267,12 +276,18 @@ impl Job {
         ok(unsafe { EndDoc(self.0) })
     }
 
-    fn print_page(&self, page: &Page, gray: bool, r: &mut RenderResources) -> Result<(), String> {
+    fn print_side(&self, side: &Side, gray: bool, r: &mut RenderResources) -> Result<(), String> {
+        let Some(page) = &side.page else {
+            return unsafe { ok(StartPage(self.0)).and_then(|()| ok(EndPage(self.0))) };
+        };
         let size = |cap| unsafe { GetDeviceCaps(self.0, cap) } as f32;
         let (paper_w, paper_h) = (size(HORZRES), size(VERTRES));
         let (scale, turn) = fit(page, paper_w, paper_h);
         // Up to 384 dots per inch: at 600, a page would take 130 MB.
         let ([w, h], mut dots) = picture(page, scale, turn, gray, r)?;
+        if side.upside_down {
+            dots.as_chunks_mut::<4>().0.reverse();
+        }
         // Windows wants blue first, and pictures that start at the bottom.
         for dot in dots.as_chunks_mut::<4>().0 {
             dot.swap(0, 2);
@@ -358,7 +373,23 @@ mod tests {
         note.pages[1].items = note.pages[0].items.clone();
         let file = std::env::temp_dir().join(format!("print-{}.pdf", uuid::Uuid::new_v4()));
         let job = start_into(&printer, "Test – in thử", file.to_str()).unwrap();
-        assert_eq!(job.unwrap().print(&note.pages, false), Ok(()));
+        let mut sides: Vec<Side> = note
+            .pages
+            .into_iter()
+            .map(|page| Side {
+                page: Some(page),
+                upside_down: false,
+            })
+            .collect();
+        sides.push(Side {
+            upside_down: true,
+            ..sides[0].clone()
+        });
+        sides.push(Side {
+            page: None,
+            upside_down: true,
+        });
+        assert_eq!(job.unwrap().print(&sides, false), Ok(()));
         // The spooler writes the file a little later.
         let mut pdf = Err(lopdf::Error::DictKey("none".into()));
         for _ in 0..60 {
@@ -368,7 +399,7 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
-        assert_eq!(pdf.unwrap().get_pages().len(), 2);
+        assert_eq!(pdf.unwrap().get_pages().len(), 4);
         if let Some(keep) = std::env::var_os("FREEINK_KEEP_PRINT") {
             std::fs::copy(&file, keep).unwrap();
         }
