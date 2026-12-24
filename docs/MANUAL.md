@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.11.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.12.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -16,6 +16,7 @@ Hướng dẫn cho **FreeInk 1.11.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ct
 
 - **+ Ghi chú mới** (`Ctrl + N`): đặt tên và chọn mẫu giấy.
 - Danh sách bên trái: tìm, mở, và nút **•••** để đổi tên, nhân bản, xuất hoặc xóa. Nút cạnh logo ẩn/hiện danh sách.
+- Cuộn tiếp khi đã hết trang cuối: thêm một trang mới cùng loại giấy. Trang cuối còn trống thì không thêm; **Hoàn tác** bỏ trang vừa thêm.
 - Thanh dưới: chuyển trang, **Thêm trang**, đổi **Giấy**, phóng to/thu nhỏ, **Vừa trang**.
 - Menu **•••** ở góc trên bên phải: giao diện sáng/tối, ngôn ngữ, làm mượt nét, lực nhấn bút, nhân bản/xóa trang.
 - Ghi chú tự lưu trên máy khoảng 1 giây sau khi bạn dừng viết. Không có tài khoản, không gửi lên máy chủ, không đồng bộ đám mây.
@@ -98,7 +99,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 ## English
 
-This guide covers **FreeInk 1.11.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.12.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
@@ -108,6 +109,7 @@ This guide covers **FreeInk 1.11.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl
 
 - **+ New note** (`Ctrl + N`): give it a name and choose the paper.
 - Search for a note by title in the left sidebar. Use **•••** next to it to rename, duplicate, export or delete it. The button next to the logo hides and shows the list.
+- Scroll on after the last page to add a new one with the same paper. An empty last page adds none, and **Undo** removes the new page.
 - Use the bottom bar to turn pages, **Add page**, change **Paper**, zoom or **Fit** the whole page.
 - The **•••** menu at the top right has the light and dark theme, the language, ink smoothing, pen pressure, and duplicating or deleting a page.
 - Notes save themselves on this device about a second after you stop writing. There is no account, no server and no cloud sync.

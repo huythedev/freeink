@@ -32,7 +32,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [freeink-input](../freeink-rs/crates/freeink-input/src/) | Pointer events, pen history, pressure and palm handling |
 | [freeink-ink](../freeink-rs/crates/freeink-ink/src/) | The shape of a stroke: `smooth.rs` steadies the points, `ribbon.rs` gives them width and ends |
 | [freeink-core](../freeink-rs/crates/freeink-core/src/) | Notes, history, selection geometry, stroke splitting, validation and EN/VI strings |
-| [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress and draws only the items that changed since the last time, plus text, PDF pages and image export |
+| [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress and draws only the items that changed since the last time, `eraser.rs` takes away what was erased, plus text, PDF pages and image export |
 | [freeink-io](../freeink-rs/crates/freeink-io/src/) | SQLite, editable files, image import, Word import for files that `freeink-word` cannot edit, PDF import and vector export |
 | [freeink-word](../freeink-rs/crates/freeink-word/src/) | A Word file that is edited in place: `session.rs` opens and saves it, `story/rewrite.rs` puts changed text back into its XML, `typing.rs` and `caret.rs` edit, `ink.rs`, `object.rs` and `drawing.rs` are its ink, `view.rs` lays out the pages and `painter.rs` draws them on a thread of its own |
 
@@ -44,6 +44,7 @@ Inside `freeink-app/src`:
 | `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes`, `word` for the Word file of a note |
 | `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up. `motion.rs` has all movement: use it instead of a clock of your own, so that it stops where the computer shows no animations |
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
+| `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
 | `print.rs`, `print_windows.rs` | Printing: the pages and the job, and the printers of Windows. The print window is `ui/print.rs`; the Mac has its own |
 | `updater.rs`, `updater/` | Finding and downloading a new version; `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start |
 | `file_type.rs`, `instance.rs` | `.freeink` files and the icon in Explorer, and one running app at a time |
