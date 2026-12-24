@@ -142,7 +142,7 @@ This guide covers **FreeInk 1.9.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 - **Save ▸ Save to .freeink file…** (`Ctrl + Shift + S`): an editable file to keep or take to another computer. After that, `Ctrl + S` writes to the same file.
 - **Save ▸ Back up all notes…:** every note in one file. Do this before you remove FreeInk or change computers.
 - **Export** (`Ctrl + E`): PDF (ink stays sharp, original PDF pages stay as they are), PNG or JPG.
-- **Save ▸ Print…** (`Ctrl + P`): choose the printer and the pages, and see them in the preview. Each page fits the paper, and wide pages turn by themselves.
+- **Save ▸ Print…** (`Ctrl + P`): see the pages on their paper, and choose the printer, the pages, the copies, the paper size, color and both sides. **Printer settings…** opens everything else that your printer can do, such as its trays. On a Mac, the print window of the system opens. Each page fits the paper, and wide pages turn by themselves.
 
 ### 5. Linked files and recovery
 

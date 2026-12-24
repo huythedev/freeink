@@ -9,7 +9,7 @@ mod file_type;
 mod instance;
 mod print;
 #[cfg(windows)]
-mod print_preview;
+mod print_windows;
 mod state;
 mod ui;
 mod updater;
@@ -102,7 +102,7 @@ impl FreeInkApp {
             }
         }
 
-        self.poll_printing(ctx);
+        self.poll_printing();
         self.poll_updater(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

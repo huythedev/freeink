@@ -46,7 +46,7 @@ Redrawing a page with 30 partly erased shapes and texts at 200% takes 19 ms, bef
 | [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
 | [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed pages in SQLite, one row for each. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
 | [PDF](../freeink-rs/crates/freeink-io/src/pdf_import.rs) | Retain source pages for export and store PDF data separately from note JSON. | A rotated page exporting with misplaced ink, duplicate source data or flattened text |
-| [Printing](../freeink-rs/crates/freeink-app/src/print.rs) | Windows sends pages in a worker. A disconnected worker clears the active job. macOS prints via PDFKit. | An interrupted Windows job permanently disabling Print |
+| [Printing](../freeink-rs/crates/freeink-app/src/print.rs) | Windows sends pages in a worker, and another one asks the printers. A disconnected worker clears the active job. macOS prints via PDFKit. | An interrupted Windows job permanently disabling Print |
 
 ## Automated checks
 

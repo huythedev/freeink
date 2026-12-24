@@ -176,6 +176,9 @@ pub struct FreeInkApp {
     /// The step of the tour that is shown.
     pub tour: Option<usize>,
     pub printing: Option<crate::print::Printing>,
+    pub print_dialog: Option<crate::print::PrintDialog>,
+    /// The printer of the last job, until the app closes.
+    pub last_printer: Option<String>,
     /// Ids of notes with changes not yet in the database.
     pub unsaved: HashSet<String>,
     /// When the oldest unsaved change was made.
@@ -268,6 +271,7 @@ impl FreeInkApp {
             || self.export_modal.open
             || self.show_shortcuts
             || self.tour.is_some()
+            || self.print_dialog.is_some()
             || self.backup.dialog_open
     }
 
@@ -424,6 +428,8 @@ impl FreeInkApp {
             show_shortcuts: false,
             tour: None,
             printing: None,
+            print_dialog: None,
+            last_printer: None,
             unsaved: HashSet::new(),
             unsaved_since: None,
             backup: backup::Backup::new(),

@@ -6,6 +6,7 @@ use freeink_core::PageTemplate;
 
 pub mod backup;
 pub mod modals;
+pub mod print;
 pub mod ribbon;
 pub mod sidebar;
 pub mod topbar;
@@ -201,6 +202,19 @@ pub fn draw_lines(p: &Painter, center: Pos2, stroke: Stroke, lines: &[&[[f32; 2]
         let points = line.iter().map(|[x, y]| center + vec2(*x, *y)).collect();
         p.add(egui::Shape::line(points, stroke));
     }
+}
+
+/// An arrow to the left (-1) or to the right (1).
+pub fn arrow_button(ui: &mut Ui, side: f32, enabled: bool, name: String) -> bool {
+    let line = [[-2.5 * side, -5.], [2.5 * side, 0.], [-2.5 * side, 5.]];
+    icon_button(ui, enabled, name, |p, c, s| draw_lines(p, c, s, &[&line])).clicked()
+}
+
+/// Plus or minus.
+pub fn sign_button(ui: &mut Ui, plus: bool, enabled: bool, name: String) -> bool {
+    let lines: [&[[f32; 2]]; 2] = [&[[-5.5, 0.], [5.5, 0.]], &[[0., -5.5], [0., 5.5]]];
+    let lines = &lines[..1 + usize::from(plus)];
+    icon_button(ui, enabled, name, |p, c, s| draw_lines(p, c, s, lines)).clicked()
 }
 
 pub fn chevron(p: &Painter, center: Pos2, color: Color32) {

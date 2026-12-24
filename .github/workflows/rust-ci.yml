@@ -88,7 +88,7 @@ jobs:
           retention-days: 7
 
   print-window:
-    name: Print window of Windows 11
+    name: Printing on Windows 11
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4

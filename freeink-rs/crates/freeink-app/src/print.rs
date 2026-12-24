@@ -1,27 +1,67 @@
-//! Printing with the dialog of the system.
+//! Printing. On Windows the app has a print window of its own (`ui/print.rs`), and `print_windows.rs`
+//! talks to the printers. The print window of the Mac has a preview, so it stays.
 
-use crate::state::FreeInkApp;
-use freeink_core::{tr_message, Page};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::Receiver;
-use std::sync::Arc;
-
-/// How a print job ended. Only Windows prints in the background.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub enum Printed {
-    Sent,
-    Canceled,
-    /// The window with the preview did not open, but the older one may.
-    NoWindow,
-}
+use crate::state::{FreeInkApp, PdfScope};
+use freeink_core::{parse_page_range, tr_message, Page, PAGE_W};
+use freeink_render::{render_page, ExportBackground, RenderResources};
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 /// A print job in the background.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub struct Printing {
-    pub answers: Receiver<Result<Printed, String>>,
-    /// Pages are on their way to the printer, so the program must not end.
-    pub busy: Arc<AtomicBool>,
+pub struct Printing(pub Receiver<Result<(), String>>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sides {
+    One,
+    /// The sheets turn like a book.
+    Long,
+    /// The sheets turn like a calendar on the wall.
+    Short,
 }
+
+/// A printer: what it can do, and how it is set.
+#[derive(Debug, Clone)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Printer {
+    pub name: String,
+    /// The numbers and names of its papers.
+    pub papers: Vec<(i16, String)>,
+    pub max_copies: u16,
+    pub can_color: bool,
+    pub can_duplex: bool,
+    pub paper: i16,
+    pub copies: u16,
+    pub color: bool,
+    pub sides: Sides,
+    /// The paper lies on its side.
+    pub wide: bool,
+    /// Width and height of the paper in dots.
+    pub sheet: [f32; 2],
+    /// Where the printer can print on it: left, top, width, height.
+    pub area: [f32; 4],
+    /// All settings, in the form of its driver.
+    pub driver: Vec<u64>,
+}
+
+/// The names of all printers, and the one that was asked for.
+pub type Found = Result<(Vec<String>, Printer), String>;
+
+/// The print window.
+pub struct PrintDialog {
+    pub names: Vec<String>,
+    pub printer: Option<Printer>,
+    pub error: Option<String>,
+    /// Printers can be slow to answer, so another thread asks them.
+    pub answer: Option<Receiver<Found>>,
+    pub scope: PdfScope,
+    pub range: String,
+    /// Which of the printed pages the preview shows.
+    pub shown: usize,
+    /// The preview, and what it was drawn for.
+    pub preview: Option<(PreviewKey, egui::TextureHandle)>,
+}
+
+/// Page, width and height in dots, turned, gray.
+pub type PreviewKey = (usize, [usize; 2], bool, bool);
 
 impl FreeInkApp {
     /// Print the note as it looks on the screen.
@@ -30,34 +70,121 @@ impl FreeInkApp {
             return;
         }
         self.commit_text_edit();
-        let title = self.current_note().title.clone();
-        let pages = self.current_note().pages.clone();
-        match self.start_print(ctx, &title, pages) {
-            Ok(printing) => self.printing = printing,
-            Err(e) => self.show_toast(self.print_error(&e), None, None),
-        }
-        if self.printing.as_ref().is_some_and(|p| p.busy.load(Relaxed)) {
-            self.show_toast(self.t("Printing…"), None, None);
+        if cfg!(windows) {
+            self.open_print_dialog();
+            self.ask_printer(ctx, self.last_printer.clone());
+        } else if let Err(e) = self.print_with_system() {
+            self.show_toast(self.print_error(&e), None, None);
         }
     }
 
-    /// Tell how the print job in the background ended.
-    pub fn poll_printing(&mut self, ctx: &egui::Context) {
-        use std::sync::mpsc::TryRecvError;
-        // The print window would hide the message.
-        if !ctx.input(|i| i.focused) {
-            return;
+    pub fn open_print_dialog(&mut self) {
+        self.print_dialog = Some(PrintDialog {
+            names: Vec::new(),
+            printer: None,
+            error: None,
+            answer: None,
+            scope: PdfScope::All,
+            range: format!("1-{}", self.current_note().pages.len()),
+            shown: self.current_page_idx,
+            preview: None,
+        });
+    }
+
+    /// The indexes of the pages that the print window will print.
+    pub fn pages_to_print(&self) -> Result<Vec<usize>, String> {
+        let total = self.current_note().pages.len();
+        let Some(dialog) = &self.print_dialog else {
+            return Ok(Vec::new());
+        };
+        match dialog.scope {
+            PdfScope::All => Ok((0..total).collect()),
+            PdfScope::Current => Ok(vec![self.current_page_idx.min(total - 1)]),
+            PdfScope::Custom => parse_page_range(&dialog.range, total).map_err(|e| e.to_string()),
         }
-        let result = match self.printing.as_ref().map(|p| p.answers.try_recv()) {
+    }
+
+    /// Look for this printer, or for the usual one. The one in the window keeps its settings.
+    pub fn ask_printer(&mut self, ctx: &egui::Context, name: Option<String>) {
+        let pages = self.pages_to_print().unwrap_or_default();
+        let first = pages.first().map(|page| &self.current_note().pages[*page]);
+        // The other pages are turned to fit.
+        let wide = first.is_some_and(|page| PAGE_W > page.height());
+        let Some(dialog) = &mut self.print_dialog else {
+            return;
+        };
+        let set = dialog.printer.clone().map(|p| Printer { wide, ..p });
+        let (tell, answer) = std::sync::mpsc::channel();
+        dialog.answer = Some(answer);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(system::look(name, set, wide));
+            ctx.request_repaint();
+        });
+    }
+
+    /// The settings that only the driver of the printer knows, in its own window.
+    pub fn driver_settings(&mut self) {
+        let printer = self.print_dialog.as_mut().and_then(|d| d.printer.as_mut());
+        if let Err(e) = printer.map_or(Ok(()), system::settings) {
+            self.show_toast(self.print_error(&e), None, None);
+        }
+    }
+
+    /// Print what the print window says.
+    pub fn run_print_dialog(&mut self, ctx: &egui::Context) {
+        let Ok(pages) = self.pages_to_print() else {
+            return;
+        };
+        let note = self.current_note();
+        let title = note.title.clone();
+        let pages: Vec<Page> = pages.iter().map(|page| note.pages[*page].clone()).collect();
+        let Some(printer) = self.print_dialog.as_mut().and_then(|d| d.printer.take()) else {
+            return;
+        };
+        self.print_dialog = None;
+        self.last_printer = Some(printer.name.clone());
+        // Here, because the printer may ask where to save a file.
+        let job = match system::start(&printer, &title) {
+            Ok(Some(job)) => job,
+            Ok(None) => return,
+            Err(e) => return self.show_toast(self.print_error(&e), None, None),
+        };
+        let (done, answers) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        // Drawing many pages takes a while.
+        std::thread::spawn(move || {
+            let _ = done.send(job.print(&pages, !printer.color));
+            ctx.request_repaint();
+        });
+        self.printing = Some(Printing(answers));
+        self.show_toast(self.t("Printing…"), None, None);
+    }
+
+    /// Hear from the printers, and tell how the print job in the background ended.
+    pub fn poll_printing(&mut self) {
+        let answer = self.print_dialog.as_mut().and_then(|d| d.answer.as_ref());
+        let found = answer.and_then(|answer| match answer.try_recv() {
+            Ok(found) => Some(found),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err("The print job stopped".into())),
+        });
+        if let (Some(found), Some(dialog)) = (found, &mut self.print_dialog) {
+            dialog.answer = None;
+            dialog.error = found.as_ref().err().cloned();
+            if let Ok((names, printer)) = found {
+                dialog.names = names;
+                dialog.printer = Some(printer);
+            }
+        }
+        let result = match self.printing.as_ref().map(|job| job.0.try_recv()) {
             None | Some(Err(TryRecvError::Empty)) => return,
             Some(Ok(result)) => result,
             Some(Err(TryRecvError::Disconnected)) => Err("The print job stopped".into()),
         };
         self.printing = None;
         let text = match result {
-            Ok(Printed::Sent) => self.t("Sent to the printer"),
-            Ok(Printed::Canceled) => return,
-            Ok(Printed::NoWindow) => return self.print(ctx),
+            Ok(()) => self.t("Sent to the printer"),
             Err(e) => self.print_error(&e),
         };
         self.show_toast(text, None, None);
@@ -65,9 +192,8 @@ impl FreeInkApp {
 
     /// Pages that are still on their way to the printer would be lost.
     pub fn finish_printing(&mut self) {
-        if let Some(printing) = self.printing.take_if(|p| p.busy.load(Relaxed)) {
-            let limit = std::time::Duration::from_secs(120);
-            let _ = printing.answers.recv_timeout(limit);
+        if let Some(job) = self.printing.take() {
+            let _ = job.0.recv_timeout(std::time::Duration::from_secs(120));
         }
     }
 
@@ -76,47 +202,80 @@ impl FreeInkApp {
         self.tf("Could not print: {error}", "error", error)
     }
 
-    #[cfg(windows)]
-    fn start_print(
-        &mut self,
-        ctx: &egui::Context,
-        title: &str,
-        pages: Vec<Page>,
-    ) -> Result<Option<Printing>, String> {
-        let current = self.current_page_idx;
-        let printing = crate::print_preview::open(ctx, title, &pages, current);
-        if printing.is_some() {
-            return Ok(printing);
-        }
-        let Some((printer, range)) = windows_print::choose(pages.len(), current)? else {
-            return Ok(None);
-        };
-        // Here, because the printer may ask where to save a file.
-        if !printer.start(title, None)? {
-            return Ok(None);
-        }
-        // Drawing many pages takes a while.
-        let (done, answers) = std::sync::mpsc::channel();
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = done.send(printer.print(&pages[range]).map(|()| Printed::Sent));
-            ctx.request_repaint();
-        });
-        let busy = Arc::new(AtomicBool::new(true));
-        Ok(Some(Printing { answers, busy }))
-    }
-
     /// The system prints PDFs, so ink and text stay sharp at any size.
-    #[cfg(not(windows))]
-    fn start_print(
-        &mut self,
-        _ctx: &egui::Context,
-        title: &str,
-        pages: Vec<Page>,
-    ) -> Result<Option<Printing>, String> {
+    fn print_with_system(&mut self) -> Result<(), String> {
+        let title = self.current_note().title.clone();
+        let pages = self.current_note().pages.clone();
         let text = self.resources.text.get_mut();
         let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default());
-        print_pdf(&pdf.map_err(|e| e.to_string())?, title)?;
+        print_pdf(&pdf.map_err(|e| e.to_string())?, &title)
+    }
+}
+
+/// How large a page goes on a paper, and whether it is turned: a slide lies sideways on an upright
+/// paper.
+pub fn fit(page: &Page, paper_w: f32, paper_h: f32) -> (f32, bool) {
+    let turn = (PAGE_W > page.height()) != (paper_w > paper_h);
+    let (w, h) = if turn {
+        (page.height() as f32, PAGE_W as f32)
+    } else {
+        (PAGE_W as f32, page.height() as f32)
+    };
+    ((paper_w / w).min(paper_h / h), turn)
+}
+
+/// Width, height, and the red, green, blue and alpha of every dot, for the preview and the printer.
+pub fn picture(
+    page: &Page,
+    scale: f32,
+    turn: bool,
+    gray: bool,
+    resources: &mut RenderResources,
+) -> Result<([usize; 2], Vec<u8>), String> {
+    let picture = render_page(page, scale, ExportBackground::Paper, resources)?;
+    let (w, h) = (picture.width() as usize, picture.height() as usize);
+    let pixels = picture.pixels();
+    let (out_w, out_h) = if turn { (h, w) } else { (w, h) };
+    let mut dots = Vec::with_capacity(w * h * 4);
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let p = pixels[if turn { (h - 1 - x) * w + y } else { y * w + x }];
+            let mut color = [p.red(), p.green(), p.blue()];
+            if gray {
+                let [r, g, b] = color.map(u32::from);
+                color = [((r * 299 + g * 587 + b * 114) / 1000) as u8; 3];
+            }
+            dots.extend_from_slice(&[color[0], color[1], color[2], 255]);
+        }
+    }
+    Ok(([out_w, out_h], dots))
+}
+
+#[cfg(windows)]
+use crate::print_windows as system;
+
+/// Elsewhere the window of the system prints.
+#[cfg(not(windows))]
+mod system {
+    use super::{Found, Page, Printer};
+
+    pub struct Job;
+
+    impl Job {
+        pub fn print(&self, _: &[Page], _: bool) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    pub fn look(_: Option<String>, _: Option<Printer>, _: bool) -> Found {
+        Err("No printer is set up".into())
+    }
+
+    pub fn settings(_: &mut Printer) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn start(_: &Printer, _: &str) -> Result<Option<Job>, String> {
         Ok(None)
     }
 }
@@ -158,7 +317,7 @@ fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
 }
 
 /// Linux has no print dialog of its own: the PDF viewer prints.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
     let name = format!("{}.pdf", crate::state::doc_stem(title));
     let path = std::env::temp_dir().join(name);
@@ -166,267 +325,97 @@ fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
     opener::open(&path).map_err(|e| e.to_string())
 }
 
-#[cfg(windows)]
-pub mod windows_print {
-    use freeink_core::{Page, PAGE_W};
-    use freeink_render::{render_page, ExportBackground, RenderResources};
-    use std::ops::RangeInclusive;
-    use windows::core::{Error, HSTRING, PCWSTR};
-    use windows::Win32::Foundation::{GlobalFree, ERROR_CANCELLED};
-    use windows::Win32::Graphics::Gdi::*;
-    use windows::Win32::Storage::Xps::*;
-    use windows::Win32::UI::Controls::Dialogs::*;
-    use windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
-
-    /// A printer to draw on. Any thread may use it, one at a time.
-    pub struct Printer(pub HDC);
-    unsafe impl Send for Printer {}
-
-    impl Drop for Printer {
-        fn drop(&mut self) {
-            let _ = unsafe { DeleteDC(self.0) };
-        }
-    }
-
-    /// Ask for the printer and the pages. `None` when the user cancels.
-    pub fn choose(
-        pages: usize,
-        current: usize,
-    ) -> Result<Option<(Printer, RangeInclusive<usize>)>, String> {
-        let number = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
-        let mut dialog = PRINTDLGW {
-            lStructSize: size_of::<PRINTDLGW>() as u32,
-            hwndOwner: unsafe { GetActiveWindow() },
-            Flags: PD_RETURNDC | PD_NOSELECTION | PD_USEDEVMODECOPIESANDCOLLATE,
-            nFromPage: number(current + 1),
-            nToPage: number(current + 1),
-            nMinPage: 1,
-            nMaxPage: number(pages),
-            nCopies: 1,
-            ..Default::default()
-        };
-        unsafe {
-            let chosen = PrintDlgW(&mut dialog).as_bool();
-            for memory in [dialog.hDevMode, dialog.hDevNames] {
-                let _ = GlobalFree(memory);
-            }
-            if !chosen {
-                return match CommDlgExtendedError() {
-                    COMMON_DLG_ERRORS(0) => Ok(None),
-                    PDERR_NODEFAULTPRN => Err("No printer is set up".into()),
-                    e => Err(format!("{e:?}")),
-                };
-            }
-        }
-        let range = if dialog.Flags.contains(PD_PAGENUMS) {
-            let index = |n: u16| usize::from(n).clamp(1, pages) - 1;
-            let (a, b) = (index(dialog.nFromPage), index(dialog.nToPage));
-            a.min(b)..=a.max(b)
-        } else {
-            0..=pages - 1
-        };
-        Ok(Some((Printer(dialog.hDC), range)))
-    }
-
-    impl Printer {
-        /// Returns false when the user cancels, such as when asked for a file name.
-        pub fn start(&self, title: &str, file: Option<&str>) -> Result<bool, String> {
-            let title = HSTRING::from(title);
-            let file = file.map(HSTRING::from);
-            let document = DOCINFOW {
-                cbSize: size_of::<DOCINFOW>() as i32,
-                lpszDocName: PCWSTR(title.as_ptr()),
-                lpszOutput: file.as_ref().map_or(PCWSTR::null(), |f| PCWSTR(f.as_ptr())),
-                ..Default::default()
-            };
-            if unsafe { StartDocW(self.0, &document) } > 0 {
-                return Ok(true);
-            }
-            let error = Error::from_win32();
-            if error.code() == ERROR_CANCELLED.to_hresult() {
-                return Ok(false);
-            }
-            Err(error.message())
-        }
-
-        pub fn print(&self, pages: &[Page]) -> Result<(), String> {
-            let mut resources = RenderResources::new();
-            for page in pages {
-                if let Err(e) = self.print_page(page, &mut resources) {
-                    unsafe { AbortDoc(self.0) };
-                    return Err(e);
-                }
-            }
-            ok(unsafe { EndDoc(self.0) })
-        }
-
-        fn print_page(&self, page: &Page, resources: &mut RenderResources) -> Result<(), String> {
-            let size = |cap| f64::from(unsafe { GetDeviceCaps(self.0, cap) });
-            let (paper_w, paper_h) = (size(HORZRES), size(VERTRES));
-            let (scale, turn) = fit(page, paper_w, paper_h);
-            // Up to 384 dots per inch: at 600, a page would take 130 MB.
-            let (out_w, out_h, dots) = picture(page, scale as f32, turn, resources)?;
-            // Windows pictures start at the bottom.
-            let rows: Vec<_> = dots.chunks_exact(out_w * 4).rev().collect();
-            let bgr = rows.concat();
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: out_w as i32,
-                    biHeight: out_h as i32,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let (page_w, page_h) = (out_w as f64, out_h as f64);
-            let fit = (paper_w / page_w).min(paper_h / page_h);
-            let (print_w, print_h) = (page_w * fit, page_h * fit);
-            unsafe {
-                ok(StartPage(self.0))?;
-                ok(StretchDIBits(
-                    self.0,
-                    ((paper_w - print_w) / 2.0) as i32,
-                    ((paper_h - print_h) / 2.0) as i32,
-                    print_w as i32,
-                    print_h as i32,
-                    0,
-                    0,
-                    out_w as i32,
-                    out_h as i32,
-                    Some(bgr.as_ptr().cast()),
-                    &info,
-                    DIB_RGB_COLORS,
-                    SRCCOPY,
-                ))?;
-                ok(EndPage(self.0))
-            }
-        }
-    }
-
-    /// How large a page goes on a paper, and whether it is turned: a slide lies sideways on an
-    /// upright paper.
-    pub fn fit(page: &Page, paper_w: f64, paper_h: f64) -> (f64, bool) {
-        let turn = (PAGE_W > page.height()) != (paper_w > paper_h);
-        let (w, h) = if turn {
-            (page.height(), PAGE_W)
-        } else {
-            (PAGE_W, page.height())
-        };
-        ((paper_w / w).min(paper_h / h), turn)
-    }
-
-    /// Width, height, and the blue, green, red and alpha of every dot, from the top.
-    pub fn picture(
-        page: &Page,
-        scale: f32,
-        turn: bool,
-        resources: &mut RenderResources,
-    ) -> Result<(usize, usize, Vec<u8>), String> {
-        let picture = render_page(page, scale, ExportBackground::Paper, resources)?;
-        let (w, h) = (picture.width() as usize, picture.height() as usize);
-        let pixels = picture.pixels();
-        let (out_w, out_h) = if turn { (h, w) } else { (w, h) };
-        let mut dots = Vec::with_capacity(w * h * 4);
-        for y in 0..out_h {
-            for x in 0..out_w {
-                let p = pixels[if turn { (h - 1 - x) * w + y } else { y * w + x }];
-                dots.extend_from_slice(&[p.blue(), p.green(), p.red(), 255]);
-            }
-        }
-        Ok((out_w, out_h, dots))
-    }
-
-    fn ok(result: i32) -> Result<(), String> {
-        if result > 0 {
-            Ok(())
-        } else {
-            Err(Error::from_win32().message())
-        }
-    }
-}
-
-#[cfg(all(test, windows))]
+#[cfg(test)]
 pub mod tests {
-    use super::windows_print::Printer;
-    use freeink_core::{Note, PageTemplate, PdfPage};
-    use windows::core::{w, PCWSTR};
-    use windows::Win32::Graphics::Gdi::CreateDCW;
+    use super::*;
+    use crate::state::tests::app;
+    use freeink_core::{PageTemplate, PdfPage};
 
-    /// Held by each test that prints. Just after Windows started, one of two jobs at the same
-    /// time can come out of its PDF printer empty.
-    pub static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    /// Windows prints into a PDF, which shows what a printer would get.
-    #[test]
-    fn pages_reach_the_printer() {
-        let _turn = ONE_AT_A_TIME.lock();
-        let printer = w!("Microsoft Print to PDF");
-        let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), None) };
-        if dc.is_invalid() {
-            println!("this PC has no PDF printer");
-            return;
+    /// A4 with the edges that a printer cannot reach.
+    pub fn printer() -> Printer {
+        Printer {
+            name: "Canon LBP2900".into(),
+            papers: vec![(9, "A4".into()), (11, "A5".into())],
+            max_copies: 99,
+            can_color: true,
+            can_duplex: true,
+            paper: 9,
+            copies: 1,
+            color: true,
+            sides: Sides::One,
+            wide: false,
+            sheet: [4960., 7016.],
+            area: [100., 100., 4760., 6816.],
+            driver: Vec::new(),
         }
-        let mut note = Note::welcome("n".into(), 0);
-        note.pages.push(freeink_core::Page::new(PageTemplate::Dark));
-        note.pages[1].items = note.pages[0].items.clone();
-        // A slide is wider than high.
-        note.pages[1].pdf = Some(PdfPage {
+    }
+
+    /// A page as wide as a slide.
+    pub fn slide() -> Page {
+        let mut page = Page::new(PageTemplate::Blank);
+        page.pdf = Some(PdfPage {
             file: String::new(),
             page: 0,
             height: 459.0,
             parts: Vec::new(),
             data: None,
         });
-        let file = std::env::temp_dir().join(format!("print-{}.pdf", uuid::Uuid::new_v4()));
-        let printer = Printer(dc);
-        assert_eq!(printer.start("Test – in thử", file.to_str()), Ok(true));
-        assert_eq!(printer.print(&note.pages), Ok(()));
-        drop(printer);
-        // The spooler writes the file a little later.
-        let mut pdf = Err(lopdf::Error::DictKey("none".into()));
-        for _ in 0..60 {
-            pdf = lopdf::Document::load(&file);
-            if pdf.is_ok() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-        assert_eq!(pdf.unwrap().get_pages().len(), 2);
-        if let Some(keep) = std::env::var_os("FREEINK_KEEP_PRINT") {
-            std::fs::copy(&file, keep).unwrap();
-        }
-        let _ = std::fs::remove_file(file);
+        page
     }
-}
-
-#[cfg(test)]
-mod job_tests {
-    use crate::state::tests::app;
 
     #[test]
     fn a_print_job_that_crashed_does_not_block_the_next() {
         let mut app = app();
-        let poll = |app: &mut crate::state::FreeInkApp, focused| {
-            let input = egui::RawInput {
-                focused,
-                ..Default::default()
-            };
-            let _ = egui::Context::default().run(input, |ctx| app.poll_printing(ctx));
-        };
         let (job, answers) = std::sync::mpsc::channel();
-        let busy = Default::default();
-        app.printing = Some(crate::print::Printing { answers, busy });
-        poll(&mut app, true);
-        assert!(
-            app.printing.is_some() && app.toast.is_none(),
-            "still running"
-        );
+        app.printing = Some(Printing(answers));
+        app.poll_printing();
+        assert!(app.printing.is_some() && app.toast.is_none(), "running");
         drop(job);
-        poll(&mut app, false);
-        assert!(app.toast.is_none(), "behind the print window");
-        poll(&mut app, true);
+        app.poll_printing();
         assert!(app.printing.is_none() && app.toast.is_some());
+    }
+
+    #[test]
+    fn the_print_window_takes_what_the_printer_answers() {
+        let mut app = app();
+        app.open_print_dialog();
+        let answer = |app: &mut FreeInkApp, found: Found| {
+            let (tell, answer) = std::sync::mpsc::channel();
+            tell.send(found).unwrap();
+            app.print_dialog.as_mut().unwrap().answer = Some(answer);
+            app.poll_printing();
+        };
+        answer(&mut app, Err("No printer is set up".into()));
+        assert!(app.print_dialog.as_ref().unwrap().error.is_some());
+        answer(&mut app, Ok((vec!["Canon LBP2900".into()], printer())));
+        let dialog = app.print_dialog.as_mut().unwrap();
+        assert!(dialog.error.is_none() && dialog.printer.is_some() && dialog.answer.is_none());
+
+        assert_eq!(
+            app.pages_to_print().unwrap().len(),
+            app.current_note().pages.len()
+        );
+        let dialog = app.print_dialog.as_mut().unwrap();
+        (dialog.scope, dialog.range) = (PdfScope::Custom, "7-9".into());
+        assert!(app.pages_to_print().is_err());
+    }
+
+    #[test]
+    fn a_slide_is_turned_on_an_upright_paper_and_gray_has_no_color() {
+        let mut resources = RenderResources::new();
+        let note = freeink_core::Note::welcome("n".into(), 0);
+        assert!(!fit(&note.pages[0], 4760., 6816.).1);
+        let (scale, turn) = fit(&slide(), 4760., 6816.);
+        assert!(turn && (scale - 6816. / PAGE_W as f32).abs() < 0.01);
+        let (size, dots) = picture(&slide(), 1., true, false, &mut resources).unwrap();
+        assert!(size[1] > size[0] && dots.len() == size[0] * size[1] * 4);
+
+        let colors = |gray, resources: &mut RenderResources| {
+            let (_, dots) = picture(&note.pages[0], 1., false, gray, resources).unwrap();
+            let colored = |dot: &&[u8; 4]| dot[0] != dot[1] || dot[1] != dot[2];
+            dots.as_chunks::<4>().0.iter().filter(colored).count()
+        };
+        assert!(colors(false, &mut resources) > 100);
+        assert_eq!(colors(true, &mut resources), 0);
     }
 }

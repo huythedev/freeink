@@ -420,6 +420,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     }
 
     crate::ui::backup::draw_backup(app, ctx);
+    crate::ui::print::draw_print(app, ctx);
 
     // Shortcuts Modal
     if app.show_shortcuts {
