@@ -1,6 +1,6 @@
 # Signing status for FreeInk
 
-FreeInk 1.7.0 is distributed without a verified publisher signature. Windows or macOS may warn when you first open it. Use the [official download page](https://huythedev.com/freeink/#download) or [GitHub Releases](https://github.com/huythedev/freeink/releases). If you cannot verify the source, stop before opening the file. Keep your operating system’s security protections enabled.
+FreeInk 1.8.0 is distributed without a verified publisher signature. Windows or macOS may warn when you first open it. Use the [official download page](https://huythedev.com/freeink/#download) or [GitHub Releases](https://github.com/huythedev/freeink/releases). If you cannot verify the source, stop before opening the file. Keep your operating system’s security protections enabled.
 
 ## What the release workflow does
 

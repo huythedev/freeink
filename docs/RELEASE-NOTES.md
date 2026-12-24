@@ -1,25 +1,30 @@
-# FreeInk 1.7.0
+# FreeInk 1.8.0
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [Upgrade guide](https://huythedev.com/freeink/upgrade.html)
 
-## Edit Word files
+## Room for your answers
 
-- **Open a .docx and work in it.** FreeInk shows its pages as they are laid out. Choose the **Text** tool to type, delete and format: bold, italic, underline, size, color and alignment, also in tables. `Ctrl + S` saves to the same file.
-- **Write on the pages with all your tools:** pens, highlighter, erasers, lasso, shapes and ruler. Ink is a part of the document: add text above it and it moves with its paragraph. Undo works across text and ink.
-- **Word sees the same ink.** It is saved as Word's own ink, so Word shows it and can edit it, and FreeInk can edit ink drawn in Word.
-- **Nothing is lost.** What FreeInk does not understand stays in the file as it is. If FreeInk closes before you save, your changes are back when you open it again.
+- **Press Enter in a PDF.** Choose the **Text** tool, click at the end of a question and press `Enter` for each blank line you need. What is below moves down together with your ink, and goes to an extra page when there is no space left. `Backspace` takes a line away. Works on PDFs and scans, and an exported PDF keeps its original text and vector graphics.
+- **Word files are notes.** A `.docx` that you open is in your list of notes and saves itself there, also when you close FreeInk. You can keep it as a `.freeink` file. The `.docx` itself changes only when you press `Ctrl + S`.
 
-Good to know: paragraphs with tracked changes and some fields can be written on, but their text is locked. To insert pictures, print or export to PDF, save the file and open it in Word. In files with more than 100 pages, typing gets slower. Opening a .docx no longer makes a note from it, except for files that FreeInk cannot edit. The app is larger, because it now has a layout engine for Word files.
+## Fixed in Word files
+
+- Blank lines under a numbered question stay without a number in Word too, and deleting a blank line keeps the number of the question below it.
+- Blank lines at the end of a section or before a page break stay on the page where you see them.
+- Text and ink below a table or form at the very end of a document can be saved.
+- Text typed next to a symbol has the font of the text around it, and ink that is in line with the text stays there.
+
+Good to know: install 1.8.0 on every computer you use. Older versions show Word notes as blank pages, and PDF pages without the added room; do not edit such notes there. The words of a PDF itself cannot be changed.
 
 ## Which download?
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Install `FreeInk-1.7.0-setup.exe`. |
-| Windows, without installing | Open `FreeInk-1.7.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.8.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.8.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
 | Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. It then updates itself. |
-| Apple silicon Mac | Back up any old notes, install `FreeInk-1.7.0-rust-macos-arm64.pkg` and open your backup. |
+| Apple silicon Mac | Back up any old notes, install `FreeInk-1.8.0-rust-macos-arm64.pkg` and open your backup. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
@@ -27,14 +32,19 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 ## Tiếng Việt
 
-**Sửa tệp Word**
+**Chừa chỗ để giải bài**
 
-- **Mở tệp .docx và làm việc ngay trong đó.** FreeInk hiện các trang đúng bố cục. Chọn công cụ **Văn bản** để gõ, xóa và định dạng: đậm, nghiêng, gạch chân, cỡ chữ, màu, căn lề, kể cả trong bảng. `Ctrl + S` lưu vào chính tệp đó.
-- **Viết lên trang bằng mọi công cụ:** bút, bút đánh dấu, tẩy, khoanh chọn, hình dạng, thước. Nét là một phần của tài liệu: thêm chữ phía trên thì nét đi theo đoạn văn của nó. Hoàn tác dùng chung cho chữ và nét.
-- **Word thấy đúng nét đó.** Nét được lưu bằng định dạng mực của Word, nên Word hiện và sửa được, và FreeInk sửa được nét vẽ từ Word.
-- **Không mất gì.** Phần nào FreeInk không hiểu thì giữ nguyên trong tệp. Nếu FreeInk bị đóng trước khi lưu, lần mở sau các thay đổi sẽ trở lại.
+- **Bấm Enter ngay trong PDF.** Chọn công cụ **Văn bản**, bấm vào cuối câu hỏi rồi bấm `Enter`, mỗi lần thêm một dòng trống. Phần bên dưới dời xuống cùng nét viết, hết chỗ thì sang một trang thêm. `Backspace` bỏ bớt một dòng. Dùng được cho cả PDF scan, và PDF xuất ra vẫn giữ chữ và hình vector gốc.
+- **Tệp Word là một ghi chú.** Tệp `.docx` bạn mở nằm trong danh sách ghi chú và tự lưu ở đó, kể cả khi đóng FreeInk. Bạn lưu nó thành tệp `.freeink` được. Tệp `.docx` gốc chỉ thay đổi khi bạn bấm `Ctrl + S`.
 
-Cần biết: đoạn có theo dõi thay đổi và vài loại trường vẫn viết lên được, nhưng chữ bị khóa. Để chèn ảnh, in hoặc xuất PDF, hãy lưu rồi mở bằng Word. Tệp hơn 100 trang thì gõ chậm hơn. Mở .docx không còn tạo ghi chú, trừ tệp mà FreeInk không sửa được. Ứng dụng nặng hơn trước vì có thêm bộ dàn trang cho Word.
+**Đã sửa trong tệp Word**
+
+- Dòng trống dưới câu hỏi có đánh số không còn bị đánh số khi mở bằng Word, và xóa dòng trống thì câu hỏi bên dưới vẫn giữ số.
+- Dòng trống ở cuối phần (section) hoặc trước chỗ ngắt trang nằm đúng trang bạn thấy.
+- Lưu được chữ và nét ở dưới bảng hoặc biểu mẫu nằm cuối tài liệu.
+- Chữ gõ cạnh ký hiệu có đúng phông của chữ xung quanh, và nét nằm cùng dòng với chữ giữ nguyên chỗ.
+
+Cần biết: hãy cài 1.8.0 trên mọi máy bạn dùng. Bản cũ hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm; đừng sửa các ghi chú đó ở bản cũ. Chưa sửa được chữ có sẵn trong PDF.
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Chuyển ghi chú từ bản cũ](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
