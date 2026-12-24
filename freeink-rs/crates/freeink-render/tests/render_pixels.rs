@@ -514,3 +514,58 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
         assert!(slow.dry.data() == part.dry.data());
     }
 }
+
+#[test]
+fn many_strokes_at_once_look_like_one_after_the_other() {
+    let mut page = Page::new(PageTemplate::Graph);
+    for i in 0..230 {
+        let (at, up) = (f64::from(i), f64::from(i % 60) * 17.0);
+        let stroke = Item::Stroke {
+            id: None,
+            ink_version: 2,
+            // One of another tool, in the middle and on top of the others.
+            tool: if i == 110 {
+                InkTool::Highlighter
+            } else {
+                InkTool::Pen
+            },
+            color: ["#c02040", "#2040c0", "#208040"][i as usize % 3].into(),
+            width: 1.0 + at % 9.0,
+            smoothing: None,
+            points: (0..40)
+                .map(|n| {
+                    let n = f64::from(n);
+                    RawSample::new(20.0 + at + 14.0 * n, up + 90.0 * (n * 0.4 + at).sin(), 0.5)
+                })
+                .collect(),
+            cut: [0.0; 2],
+            erasures: Vec::new(),
+        };
+        page.items.push(std::sync::Arc::new(stroke));
+    }
+    let mut resources = RenderResources::new();
+    for scale in [0.7, 1.6] {
+        let mut together = WetDrySurface::new(scale);
+        together.rebuild_dry(&page, &mut resources, true);
+        let mut single = Pixmap::new(together.dry.width(), together.dry.height()).unwrap();
+        draw_paper_template(&mut single, page.template, scale);
+        for item in &page.items {
+            draw_item(&mut single, item, page.template, scale);
+        }
+        // A curve that is cut at the edge of a band is rounded a little differently.
+        let pairs = together.dry.data().iter().zip(single.data());
+        let off: Vec<_> = pairs
+            .map(|(a, b)| a.abs_diff(*b))
+            .filter(|d| *d > 2)
+            .collect();
+        assert!(
+            off.len() * 1000 < single.data().len(),
+            "{} at {scale}",
+            off.len()
+        );
+        assert!(
+            off.iter().all(|d| *d < 80),
+            "a seam or a lost stroke at {scale}"
+        );
+    }
+}

@@ -5,6 +5,7 @@
 //! (including elliptical `aspect` support on all item kinds), `cosmic-text`
 //! Unicode/Vietnamese text, cached raster images, and PNG/JPEG exports.
 
+mod bands;
 mod draw;
 mod eraser;
 pub mod pdf_pages;

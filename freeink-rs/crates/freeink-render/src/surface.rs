@@ -1,5 +1,6 @@
 //! A page on screen: finished items below, the stroke being drawn above.
 
+use crate::bands::{draw_strokes, plain_strokes};
 use crate::draw::{
     draw_item, draw_item_with_resources, draw_page_background, draw_stroke_on_pixmap, item_rect,
     stroke_blend,
@@ -135,6 +136,23 @@ fn changed_items<'a>(old: &'a [Arc<Item>], new: &'a [Arc<Item>]) -> Vec<&'a Arc<
     all.filter(|it| !same_order || !kept(it)).collect()
 }
 
+/// Draws the first of these items, or many pen strokes at once. Returns how many it were.
+fn draw_first(
+    pixmap: &mut Pixmap,
+    items: &[&Arc<Item>],
+    page: &Page,
+    scale: f32,
+    resources: &mut RenderResources,
+) -> usize {
+    let strokes = plain_strokes(items);
+    if strokes > 0 {
+        draw_strokes(pixmap, &items[..strokes], scale);
+        return strokes;
+    }
+    draw_item_with_resources(pixmap, items[0], page.template, scale, Some(resources));
+    1
+}
+
 impl WetDrySurface {
     pub fn new(scale: f32) -> Self {
         Self::with_size(scale, (PAGE_W, PAGE_H))
@@ -224,15 +242,20 @@ impl WetDrySurface {
             part = Some(self.full_rect());
             missing = self.draw_background(page, resources, wait);
         }
-        for item in &page.items[drawn..] {
+        let items: Vec<_> = page.items.iter().collect();
+        while drawn < items.len() {
             if missing == Missing::Nothing && until.is_some_and(|until| Instant::now() > until) {
                 missing = Missing::Items;
                 break;
             }
-            let (template, scale) = (page.template, self.scale);
-            draw_item_with_resources(&mut self.dry, item, template, scale, Some(resources));
-            part = union(part, item_rect(item, scale, &self.dry, Some(resources)));
-            drawn += 1;
+            // With a time limit, only a few before the next look at the clock.
+            let end = until.map_or(items.len(), |_| items.len().min(drawn + 32));
+            let now = &items[drawn..end];
+            let count = draw_first(&mut self.dry, now, page, self.scale, resources);
+            let rect = |it: &&Arc<Item>| item_rect(it, self.scale, &self.dry, Some(resources));
+            let rects = items[drawn..drawn + count].iter().map(rect);
+            part = rects.fold(part, union);
+            drawn += count;
         }
         if missing != Missing::Pdf {
             let mut shown = page.clone();
@@ -268,17 +291,14 @@ impl WetDrySurface {
         if !draw_page_background(&mut fresh, page, self.scale, resources, wait) {
             return false;
         }
-        for item in &page.items {
+        let near = |item: &&Arc<Item>| {
             let rect = item_rect(item, self.scale, &fresh, Some(resources));
-            if rect.is_some_and(|r| r.meets(part)) {
-                draw_item_with_resources(
-                    &mut fresh,
-                    item,
-                    page.template,
-                    self.scale,
-                    Some(resources),
-                );
-            }
+            rect.is_some_and(|r| r.meets(part))
+        };
+        let near: Vec<_> = page.items.iter().filter(near).collect();
+        let mut drawn = 0;
+        while drawn < near.len() {
+            drawn += draw_first(&mut fresh, &near[drawn..], page, self.scale, resources);
         }
         let stride = w as usize * 4;
         for y in part.y..part.y + part.h {

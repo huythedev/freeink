@@ -1,41 +1,29 @@
 # Performance and reliability checks
 
-This document covers the native FreeInk 1.5.0 release. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+This document covers the native FreeInk app. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
 
-## Compared with the Electron app
+## Measurements
 
-Measured on 23 December 2026 on an Apple M5 with 24 GB and macOS, with release builds. Both apps opened the same note: 50 pages with 250 strokes each, 500,000 pen samples. Values are the middle of three runs.
+The [Performance page](https://huythedev.com/freeink/performance.html) compares released versions from 0.2.0 on. Its numbers live in one file, [`performance.json` on `gh-pages`](https://github.com/huythedev/freeink/blob/gh-pages/performance.json), with every single result. Do not copy them into other documents.
 
-| | Electron 1.0.1 editor | Native 1.3.0 |
-| --- | ---: | ---: |
-| Windows download | 91.9 MB | 10.6 MB |
-| Memory with the note open | 509 MB in 4 processes | 154 MB in 1 process |
-| Start until the note is ready | 673 ms | 475 ms |
-| Processor while idle | 0.0 % | 0.4 % |
-| PDF export | 4.3 s, 99.6 MB | 1.6 s, 40.8 MB |
+To measure a release, on a Mac with Apple silicon, Rust, Node 22 and the GitHub CLI:
 
-Memory is the sum of `footprint` over all processes of the app. The delay between pen and ink, and all of this on Windows, are not measured yet.
+```sh
+node bench/run.mjs <work folder> <checkout of gh-pages>/performance.json 1.13.0
+```
 
-A save after one stroke, with 400 strokes on each page:
+It takes the versions from their tags and leaves this checkout and your own notes alone. One version needs about 5 minutes and 3 GB in the work folder. Compare only results from the same computer. The first version takes longer, because it also gets 1.0.1, whose PDF reader checks the exported text.
 
-| Pages | Native 1.2 | Native 1.3.0 |
-| ---: | ---: | ---: |
-| 20 | 48 ms | 12 ms |
-| 100 | 255 ms | 15 ms |
+| File | What it does |
+| --- | --- |
+| [run.mjs](../bench/run.mjs) | Runs three rounds, every second one backwards, and writes the results. Measures the start, memory and idle processor of the released app, without a network so that it cannot update itself. |
+| [workload.mjs](../bench/workload.mjs) | The handwriting, the worksheet and the two PDFs that every version gets. |
+| [prepare.mjs](../bench/prepare.mjs) | Builds a version from its tag, together with the two files below. |
+| [native.rs](../bench/native.rs) | Works in a native version with input events, frame by frame and without a window. `@since` marks what older versions do not have. |
+| [live.rs](../bench/live.rs) | Scrolls and writes in the real window and counts its frames. |
+| [web.mjs](../bench/web.mjs) | Does the same in the Electron versions, with real mouse, wheel and key events. |
 
-A library with 50 notes of 20 pages, 250 strokes on each:
-
-| | Native 1.4.0 | Native 1.5.0 |
-| --- | ---: | ---: |
-| Start until the window shows | 1.7 s | 0.3 s |
-| Memory | 500 MB | 131 MB |
-| Size of the library | 538 MB | 221 MB |
-
-A note with 1,000 pages and 120 strokes on each opens in 0.2 s and takes 331 MB of memory. A save after one stroke takes 5 ms.
-
-Redrawing a page with 30 partly erased shapes and texts at 200% takes 19 ms, before 1.5.0 394 ms.
-
-Lifting the pixel eraser on a page with 400 dense strokes at 150% takes 91 ms, before 1.12.0 665 ms.
+When a change breaks `native.rs`, put the new way behind `@since` and keep the old versions working. How the times of the two kinds compare, and what they leave out, is under [How it was measured](https://huythedev.com/freeink/performance.html#method).
 
 ## Native behavior to preserve
 
@@ -44,6 +32,7 @@ Lifting the pixel eraser on a page with 400 dense strokes at 150% takes 91 ms, b
 | [Long notebooks](../freeink-rs/crates/freeink-app/src/canvas.rs) | Keep the current page and nearby views. At effective scale up to 2×, allow an extra page on each side. At higher scales, drop that margin. | Texture memory growing with every page visited |
 | [Partly erased things](../freeink-rs/crates/freeink-render/src/draw.rs) | Draw them on a layer of their own size, then put that on the page. | A layer as large as the page for each of them |
 | [Eraser marks](../freeink-rs/crates/freeink-render/src/eraser.rs) | Draw each mark once and use its picture for every line that it went over. | Drawing the mark again for each line |
+| [Pages full of ink](../freeink-rs/crates/freeink-render/src/bands.rs) | Cut the rows with ink into bands for all processor cores, and draw all pen strokes in a row at once. | One core for the whole page, or a page-sized layer for each core |
 | [Frames](../freeink-rs/crates/freeink-app/src/main.rs) | Only one frame waits for the screen. On a Mac this keeps 60 frames per second, and shows ink up to 16 ms sooner than two. | A longer queue, or a frame that takes longer than the screen needs |
 | [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
 | [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
