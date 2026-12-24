@@ -89,6 +89,15 @@ fn title_and_status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
         }
         divider(ui);
     }
+    // Without room for a name it is only in the sidebar beside it.
+    let room = ui.available_width() - if wide { 120. } else { 24. };
+    if room >= 20. {
+        title(app, ui, room);
+    }
+    status(app, ui, wide);
+}
+
+fn title(app: &mut FreeInkApp, ui: &mut egui::Ui, room: f32) {
     let text_width = ui
         .painter()
         .layout_no_wrap(
@@ -98,9 +107,7 @@ fn title_and_status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
         )
         .size()
         .x;
-    let status_width = if wide { 120. } else { 24. };
-    let title_width =
-        (text_width.max(88.) + 4.).min((ui.available_width() - status_width).clamp(20., 360.));
+    let title_width = (text_width.max(88.) + 4.).min(room).min(360.);
     let mut title = app.library_note().title.clone();
     let title_resp = ui
         .add(
@@ -129,6 +136,9 @@ fn title_and_status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
     if title_resp.lost_focus() {
         app.save_pending();
     }
+}
+
+fn status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
     let file = app.current_link().map(|l| (&l.path, l.dirty));
     let (status, color) = if app.save_error.is_some() || app.store.is_err() {
         ("Save failed", ui.visuals().error_fg_color)

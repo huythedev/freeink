@@ -373,7 +373,11 @@ mod tests {
     fn no_button_covers_another() {
         use crate::{state::FreeInkApp, updater::UpdateStage};
         for lang in [freeink_core::Language::En, freeink_core::Language::Vi] {
-            for size in [egui::vec2(1420., 920.), egui::vec2(760., 530.)] {
+            for size in [
+                egui::vec2(1420., 920.),
+                egui::vec2(760., 530.),
+                egui::vec2(745., 530.),
+            ] {
                 let mut app = crate::state::tests::app();
                 app.lang = lang;
                 let ctx = egui::Context::default();
