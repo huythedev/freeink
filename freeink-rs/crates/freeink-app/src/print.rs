@@ -26,7 +26,7 @@ pub struct Printing {
 impl FreeInkApp {
     /// Print the note as it looks on the screen.
     pub fn print(&mut self, ctx: &egui::Context) {
-        if self.printing.is_some() {
+        if self.printing.is_some() || self.refuse_for_word() {
             return;
         }
         self.commit_text_edit();

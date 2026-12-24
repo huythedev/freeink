@@ -4,7 +4,10 @@ use egui::{vec2, Align2, Button, Color32, FontId, Pos2, Sense, Stroke, Ui};
 use freeink_core::{hsv_to_hex, parse_rgba8, tr, ShapeKind};
 
 pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
-    let width = ctx.available_rect().width();
+    // The row for the text of a Word file is longer. All tools keep one height, or the page would
+    // jump.
+    let more = if app.word.is_some() { 170. } else { 0. };
+    let width = ctx.available_rect().width() - more;
     let stacked = width < 815.;
     let labels = width >= 1150.;
     let height = if stacked {
@@ -365,20 +368,22 @@ fn tool_icon(p: &egui::Painter, origin: Pos2, tool: Option<ActiveTool>, color: C
     }
 }
 
-fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
+/// The eight colors. Returns the one that was chosen.
+pub fn palette(app: &FreeInkApp, ui: &mut Ui, current: &str) -> Option<&'static str> {
     ui.spacing_mut().item_spacing.x = 3.;
     let size = if ui.available_width() >= 432. {
         29.
     } else {
         25.
     };
+    let mut chosen = None;
     let names = [
         "Black", "Red", "Orange", "Green", "Blue", "Purple", "Pink", "White",
     ];
     for (hex, name) in PALETTE.iter().zip(names) {
         let name = app.t(name);
         let [r, g, b, _] = parse_rgba8(hex);
-        let selected = app.color.eq_ignore_ascii_case(hex);
+        let selected = current.eq_ignore_ascii_case(hex);
         let (rect, resp) = ui.allocate_exact_size(vec2(size, 36.), Sense::click());
         let fill = Color32::from_rgb(r, g, b);
         let radius = size * 0.35;
@@ -405,8 +410,18 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
             .on_hover_text(name)
             .clicked()
         {
-            app.set_color(hex);
+            chosen = Some(*hex);
         }
+    }
+    chosen
+}
+
+fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
+    if app.word.is_some() && app.tool == ActiveTool::Text {
+        return crate::ui::word_bar::word_controls(app, ui);
+    }
+    if let Some(hex) = palette(app, ui, &app.color) {
+        app.set_color(hex);
     }
     let custom = !PALETTE.contains(&app.color.as_str());
     let [r, g, b, _] = parse_rgba8(&app.color);

@@ -1,0 +1,25 @@
+[package]
+name = "freeink-word"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Word files opened for editing: text, layout and ink as part of the document"
+
+[dependencies]
+freeink-core.workspace = true
+freeink-ink.workspace = true
+freeink-render.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+unicode-segmentation.workspace = true
+yrs.workspace = true
+docx-edit.workspace = true
+docx-layout.workspace = true
+docx-parse.workspace = true
+docx-raster.workspace = true
+ooxml-text.workspace = true
+tiny-skia-word.workspace = true
+ttf-parser.workspace = true
+serde_json.workspace = true
+ooxml-diff.workspace = true
+ooxml-opc.workspace = true

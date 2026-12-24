@@ -139,7 +139,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     continue;
                 }
                 found = true;
-                let selected = i == app.current_note_idx;
+                let selected = i == app.current_note_idx && app.word.is_none();
                 let (count, paper) = note.summary();
                 let title = if note.title.trim().is_empty() {
                     app.t("Untitled note")
@@ -286,6 +286,9 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 }
             }
             SidebarAction::Duplicate(i) => {
+                if !app.leave_word() {
+                    return;
+                }
                 app.commit_text_edit();
                 let mut clone = match app.complete_note(i) {
                     Ok(note) => note,

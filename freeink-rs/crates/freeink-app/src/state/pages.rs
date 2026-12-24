@@ -1,8 +1,9 @@
 //! The pages on screen: their pictures, scrolling and zoom.
 
 use eframe::egui::{self, TextureHandle, Vec2};
-use freeink_core::{BoxRect, Page, PAGE_W};
+use freeink_core::{BoxRect, Item, PAGE_W};
 use freeink_render::{DirtyRect, WetDrySurface};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{is_selected, new_id, FreeInkApp};
@@ -10,22 +11,31 @@ use super::{is_selected, new_id, FreeInkApp};
 pub struct PageView {
     pub surface: WetDrySurface,
     pub texture: Option<TextureHandle>,
-    stale: bool,
+    pub(super) stale: bool,
     /// The only part that changed, when the rest of the page is not stale.
-    changed: Option<DirtyRect>,
+    pub(super) changed: Option<DirtyRect>,
     /// The PDF behind the page is still being drawn.
     pub waiting: bool,
+    /// Pictures of a Word page that are being drawn: their numbers and scales, and the ink that
+    /// belongs above them.
+    pub(super) orders: Vec<(u64, f32, Vec<Arc<Item>>)>,
 }
 
 impl PageView {
-    fn new(scale: f32) -> Self {
+    pub(super) fn new(scale: f32) -> Self {
         Self {
             surface: WetDrySurface::new(scale),
             texture: None,
             stale: true,
             changed: None,
             waiting: false,
+            orders: Vec::new(),
         }
+    }
+
+    #[cfg(test)]
+    pub fn is_waiting(&self) -> bool {
+        self.stale || !self.orders.is_empty()
     }
 
     pub fn upload(&mut self, ctx: &egui::Context, rect: DirtyRect) {
@@ -56,6 +66,9 @@ impl FreeInkApp {
 
     /// Redraw only what is around `bounds`: on a full page this is many times faster.
     pub fn rebuild_around(&mut self, bounds: BoxRect) {
+        if self.word.is_some() {
+            return self.rebuild_page(); // the engine draws whole pages
+        }
         if let Some(view) = self.views.get_mut(&self.current_page_idx) {
             let part = view.surface.rect_around(bounds);
             view.changed = match (view.changed, part) {
@@ -72,14 +85,29 @@ impl FreeInkApp {
         }
     }
 
+    /// The width and height of a page of the open note or Word file.
+    pub fn page_size(&self, idx: usize) -> (f64, f64) {
+        match self.word.as_ref().and_then(|w| w.session.view()) {
+            Some(view) => view.page_size(idx),
+            None => (PAGE_W, self.current_note().pages[idx].height()),
+        }
+    }
+
+    /// One texture pixel per screen pixel, or pages look soft on scaled displays.
+    pub(super) fn page_scale(&self, ctx: &egui::Context, idx: usize) -> f32 {
+        let (width, height) = self.page_size(idx);
+        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / height.max(width) as f32;
+        let scale = self.zoom * ctx.pixels_per_point();
+        scale.min(gpu_limit).clamp(0.4, 4.0)
+    }
+
     /// Render the page if needed. Returns whether it had to.
     pub fn prepare_page(&mut self, ctx: &egui::Context, idx: usize) -> bool {
-        // One texture pixel per screen pixel, or pages look soft on scaled displays.
+        if self.word.is_some() {
+            return self.prepare_word_page(ctx, idx);
+        }
         let page = &self.notes[self.current_note_idx].pages[idx];
-        let gpu_limit = ctx.input(|i| i.max_texture_side) as f32 / page.height().max(PAGE_W) as f32;
-        let scale = (self.zoom * ctx.pixels_per_point())
-            .min(gpu_limit)
-            .clamp(0.4, 4.0);
+        let scale = self.page_scale(ctx, idx);
         let settle = Duration::from_millis(150).saturating_sub(self.zoomed_at.elapsed());
         let view = self
             .views
@@ -102,7 +130,7 @@ impl FreeInkApp {
                 return false;
             }
         }
-        view.surface.resize(scale, page.height());
+        view.surface.resize(scale, (PAGE_W, page.height()));
         // Finished pictures are not shown while the pen is down, so do not start one then.
         let wait = self.drawing.is_some();
         // What is being moved or typed is shown above the page.
@@ -136,19 +164,19 @@ impl FreeInkApp {
     /// Distance from the top of the first page to the top of another, in screen points.
     /// One past the last page is allowed.
     pub fn page_top(&self, idx: usize) -> f32 {
-        let above = self.current_note().pages[..idx].iter();
-        above.map(|p| p.height() as f32 + PAGE_GAP).sum::<f32>() * self.zoom
+        let height = |i| self.page_size(i).1 as f32 + PAGE_GAP;
+        (0..idx).map(height).sum::<f32>() * self.zoom
     }
 
     /// Page at a vertical position measured from the top of the canvas.
     pub fn page_at(&self, y: f32) -> usize {
-        let pages = &self.current_note().pages;
+        let pages = self.current_note().pages.len();
         let mut bottom = PAGE_MARGIN + self.pan.y;
-        let below = |p: &Page| {
-            bottom += (p.height() as f32 + PAGE_GAP) * self.zoom;
+        let below = |&idx: &usize| {
+            bottom += (self.page_size(idx).1 as f32 + PAGE_GAP) * self.zoom;
             y < bottom
         };
-        pages.iter().position(below).unwrap_or(pages.len() - 1)
+        (0..pages).find(below).unwrap_or(pages - 1)
     }
 
     /// Make a page current without scrolling.
@@ -212,7 +240,8 @@ impl FreeInkApp {
             end = end.max(top + text.rect.height());
         }
         let height = end + PAGE_MARGIN * 2.0;
-        let width = PAGE_W as f32 * self.zoom + PAGE_MARGIN * 2.0;
+        let widest = (0..pages).map(|i| self.page_size(i).0).fold(0.0, f64::max);
+        let width = widest as f32 * self.zoom + PAGE_MARGIN * 2.0;
         let extra = (Vec2::new(width, height) - self.view_size).max(Vec2::ZERO);
         self.pan.x = self.pan.x.clamp(-extra.x / 2.0, extra.x / 2.0);
         self.pan.y = self.pan.y.clamp(-extra.y, 0.0);

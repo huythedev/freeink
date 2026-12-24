@@ -1,7 +1,7 @@
 use crate::state::{handles, is_selected, ActiveTool, FreeInkApp, PAGE_MARGIN};
 use crate::ui::{bar, divider, draw_lines, icon_button, menu_arrow, menu_title, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use freeink_core::{parse_rgba8, BoxRect, Page, ResizeHandle, ShapeKind, PAGE_W};
+use freeink_core::{parse_rgba8, BoxRect, Page, ResizeHandle, ShapeKind};
 use freeink_ink::{RawSample, StrokeStyle};
 use freeink_input::{InputSource, PointerEvent, PointerPhase};
 use freeink_render::render_items;
@@ -9,8 +9,10 @@ use std::time::Instant;
 
 mod gesture;
 mod text_box;
+mod word_text;
 
 use gesture::pointer_events;
+pub use word_text::{word_text_id, WordText};
 
 impl FreeInkApp {
     fn draw_selection(&mut self, ctx: &egui::Context, painter: &egui::Painter, page: Rect) {
@@ -26,14 +28,20 @@ impl FreeInkApp {
 
         let mut shown = bounds;
         let template = self.current_page().template;
-        let height = self.current_page().height();
+        let (width, height) = self.page_size(self.current_page_idx);
         if let Some(drag) = self.drag.as_ref().filter(|d| d.moved) {
             shown = drag.target();
             if drag.picture.is_none() {
                 let mut items = self.current_page().items.clone();
                 items.retain(|it| is_selected(&self.selection, it));
                 let scale = self.views[&self.current_page_idx].surface.scale;
-                let picture = render_items(&items, template, height, scale, &mut self.resources);
+                let picture = render_items(
+                    &items,
+                    template,
+                    (width, height),
+                    scale,
+                    &mut self.resources,
+                );
                 let picture = picture.map(|p| {
                     let size = [p.width() as usize, p.height() as usize];
                     let img = egui::ColorImage::from_rgba_premultiplied(size, p.data());
@@ -44,7 +52,7 @@ impl FreeInkApp {
                 }
             }
             if let Some(tex) = self.drag.as_ref().and_then(|d| d.picture.as_ref()) {
-                let uv = |x: f64, y: f64| Pos2::new((x / PAGE_W) as f32, (y / height) as f32);
+                let uv = |x: f64, y: f64| Pos2::new((x / width) as f32, (y / height) as f32);
                 let b = bounds;
                 let uv = Rect::from_min_max(uv(b.x, b.y), uv(b.x + b.w, b.y + b.h));
                 painter.image(tex.id(), on_screen(shown), uv, Color32::WHITE);
@@ -80,11 +88,13 @@ impl FreeInkApp {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button(self.t("To front")).clicked() {
-                            self.layer_selection(true);
-                        }
-                        if ui.button(self.t("To back")).clicked() {
-                            self.layer_selection(false);
+                        if self.word.is_none() {
+                            if ui.button(self.t("To front")).clicked() {
+                                self.layer_selection(true);
+                            }
+                            if ui.button(self.t("To back")).clicked() {
+                                self.layer_selection(false);
+                            }
                         }
                         if ui.button(self.t("Copy")).clicked() {
                             self.copy_selection();
@@ -99,6 +109,45 @@ impl FreeInkApp {
                 });
             });
     }
+}
+
+fn paper_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let current_tpl = app.current_page().template;
+    let paper_label = menu_title(app.t("Paper"));
+    let has_paper = app.current_page().pdf.is_none();
+    let paper = |ui: &mut egui::Ui| {
+        crate::ui::roomy_menu(ui);
+        for (tpl, name) in crate::ui::PAPERS {
+            if ui
+                .selectable_label(current_tpl == tpl, app.t(name))
+                .clicked()
+            {
+                if current_tpl != tpl {
+                    app.push_history();
+                    app.current_page_mut().template = tpl;
+                    app.mark_changed();
+                    app.rebuild_page();
+                }
+                ui.close_menu();
+            }
+        }
+        ui.separator();
+        if ui.button(app.t("Apply to all pages")).clicked() {
+            app.push_history();
+            let pages = app.current_note_mut().pages.iter_mut();
+            for p in pages.filter(|p| p.pdf.is_none()) {
+                p.template = current_tpl;
+            }
+            app.mark_changed();
+            app.rebuild_all_pages();
+            ui.close_menu();
+        }
+    };
+    ui.add_enabled_ui(has_paper, |ui| {
+        let button = egui::Button::new(paper_label).stroke(Stroke::NONE);
+        let menu = egui::menu::menu_custom_button(ui, button, paper);
+        menu_arrow(ui, &menu.response);
+    });
 }
 
 pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
@@ -133,7 +182,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 if arrow(ui, 1., cur < total, app.t("Next page")) {
                     app.go_to_page(app.current_page_idx + 1);
                 }
-                if ui
+                if app.word.is_some() {
+                    // The text makes its pages, and the paper is that of Word.
+                } else if ui
                     .button(if compact {
                         "+".into()
                     } else {
@@ -152,43 +203,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     app.mark_changed();
                 }
 
-                divider(ui);
-                let current_tpl = app.current_page().template;
-                let paper_label = menu_title(app.t("Paper"));
-                let has_paper = app.current_page().pdf.is_none();
-                let paper = |ui: &mut egui::Ui| {
-                    crate::ui::roomy_menu(ui);
-                    for (tpl, name) in crate::ui::PAPERS {
-                        if ui
-                            .selectable_label(current_tpl == tpl, app.t(name))
-                            .clicked()
-                        {
-                            if current_tpl != tpl {
-                                app.push_history();
-                                app.current_page_mut().template = tpl;
-                                app.mark_changed();
-                                app.rebuild_page();
-                            }
-                            ui.close_menu();
-                        }
-                    }
-                    ui.separator();
-                    if ui.button(app.t("Apply to all pages")).clicked() {
-                        app.push_history();
-                        let pages = app.current_note_mut().pages.iter_mut();
-                        for p in pages.filter(|p| p.pdf.is_none()) {
-                            p.template = current_tpl;
-                        }
-                        app.mark_changed();
-                        app.rebuild_all_pages();
-                        ui.close_menu();
-                    }
-                };
-                ui.add_enabled_ui(has_paper, |ui| {
-                    let button = egui::Button::new(paper_label).stroke(Stroke::NONE);
-                    let menu = egui::menu::menu_custom_button(ui, button, paper);
-                    menu_arrow(ui, &menu.response);
-                });
+                if app.word.is_none() {
+                    divider(ui);
+                    paper_menu(app, ui);
+                }
 
                 if ui.available_width() > 400. {
                     ui.colored_label(
@@ -232,9 +250,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let avail = ui.available_rect_before_wrap();
             app.view_size = avail.size();
             if fit {
+                let (width, height) = app.page_size(app.current_page_idx);
                 app.set_zoom(
-                    ((avail.width() - 44.) / PAGE_W as f32)
-                        .min((avail.height() - 44.) / app.current_page().height() as f32),
+                    ((avail.width() - 44.) / width as f32)
+                        .min((avail.height() - 44.) / height as f32),
                 );
                 app.pan.x = 0.;
                 app.go_to_page(app.current_page_idx);
@@ -284,18 +303,20 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 app.select_page(app.page_at(avail.height() / 2.0));
                 ctx.request_repaint();
             }
+            app.update_word_text(ui, avail, app.tool == ActiveTool::Text);
             app.receive_pdf_pages();
-            let page_width = PAGE_W as f32 * app.zoom;
+            app.receive_word_pages(ctx);
             let origin = Pos2::new(
-                avail.center().x - page_width * 0.5 + app.pan.x,
+                avail.center().x + app.pan.x,
                 avail.top() + PAGE_MARGIN + app.pan.y,
             );
             // Whole screen pixels keep the page texture sharp.
             let snap = |v: f32| (v * ctx.pixels_per_point()).round() / ctx.pixels_per_point();
             let rect_of = |app: &FreeInkApp, idx: usize| {
-                let min = Pos2::new(snap(origin.x), snap(origin.y + app.page_top(idx)));
-                let height = app.current_note().pages[idx].height() as f32 * app.zoom;
-                Rect::from_min_size(min, Vec2::new(page_width, height))
+                let (width, height) = app.page_size(idx);
+                let size = Vec2::new(width as f32, height as f32) * app.zoom;
+                let left = snap(origin.x - size.x * 0.5);
+                Rect::from_min_size(Pos2::new(left, snap(origin.y + app.page_top(idx))), size)
             };
 
             // Pointer handling. A press that closes a menu or dialog must not draw.
@@ -337,7 +358,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     } else {
                         app.tool
                     };
-                    if app.gesture_tool == ActiveTool::Text {
+                    if app.gesture_tool == ActiveTool::Text && app.word.is_none() {
                         continue;
                     }
                     app.commit_text_edit();
@@ -362,11 +383,15 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     drag.keep_aspect = corner && !ctx.input(|i| i.modifiers.shift);
                 }
                 let page = rect_of(app, app.current_page_idx).min;
-                app.tool_sample(PointerEvent {
-                    x: (sample.x - f64::from(page.x)) / f64::from(app.zoom),
-                    y: (sample.y - f64::from(page.y)) / f64::from(app.zoom),
-                    ..sample
-                });
+                let x = (sample.x - f64::from(page.x)) / f64::from(app.zoom);
+                let y = (sample.y - f64::from(page.y)) / f64::from(app.zoom);
+                if app.gesture_tool == ActiveTool::Text {
+                    let down = sample.phase == PointerPhase::Down;
+                    let shift = ctx.input(|i| i.modifiers.shift);
+                    app.word_pointer((x, y), down, sample.time_ms, shift);
+                } else {
+                    app.tool_sample(PointerEvent { x, y, ..sample });
+                }
                 app.last_sample = Some(sample);
                 sampled = true;
                 if sample.phase == PointerPhase::Up {
@@ -403,12 +428,13 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 
             if let Some(pos) = resp
                 .interact_pointer_pos()
-                .filter(|_| app.tool == ActiveTool::Text && !panning && !sampled && resp.clicked())
+                .filter(|_| app.tool == ActiveTool::Text && app.word.is_none())
+                .filter(|_| !panning && !sampled && resp.clicked())
             {
                 let px = ((pos.x - page_rect.left()) / app.zoom) as f64;
                 let py = ((pos.y - page_rect.top()) / app.zoom) as f64;
-                let height = app.current_page().height();
-                if (0.0..=PAGE_W).contains(&px) && (0.0..=height).contains(&py) {
+                let (width, height) = app.page_size(app.current_page_idx);
+                if (0.0..=width).contains(&px) && (0.0..=height).contains(&py) {
                     app.open_text_box(ctx, px, py);
                 }
             }
@@ -420,6 +446,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             let spare = usize::from(app.zoom * ctx.pixels_per_point() <= 2.0);
             let end = (last + spare).min(app.current_note().pages.len() - 1);
             let near = first.saturating_sub(spare)..=end;
+            app.show_word_pages(*near.start()..end + 1);
             let current = app.current_page_idx;
             app.views
                 .retain(|idx, _| near.contains(idx) || *idx == current);
@@ -524,6 +551,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
             }
 
             app.show_text_box(ui, avail, page_rect);
+            app.draw_word_text(ui, rect_of);
 
             // Performance HUD
             if app.show_hud {
@@ -551,3 +579,5 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
 mod monkey;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod word_tests;

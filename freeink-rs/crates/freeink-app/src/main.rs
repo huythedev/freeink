@@ -27,6 +27,7 @@ impl eframe::App for FreeInkApp {
         if let Err(crash) = run {
             write_crash_log();
             let _ = catch_unwind(AssertUnwindSafe(|| self.save_pending()));
+            let _ = catch_unwind(AssertUnwindSafe(|| self.write_word_copy()));
             resume_unwind(crash);
         }
     }
@@ -46,7 +47,8 @@ impl eframe::App for FreeInkApp {
 /// Whether the keyboard writes into a text field. A focused button does not count.
 fn typing(ctx: &egui::Context) -> bool {
     let focused = ctx.memory(|m| m.focused());
-    focused.is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
+    let field = |id| egui::text_edit::TextEditState::load(ctx, id).is_some();
+    focused.is_some_and(|id| id == canvas::word_text_id() || field(id))
 }
 
 impl FreeInkApp {
@@ -62,12 +64,7 @@ impl FreeInkApp {
             self.input_window_start = now;
         }
 
-        let dialog_open = self.new_note_modal.open
-            || self.rename_modal.open
-            || !self.password_modal.files.is_empty()
-            || self.export_modal.open
-            || self.show_shortcuts
-            || self.backup.dialog_open;
+        let dialog_open = self.is_dialog_open();
         let wants_kb = typing(ctx);
         if !dialog_open && self.drawing.is_none() {
             // A copy: opening a file dialog here must not hold on to egui's input.
@@ -118,6 +115,7 @@ impl FreeInkApp {
 
         self.draw_workspace(ctx);
         self.autosave(ctx);
+        self.copy_word(ctx);
         self.back_up_daily(ctx);
         if !ctx.input(|i| i.pointer.any_down()) {
             self.save_settings();
@@ -278,7 +276,9 @@ impl FreeInkApp {
         }
         if self.views.is_empty() {
             self.set_zoom(
-                ((ctx.available_rect().width() - 44.) / freeink_core::PAGE_W as f32).min(1.),
+                ((ctx.available_rect().width() - 44.)
+                    / self.page_size(self.current_page_idx).0 as f32)
+                    .min(1.),
             );
         }
         if self.shown.0 != self.current_note().id {
@@ -368,6 +368,7 @@ fn main() -> eframe::Result<()> {
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
             ext.eq_ignore_ascii_case("freeink")
                 || ext.eq_ignore_ascii_case("pdf")
+                || ext.eq_ignore_ascii_case("docx")
                 || p.join(state::OLD_LIBRARY).is_file()
         })
         .collect();
@@ -611,9 +612,14 @@ mod tests {
     #[test]
     fn every_text_has_a_vietnamese_translation() {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut folders = ["freeink-app/src", "freeink-core/src", "freeink-io/src"]
-            .map(|folder| crates.join(folder))
-            .to_vec();
+        let mut folders = [
+            "freeink-app/src",
+            "freeink-core/src",
+            "freeink-io/src",
+            "freeink-word/src",
+        ]
+        .map(|folder| crates.join(folder))
+        .to_vec();
         let mut sources = Vec::new();
         while let Some(folder) = folders.pop() {
             for entry in std::fs::read_dir(folder).unwrap() {
@@ -632,6 +638,7 @@ mod tests {
             "tr_fmt(app.lang,\"",
             "show_toast(\"",
             "Invalid(\"",
+            "Unsupported(\"",
             "Damaged(\"",
             "Invalid(format!(\"",
             "Image(\"",

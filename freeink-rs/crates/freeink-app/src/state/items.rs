@@ -3,7 +3,7 @@
 use eframe::egui::{Rect, TextureHandle};
 use freeink_core::{
     hit_item, ink_distance, item_bounds, move_item, resize_box, split_ink, stroke_bounds, BoxRect,
-    ErasureMask, Item, ResizeHandle, PAGE_W,
+    ErasureMask, Item, ResizeHandle,
 };
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::ImportedImage;
@@ -81,7 +81,8 @@ pub struct Drag {
     pub from: (f64, f64),
     pub to: (f64, f64),
     pub keep_aspect: bool,
-    pub page_height: f64,
+    /// Width and height.
+    pub page: (f64, f64),
     pub moved: bool,
     pub picture: Option<TextureHandle>,
 }
@@ -96,14 +97,14 @@ impl Drag {
                 h,
                 dx,
                 dy,
-                PAGE_W,
-                self.page_height,
+                self.page.0,
+                self.page.1,
                 self.keep_aspect,
                 24.0,
             ),
             None => BoxRect {
-                x: keep_near(b.x + dx, b.w, PAGE_W),
-                y: keep_near(b.y + dy, b.h, self.page_height),
+                x: keep_near(b.x + dx, b.w, self.page.0),
+                y: keep_near(b.y + dy, b.h, self.page.1),
                 ..b
             },
         }
@@ -191,7 +192,11 @@ impl FreeInkApp {
         let mut parted = Vec::new();
         for it in &self.current_page().items {
             let erased = !it.erasures().is_empty() && touched(self, it);
-            match erased.then(|| split_ink(it, new_id)).flatten() {
+            let parts = match &self.word {
+                Some(_) => erased.then(|| super::word::cut_line(it)).flatten(),
+                None => erased.then(|| split_ink(it, new_id)).flatten(),
+            };
+            match parts {
                 Some(parts) => {
                     parted.push(self.bounds(it));
                     items.extend(parts.into_iter().map(Arc::new));
@@ -292,7 +297,7 @@ impl FreeInkApp {
             from: p,
             to: p,
             keep_aspect: true,
-            page_height: self.current_page().height(),
+            page: self.page_size(self.current_page_idx),
             moved: false,
             picture: None,
         });
@@ -363,8 +368,8 @@ impl FreeInkApp {
     /// How far a copy goes from the box it was in: a little, and back into the page at its edges.
     pub fn next_to(&self, b: BoxRect) -> (f64, f64) {
         let step = |end: f64, limit: f64| if end + 18.0 > limit { -18.0 } else { 18.0 };
-        let height = self.current_page().height();
-        (step(b.x + b.w, PAGE_W), step(b.y + b.h, height))
+        let (width, height) = self.page_size(self.current_page_idx);
+        (step(b.x + b.w, width), step(b.y + b.h, height))
     }
 
     /// Put copies of these items on the page, moved by `dx` and `dy`, and select them.
@@ -402,13 +407,13 @@ impl FreeInkApp {
         let zoom = self.zoom as f64;
         let top = -(self.pan.y + PAGE_MARGIN) as f64 / zoom
             - self.page_top(self.current_page_idx) as f64 / zoom;
-        let page_height = self.current_page().height();
+        let (width, page_height) = self.page_size(self.current_page_idx);
         let bottom = (top + self.view_size.y as f64 / zoom).min(page_height);
         let top = top.max(0.0);
         BoxRect {
             x: 0.0,
             y: top,
-            w: PAGE_W,
+            w: width,
             h: if bottom > top {
                 bottom - top
             } else {
@@ -419,6 +424,9 @@ impl FreeInkApp {
 
     /// Place an image in the middle of the visible part of the page, ready to move or resize.
     pub fn insert_image(&mut self, img: ImportedImage) {
+        if self.word.is_some() {
+            return self.show_toast(self.t("A Word file takes only ink here"), None, None);
+        }
         self.commit_text_edit();
         let page_height = self.current_page().height();
         let view = self.visible_part();
@@ -727,7 +735,7 @@ mod tests {
                         from: (0.0, 0.0),
                         to: (0.0, 0.0),
                         keep_aspect,
-                        page_height: 1056.0,
+                        page: (816.0, 1056.0),
                         moved: true,
                         picture: None,
                     };
@@ -784,7 +792,7 @@ mod tests {
                         from: (0.0, 0.0),
                         to: (dx, dy),
                         keep_aspect,
-                        page_height: 1056.0,
+                        page: (816.0, 1056.0),
                         moved: true,
                         picture: None,
                     });

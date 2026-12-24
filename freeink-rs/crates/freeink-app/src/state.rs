@@ -26,12 +26,14 @@ mod old_notes;
 mod pages;
 mod settings;
 mod update;
+mod word;
 
 pub use export::{ExportModalState, ExportTab, FreeInkScope, ImageScope, PdfScope};
 pub use items::{handles, is_selected, Drag, TextEditSession};
 pub use old_notes::OLD_LIBRARY;
 pub use pages::{PageView, PAGE_MARGIN};
 pub use settings::Settings;
+pub use word::{Edit, WordDoc};
 
 pub const PALETTE: &[&str] = &[
     "#262e3a", "#db464c", "#f0a829", "#49b976", "#397cda", "#9359cb", "#ec78ad", "#ffffff",
@@ -102,6 +104,8 @@ pub struct FreeInkApp {
     pub notes: Vec<Note>,
     pub current_note_idx: usize,
     pub current_page_idx: usize,
+    /// Shown instead of the current note while it is open.
+    pub word: Option<WordDoc>,
     pub linked_files: HashMap<String, LinkedFile>,
     pub history: HistoryStack,
     pub lang: Language,
@@ -252,6 +256,15 @@ impl FreeInkApp {
         app
     }
 
+    pub fn is_dialog_open(&self) -> bool {
+        self.new_note_modal.open
+            || self.rename_modal.open
+            || !self.password_modal.files.is_empty()
+            || self.export_modal.open
+            || self.show_shortcuts
+            || self.backup.dialog_open
+    }
+
     #[cfg(test)]
     pub(crate) fn with_store(
         store: Result<NotebookStore, IoError>,
@@ -328,6 +341,7 @@ impl FreeInkApp {
             notes,
             current_note_idx,
             current_page_idx: 0,
+            word: None,
             linked_files,
             history: HistoryStack::new(),
             lang: Language::En,
@@ -433,6 +447,7 @@ impl FreeInkApp {
         }
         let crashed = app.pass_over_crash(&mut current_note_idx);
         app.activate_note(current_note_idx);
+        app.open_unsaved_word();
         for file in startup_files {
             app.import_path(&file);
         }
@@ -485,11 +500,18 @@ impl FreeInkApp {
         tr_fmt(self.lang, key, &[(name, &value.to_string())])
     }
 
+    /// The open note, or the pages of the open Word file.
     pub fn current_note(&self) -> &Note {
+        if let Some(word) = &self.word {
+            return &word.note;
+        }
         &self.notes[self.current_note_idx.min(self.notes.len() - 1)]
     }
 
     pub fn current_note_mut(&mut self) -> &mut Note {
+        if let Some(word) = &mut self.word {
+            return &mut word.note;
+        }
         let idx = self.current_note_idx.min(self.notes.len() - 1);
         &mut self.notes[idx]
     }

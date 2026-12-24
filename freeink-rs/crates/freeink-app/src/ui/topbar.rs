@@ -78,13 +78,20 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                         egui::TextEdit::singleline(&mut title)
                             .char_limit(freeink_core::LIMITS.title)
                             .hint_text(app.t("Untitled note"))
+                            // The name of a Word file is that of the file.
+                            .interactive(app.word.is_none())
                             .frame(false)
                             .margin(vec2(0., 4.))
                             .font(crate::ui::bold(17.))
                             .desired_width(title_width),
                     )
-                    .on_hover_text(app.t("Rename"));
-                if title_resp.hovered() || title_resp.has_focus() {
+                    .on_hover_text(match &app.word {
+                        Some(word) => word.path.display().to_string(),
+                        None => app.t("Rename"),
+                    });
+                if app.word.is_some() {
+                    // Not to be changed here.
+                } else if title_resp.hovered() || title_resp.has_focus() {
                     ui.painter().hline(
                         title_resp.rect.x_range(),
                         title_resp.rect.bottom(),
@@ -101,9 +108,13 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     app.save_pending();
                 }
                 let link = app.current_link();
+                let file = match &app.word {
+                    Some(word) => Some((&word.path, word.dirty)),
+                    None => link.map(|l| (&l.path, l.dirty)),
+                };
                 let (status, color) = if app.save_error.is_some() || app.store.is_err() {
                     ("Save failed", ui.visuals().error_fg_color)
-                } else if link.is_some_and(|l| l.dirty) {
+                } else if file.is_some_and(|(_, dirty)| dirty) {
                     ("Unsaved", ui.visuals().warn_fg_color)
                 } else if !app.unsaved.is_empty() {
                     ("Saving…", muted(ui))
@@ -122,7 +133,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .as_ref()
                     .or(app.store.as_ref().err())
                     .map(|e| tr_message(app.lang, e))
-                    .or_else(|| link.map(|l| l.path.display().to_string()))
+                    .or_else(|| file.map(|(path, _)| path.display().to_string()))
                     .unwrap_or_else(|| app.t("Saved locally on this device"));
                 let label = if wide || status != "Saved" {
                     format!("   {}", app.t(status))
@@ -147,7 +158,7 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     options_menu(app, ui);
                     if ui
-                        .add(primary(app.t("Export")))
+                        .add_enabled(app.word.is_none(), primary(app.t("Export")))
                         .on_hover_text(format!("{MOD}+E"))
                         .clicked()
                     {
@@ -216,23 +227,9 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             .on_hover_text(tr(lang, "Off draws every stroke at one width"));
         toggle(ui, &mut app.show_hud, tr(lang, "Performance HUD"));
         ui.separator();
-        let mut action = None;
-        if ui.button(app.t("Duplicate page")).clicked() {
-            action = Some(FreeInkApp::duplicate_page as fn(&mut _));
+        if app.word.is_none() {
+            page_actions(app, ui);
         }
-        if ui.button(app.t("Clear page")).clicked() {
-            action = Some(FreeInkApp::clear_page);
-        }
-        let delete = Button::new(app.t("Delete page")).stroke(Stroke::NONE);
-        let several = app.current_note().pages.len() > 1;
-        if ui.add_enabled(several, delete).clicked() {
-            action = Some(FreeInkApp::delete_page);
-        }
-        if let Some(action) = action {
-            action(app);
-            ui.memory_mut(|m| m.close_popup());
-        }
-        ui.separator();
         if ui.button(app.t("Keyboard shortcuts")).clicked() {
             app.show_shortcuts = true;
             ui.memory_mut(|m| m.close_popup());
@@ -316,6 +313,26 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     }
 }
 
+fn page_actions(app: &mut FreeInkApp, ui: &mut egui::Ui) {
+    let mut action = None;
+    if ui.button(app.t("Duplicate page")).clicked() {
+        action = Some(FreeInkApp::duplicate_page as fn(&mut _));
+    }
+    if ui.button(app.t("Clear page")).clicked() {
+        action = Some(FreeInkApp::clear_page);
+    }
+    let delete = Button::new(app.t("Delete page")).stroke(Stroke::NONE);
+    let several = app.current_note().pages.len() > 1;
+    if ui.add_enabled(several, delete).clicked() {
+        action = Some(FreeInkApp::delete_page);
+    }
+    if let Some(action) = action {
+        action(app);
+        ui.memory_mut(|m| m.close_popup());
+    }
+    ui.separator();
+}
+
 fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let button = ui.button(menu_title(app.t("Save")));
     menu_arrow(ui, &button);
@@ -330,6 +347,9 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             let keys = RichText::new(keys).color(muted(ui));
             ui.add(Button::new(text).shortcut_text(keys)).clicked()
         };
+        if app.word.is_some() {
+            return word_file_menu(app, ui, entry);
+        }
         let link_name = app
             .current_link()
             .and_then(|l| l.path.file_name())
@@ -392,10 +412,42 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     });
 }
 
+/// What can be done with an open Word file.
+fn word_file_menu(
+    app: &mut FreeInkApp,
+    ui: &mut egui::Ui,
+    entry: impl Fn(&mut egui::Ui, String, &str) -> bool,
+) {
+    let mut action: Option<fn(&mut FreeInkApp)> = None;
+    if entry(ui, app.t("Save"), "S") {
+        action = Some(FreeInkApp::smart_save);
+    }
+    if entry(ui, app.t("Save as another Word file…"), "Shift+S") {
+        action = Some(FreeInkApp::save_word_as);
+    }
+    if entry(ui, app.t("Show in folder"), "") {
+        action = Some(|app| {
+            if let Some(word) = &app.word {
+                let _ = opener::reveal(&word.path);
+            }
+        });
+    }
+    ui.separator();
+    if entry(ui, app.t("Close the Word file"), "") {
+        action = Some(|app| {
+            app.leave_word();
+        });
+    }
+    if let Some(action) = action {
+        ui.memory_mut(|m| m.close_popup());
+        action(app);
+    }
+}
+
 fn history_buttons(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     for (redo, enabled, name) in [
-        (true, app.history.can_redo(), "Redo"),
-        (false, app.history.can_undo(), "Undo"),
+        (true, app.can_redo(), "Redo"),
+        (false, app.can_undo(), "Undo"),
     ] {
         let sign: f32 = if redo { -1. } else { 1. };
         let clicked = icon_button(ui, enabled, app.t(name), |p, c, stroke| {

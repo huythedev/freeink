@@ -33,16 +33,17 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [freeink-ink](../freeink-rs/crates/freeink-ink/src/) | The shape of a stroke: `smooth.rs` steadies the points, `ribbon.rs` gives them width and ends |
 | [freeink-core](../freeink-rs/crates/freeink-core/src/) | Notes, history, selection geometry, stroke splitting, validation and EN/VI strings |
 | [freeink-render](../freeink-rs/crates/freeink-render/src/) | `draw.rs` draws a page, `surface.rs` shows it with the stroke in progress, plus text, PDF pages and image export |
-| [freeink-io](../freeink-rs/crates/freeink-io/src/) | SQLite, editable files, Word and image import, PDF import and vector export |
+| [freeink-io](../freeink-rs/crates/freeink-io/src/) | SQLite, editable files, image import, Word import for files that `freeink-word` cannot edit, PDF import and vector export |
+| [freeink-word](../freeink-rs/crates/freeink-word/src/) | A Word file that is edited in place: `session.rs` opens and saves it, `story/rewrite.rs` puts changed text back into its XML, `typing.rs` and `caret.rs` edit, `ink.rs`, `object.rs` and `drawing.rs` are its ink, `view.rs` lays out the pages and `painter.rs` draws them on a thread of its own |
 
 Inside `freeink-app/src`:
 
 | Place | Job |
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
-| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes` |
+| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes`, `word` for an open Word file |
 | `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows |
-| `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `text_box.rs` the box for typing |
+| `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `text_box.rs` the box for typing, `word_text.rs` the caret in a Word file |
 | `print.rs`, `print_preview.rs` | Printing, and the print window of Windows |
 | `updater.rs`, `updater/` | Finding and downloading a new version; `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start |
 | `file_type.rs`, `instance.rs` | `.freeink` files in Explorer, and one running app at a time |
@@ -66,6 +67,9 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 - [backup.rs](../freeink-rs/crates/freeink-io/src/backup.rs) copies `freeink.db` once a day into `backups` beside it, and into the folder named in `backups/second-folder.txt`. A library that SQLite calls damaged is renamed to `damaged-<time>.db`, and the newest copy that passes a full check takes its place. A library that is gone or empty is replaced, too, and this is decided before SQLite opens it, because that would begin a new one. If a library is lost and no copy is good, the user is told once. The new library then forgets the second folder and says where it was, so that its copies cannot push out old ones on a drive that was away. The copy waits as `restore-<time>-<day>`, so a start after a power cut finishes the job. Other errors, such as a full disk, never replace the library. If the file is only in use at the start, FreeInk tries again for 3 seconds.
 - [File handling](../freeink-rs/crates/freeink-app/src/state/files.rs) distinguishes the local library from a linked `.freeink` file. Test both save paths, reloads and undo when changing either one. Another PC may write to a linked file, for example through a cloud folder. So the library remembers a hash of each linked file as FreeInk last read or wrote it, under `linked_versions` in `meta`. When the file has another one, `Ctrl + S` first keeps its version as a note, or loads it if nothing changed here.
 - Imported PDFs keep the source document. The renderer uses hayro for display. [PDF export](../freeink-rs/crates/freeink-io/src/pdf_import.rs) uses lopdf to combine the original pages with the annotations. Check both rotated and upright pages.
+- A Word file is edited in place and is never a note. While one is open, `FreeInkApp::word` holds it, and `current_note` returns a stand-in without an id whose pages list the ink, so that the tools work as usual. What a tool changes there goes into the document at once, or 0.6 s after the last line that was drawn, because a new layout takes long in a long file. The history is the one of the document.
+- Ink in a Word file is an object in a paragraph (`w14:contentPart` with an InkML part), as Word writes it. The layout engine, [BetterOffice](https://crates.io/crates/betteroffice-docx-edit), only sees a thin picture in its place that tells where the paragraph is. Saving changes only the XML of the paragraphs that were edited, and reads the result again before it is written: if the text differs, the file is not touched.
+- Edits of a Word file are saved only when the user says so. Until then a copy lies beside the library as `unsaved-<hash>.docx`, and `word_copies` in `meta` tells which file it belongs to.
 - Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
 
 ## Electron compatibility

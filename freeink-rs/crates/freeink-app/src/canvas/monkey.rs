@@ -9,18 +9,18 @@ use freeink_core::{Item, Note, PageTemplate, ValidatedBackup};
 use freeink_io::{import_image_rgba, load_freeink_file, save_note_file};
 use serde_json::Value;
 
-struct Random(u64);
+pub(super) struct Random(pub u64);
 
 impl Random {
     /// Below `n`.
-    fn next(&mut self, n: usize) -> usize {
+    pub fn next(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 >> 11) as usize % n
     }
 
-    fn within(&mut self, from: f32, to: f32) -> f32 {
+    pub fn within(&mut self, from: f32, to: f32) -> f32 {
         from + (to - from) * self.next(10_000) as f32 / 10_000.
     }
 }

@@ -13,6 +13,7 @@ freeink-core.workspace = true
 freeink-input.workspace = true
 freeink-render.workspace = true
 freeink-io.workspace = true
+freeink-word.workspace = true
 rfd.workspace = true
 arboard.workspace = true
 opener.workspace = true

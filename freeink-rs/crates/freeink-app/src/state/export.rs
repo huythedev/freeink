@@ -98,6 +98,9 @@ fn export_images(
 
 impl FreeInkApp {
     pub fn open_export_modal(&mut self) {
+        if self.refuse_for_word() {
+            return;
+        }
         self.commit_text_edit();
         let total = self.current_note().pages.len();
         self.export_modal.filename = doc_stem(&self.current_note().title);

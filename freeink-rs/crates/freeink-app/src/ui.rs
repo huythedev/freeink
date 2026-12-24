@@ -9,6 +9,7 @@ pub mod modals;
 pub mod ribbon;
 pub mod sidebar;
 pub mod topbar;
+pub mod word_bar;
 
 pub const BLUE: Color32 = Color32::from_rgb(38, 101, 211);
 /// The sidebar's foot and the status bar share one top edge.

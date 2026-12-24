@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::new_id;
 use crate::state::tests::{app, typing};
-use freeink_core::{Item, Note, PageTemplate};
+use freeink_core::{Item, Note, PageTemplate, PAGE_W};
 use freeink_io::{import_image_rgba, save_note_file};
 use std::time::Duration;
 

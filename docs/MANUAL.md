@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.6.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.7.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -32,8 +32,16 @@ Hướng dẫn cho **FreeInk 1.6.1**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 - **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. Bấm đúp vào tệp `.freeink` cũng mở được. Với PDF, bấm chuột phải rồi chọn **Mở bằng ▸ FreeInk**.
 - **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. Ghi chú giữ một bản sao không còn mật khẩu. PDF trên 300 MB chưa mở được.
-- **Word (.docx):** thành văn bản sửa được, giữ ảnh, số thứ tự và dấu đầu dòng. Mỗi hàng của bảng thành một dòng, công thức toán thành chữ như `y = (x+1)/x²`. Chú thích cuối trang nằm ở cuối ghi chú, theo số nhỏ trong văn bản. Bố cục phức tạp và một số ảnh kiểu cũ (WMF, EMF) không được giữ.
+- **Word (.docx):** mở ra để sửa ngay trong chính tệp đó, đúng bố cục trang. Xem mục bên dưới.
 - **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
+
+**Sửa tệp Word**
+
+- **Viết và vẽ** trên trang bằng mọi công cụ như trong ghi chú: bút, bút đánh dấu, tẩy, khoanh chọn, hình dạng, thước. Nét là một phần của tài liệu: khi bạn thêm chữ phía trên, nét đi theo đoạn văn của nó. Word mở ra vẫn thấy và sửa được các nét này, và FreeInk sửa được nét vẽ từ Word.
+- **Sửa chữ:** chọn công cụ **Văn bản** (`T`) rồi bấm vào chữ, kể cả trong bảng. Thanh công cụ có đậm, nghiêng, gạch chân, căn lề, cỡ chữ và màu (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Hoàn tác dùng chung cho chữ và nét.
+- **Lưu:** `Ctrl + S` ghi vào chính tệp đó. Khác với ghi chú, tệp Word không tự lưu. Nếu FreeInk bị đóng đột ngột, lần mở sau các thay đổi chưa lưu sẽ trở lại. Tệp đang mở trong Word thì phải đóng ở Word trước.
+- **Chưa sửa được ở đây:** đoạn có theo dõi thay đổi và vài loại trường. Chữ ở đó bị khóa nhưng vẫn viết lên được. Phần nào FreeInk không hiểu thì giữ nguyên khi lưu. Để chèn ảnh, in hoặc xuất PDF, hãy lưu rồi mở bằng Word.
+- Tệp mà FreeInk không mở để sửa được sẽ thành một ghi chú có chữ và ảnh của tệp, còn tệp gốc không đổi.
 
 ### 4. Lưu, xuất, in
 
@@ -81,7 +89,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 ## English
 
-This guide covers **FreeInk 1.6.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.7.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 
@@ -107,8 +115,16 @@ This guide covers **FreeInk 1.6.1**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 - **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. You can also double-click a `.freeink` file, or right-click a PDF and choose **Open with ▸ FreeInk**.
 - **PDF:** write right on its pages. They keep their full quality when you export. If a PDF has a password, FreeInk asks for it. The note keeps a copy without the password. PDFs over 300 MB cannot be opened yet.
-- **Word (.docx):** becomes text you can edit, with its pictures and the numbers and bullets of lists. Each row of a table becomes one line, and formulas become text such as `y = (x+1)/x²`. Footnotes and endnotes follow at the end, by the small numbers in the text. Complex layouts and some old kinds of pictures (WMF, EMF) are not kept.
+- **Word (.docx):** opens for editing in the file itself, with its page layout. See below.
 - **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
+
+**Edit Word files**
+
+- **Write and draw** on the pages with all tools you know from notes: pens, highlighter, erasers, lasso, shapes and ruler. Ink is a part of the document: when you add text above it, it moves with its paragraph. Word shows this ink and can edit it, and FreeInk can edit ink drawn in Word.
+- **Edit text:** choose the **Text** tool (`T`) and click in the text, also in tables. The toolbar has bold, italic, underline, alignment, size and color (`Ctrl + B`, `Ctrl + I`, `Ctrl + U`). Undo works across text and ink.
+- **Save:** `Ctrl + S` writes to the same file. Unlike notes, Word files are not saved by themselves. If FreeInk closes unexpectedly, your unsaved changes are back when you open it again. If the file is open in Word, close it there first.
+- **Not editable here yet:** paragraphs with tracked changes and some kinds of fields. Their text is locked, but you can write on them. Whatever FreeInk does not understand stays as it is when you save. To insert pictures, print or export to PDF, save the file and open it in Word.
+- A file that FreeInk cannot open for editing becomes a note with its text and pictures. The file itself does not change.
 
 ### 4. Save, export, print
 

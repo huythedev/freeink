@@ -6,7 +6,7 @@ use crate::draw::{
 };
 use crate::page_pixels;
 use crate::resources::RenderResources;
-use freeink_core::{stroke_bounds, BoxRect, Item, Page, PageTemplate, PAGE_H};
+use freeink_core::{stroke_bounds, BoxRect, Item, Page, PageTemplate, PAGE_H, PAGE_W};
 use freeink_ink::{InkTool, RawSample, StrokeStyle};
 use tiny_skia::{BlendMode, Pixmap};
 
@@ -107,12 +107,12 @@ pub struct WetDrySurface {
 
 impl WetDrySurface {
     pub fn new(scale: f32) -> Self {
-        Self::with_height(scale, PAGE_H)
+        Self::with_size(scale, (PAGE_W, PAGE_H))
     }
 
-    fn with_height(scale: f32, height: f64) -> Self {
+    fn with_size(scale: f32, size: (f64, f64)) -> Self {
         let s = scale.clamp(0.4, 4.0);
-        let (w, h) = page_pixels(height, s);
+        let (w, h) = page_pixels(size, s);
         Self {
             dry: Pixmap::new(w, h).expect("allocate dry pixmap"),
             wet: None,
@@ -122,11 +122,33 @@ impl WetDrySurface {
         }
     }
 
-    pub fn resize(&mut self, scale: f32, height: f64) {
+    /// `page` is the width and height of the page.
+    pub fn resize(&mut self, scale: f32, page: (f64, f64)) {
         let s = scale.clamp(0.4, 4.0);
         let size = (self.dry.width(), self.dry.height());
-        if s != self.scale || size != page_pixels(height, s) {
-            *self = Self::with_height(s, height);
+        if s != self.scale || size != page_pixels(page, s) {
+            *self = Self::with_size(s, page);
+        }
+    }
+
+    /// Take a page that was drawn elsewhere: opaque pixels, `width` in a row. What is missing
+    /// stays white.
+    pub fn show_pixels(&mut self, width: u32, pixels: &[u8]) {
+        self.dry.fill(tiny_skia::Color::WHITE);
+        let rows = self.dry.width() as usize * 4;
+        let given = width.max(1) as usize * 4;
+        let shared = rows.min(given);
+        let to = self.dry.data_mut().chunks_exact_mut(rows);
+        for (to, from) in to.zip(pixels.chunks_exact(given)) {
+            to[..shared].copy_from_slice(&from[..shared]);
+        }
+        self.clear_wet();
+    }
+
+    /// Draw items above what is there.
+    pub fn draw_over(&mut self, items: &[std::sync::Arc<Item>]) {
+        for item in items {
+            draw_item(&mut self.dry, item, PageTemplate::Blank, self.scale);
         }
     }
 
@@ -284,7 +306,7 @@ impl WetDrySurface {
                 tool,
                 ..
             } => stroke_rect(points, *width, *tool, self.scale, &self.dry),
-            _ => Some(self.full_rect()),
+            _ => item_rect(item, self.scale, &self.dry, None),
         };
         match (wet_dirty, item_dirty) {
             (Some(a), Some(b)) => Some(a.union(b)),

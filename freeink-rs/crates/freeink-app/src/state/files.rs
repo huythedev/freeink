@@ -5,6 +5,7 @@ use freeink_io::{
     import_docx_file, import_image_file, import_pdf_file, load_backup, load_freeink_file,
     save_library_backup, save_note_file, IoError,
 };
+use freeink_word::WordError;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::Arc;
@@ -13,19 +14,19 @@ use super::{doc_stem, new_id, now_ms, FreeInkApp, LinkedFile, OLD_LIBRARY};
 
 /// Tells whether a file is still the one that was read or written here. Its time does not: cloud
 /// programs change that on files they only looked at.
-fn fingerprint(path: &Path) -> std::io::Result<String> {
+pub(super) fn fingerprint(path: &Path) -> std::io::Result<String> {
     let hash = Sha256::digest(std::fs::read(path)?);
     Ok(hash.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Whether two paths lead to one file: letter case, accents and links can differ. A file on a
 /// drive that is not connected has only its path.
-fn is_same_file(a: &Path, b: &Path) -> bool {
+pub(super) fn is_same_file(a: &Path, b: &Path) -> bool {
     let place = |path: &Path| std::fs::canonicalize(path).ok();
     a == b || place(a).is_some_and(|a| place(b) == Some(a))
 }
 
-fn file_name(path: &Path) -> &str {
+pub(super) fn file_name(path: &Path) -> &str {
     let name = path.file_name().and_then(|s| s.to_str());
     name.unwrap_or("file.freeink")
 }
@@ -50,6 +51,10 @@ fn same_content(a: &Note, b: &Note) -> bool {
 
 impl FreeInkApp {
     pub fn smart_save(&mut self) {
+        if self.word.is_some() {
+            self.save_word();
+            return;
+        }
         self.commit_text_edit();
         self.persist_current_note();
         if let Some(id) = self.current_note().id.clone() {
@@ -158,6 +163,9 @@ impl FreeInkApp {
     }
 
     pub fn save_as_freeink(&mut self, link: bool) {
+        if self.word.is_some() {
+            return self.save_word_as();
+        }
         self.commit_text_edit();
         let default_name = format!("{}.freeink", doc_stem(&self.current_note().title));
         let Some(path) = rfd::FileDialog::new()
@@ -272,7 +280,9 @@ impl FreeInkApp {
     pub fn import_path(&mut self, path: &Path) {
         self.commit_text_edit();
         if path.join(OLD_LIBRARY).is_file() {
-            self.import_old_notes(path);
+            if self.leave_word() {
+                self.import_old_notes(path);
+            }
             return;
         }
         let ext = path
@@ -280,6 +290,9 @@ impl FreeInkApp {
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
+        if self.is_open_word(path) {
+            return;
+        }
         match ext.as_str() {
             "freeink" | "json" | "db" => {
                 let linked = |n: &Note| {
@@ -313,6 +326,8 @@ impl FreeInkApp {
                     load_freeink_file(path)
                 };
                 match loaded {
+                    // The open Word file closes only for something that can be opened.
+                    Ok(_) if !self.leave_word() => {}
                     Ok(ValidatedBackup::Note(mut note)) => {
                         let id = new_id();
                         note.id = Some(id.clone());
@@ -350,8 +365,19 @@ impl FreeInkApp {
                 }
             }
             "pdf" => self.import_pdf(path, ""),
-            "docx" => match import_docx_file(path, self.resources.text.get_mut()) {
-                Ok((note, missing)) => {
+            "docx" if !self.leave_word() => {}
+            "docx" => match self
+                .open_word(path)
+                .map(|()| None)
+                .or_else(|error| match error {
+                    // Then at least its text comes into a note.
+                    WordError::Unsupported(_) | WordError::Engine(_) => {
+                        import_docx_file(path, self.resources.text.get_mut()).map(Some)
+                    }
+                    error => Err(IoError::Invalid(error.to_string())),
+                }) {
+                Ok(None) => {}
+                Ok(Some((note, missing))) => {
                     self.add_note(note);
                     let without = "DOCX imported without {count} pictures that FreeInk cannot read";
                     let message = match missing {
@@ -387,6 +413,7 @@ impl FreeInkApp {
         self.password_modal.password.clear();
         self.password_modal.wrong = !password.is_empty();
         match import_pdf_file(path, password) {
+            Ok(_) if !self.leave_word() => {}
             Ok(mut note) => {
                 note.created = now_ms();
                 note.modified = now_ms();

@@ -1,7 +1,7 @@
 //! What the pen, the mouse and fingers do to the page.
 
 use crate::state::{new_id, ActiveTool, FreeInkApp};
-use freeink_core::{point_in_polygon, Item, PAGE_W};
+use freeink_core::{point_in_polygon, Item};
 use freeink_ink::{InkTool, RawSample};
 use freeink_input::{InputSource, LiveStrokeBuffer, PenQueue, PointerEvent, PointerPhase};
 use std::sync::Arc;
@@ -85,11 +85,13 @@ impl FreeInkApp {
             y: py,
             ..
         } = sample;
-        let p = (
-            px.clamp(0.0, PAGE_W),
-            py.clamp(0.0, self.current_page().height()),
-        );
+        let (width, height) = self.page_size(self.current_page_idx);
+        let p = (px.clamp(0.0, width), py.clamp(0.0, height));
         let down = phase == PointerPhase::Down;
+        use ActiveTool::{Lasso, ObjectEraser, PixelEraser};
+        if down && matches!(self.gesture_tool, Lasso | ObjectEraser | PixelEraser) {
+            self.write_drawn_ink();
+        }
         match self.gesture_tool {
             ActiveTool::Pen | ActiveTool::Pencil | ActiveTool::Highlighter => {
                 if down && p == (px, py) {
@@ -181,16 +183,34 @@ impl FreeInkApp {
         self.rebuild_page();
     }
 
+    /// Put what was just drawn on the page.
+    fn add_drawn(&mut self, ctx: &egui::Context, item: Item) {
+        let tpl = self.current_page().template;
+        if let Some(view) = self.views.get_mut(&self.current_page_idx) {
+            if let Some(rect) = view.surface.commit_stroke(&item, tpl) {
+                view.upload(ctx, rect);
+            }
+        }
+        if self.word.is_some() {
+            return self.add_word_ink(item);
+        }
+        self.push_history();
+        self.current_page_mut().items.push(Arc::new(item));
+        self.mark_changed();
+    }
+
     /// The pointer was lifted: turn the live gesture into page content.
     pub(crate) fn finish_gesture(&mut self, ctx: &egui::Context) {
         self.drawing = None;
         if let Some(before) = self.before_erasing.take() {
-            self.history.push(before);
+            match self.word {
+                Some(_) => self.mark_changed(),
+                None => self.history.push(before),
+            }
         }
         if let Some(buf) = self.live_stroke.take() {
             let pts = buf.finalize();
             if !pts.is_empty() {
-                self.push_history();
                 let item = Item::Stroke {
                     id: Some(new_id()),
                     ink_version: 2,
@@ -202,14 +222,7 @@ impl FreeInkApp {
                     cut: [0.0; 2],
                     erasures: Vec::new(),
                 };
-                let tpl = self.current_page().template;
-                if let Some(view) = self.views.get_mut(&self.current_page_idx) {
-                    if let Some(rect) = view.surface.commit_stroke(&item, tpl) {
-                        view.upload(ctx, rect);
-                    }
-                }
-                self.current_page_mut().items.push(Arc::new(item));
-                self.mark_changed();
+                self.add_drawn(ctx, item);
             }
         }
         if !self.live_erase_pts.is_empty() {
@@ -218,7 +231,6 @@ impl FreeInkApp {
         }
         if let Some(((x, y), (x2, y2))) = self.live_shape.take() {
             if (x2 - x).hypot(y2 - y) > 4.0 {
-                self.push_history();
                 let shape_kind = self.shape_kind;
                 let width = self.width;
                 let color = self.color.clone();
@@ -233,9 +245,7 @@ impl FreeInkApp {
                     color,
                     erasures: Vec::new(),
                 };
-                self.rebuild_around(self.bounds(&item));
-                self.current_page_mut().items.push(Arc::new(item));
-                self.mark_changed();
+                self.add_drawn(ctx, item);
             }
         }
         self.finish_drag();

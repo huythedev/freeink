@@ -28,11 +28,31 @@ impl FreeInkApp {
     }
 
     pub fn push_history(&mut self) {
+        if self.word.is_some() {
+            // The document has a history of its own.
+            return self.write_drawn_ink();
+        }
         let snap = self.snapshot();
         self.history.push(snap);
     }
 
+    pub fn can_undo(&self) -> bool {
+        let word = self
+            .word
+            .as_ref()
+            .map(|w| w.ink_due.is_some() || w.session.can_undo());
+        word.unwrap_or_else(|| self.history.can_undo())
+    }
+
+    pub fn can_redo(&self) -> bool {
+        let word = self.word.as_ref().map(|w| w.session.can_redo());
+        word.unwrap_or_else(|| self.history.can_redo())
+    }
+
     pub fn undo(&mut self) {
+        if self.word.is_some() {
+            return self.undo_word(false);
+        }
         self.commit_text_edit();
         let cur = self.snapshot();
         if let Some(prev) = self.history.undo(cur) {
@@ -41,6 +61,9 @@ impl FreeInkApp {
     }
 
     pub fn redo(&mut self) {
+        if self.word.is_some() {
+            return self.undo_word(true);
+        }
         self.commit_text_edit();
         let cur = self.snapshot();
         if let Some(next) = self.history.redo(cur) {
@@ -115,6 +138,10 @@ impl FreeInkApp {
 
     pub fn mark_changed(&mut self) {
         self.touch_current();
+        // What a swipe of the eraser takes goes into the document when it ends.
+        if self.before_erasing.is_none() {
+            self.save_word_ink();
+        }
     }
 
     pub fn persist_current_note(&mut self) {
@@ -181,14 +208,15 @@ impl FreeInkApp {
     /// Insert a note at the top, open it and save it.
     pub fn add_note(&mut self, note: Note) {
         self.finish_edits();
+        self.unsaved.extend(note.id.clone());
         self.notes.insert(0, note);
         self.activate_note(0);
-        self.persist_current_note();
+        self.save_pending();
     }
 
     /// Returns whether the note is open now.
     pub fn switch_note(&mut self, idx: usize) -> bool {
-        if idx >= self.notes.len() {
+        if idx >= self.notes.len() || !self.leave_word() {
             return false;
         }
         self.finish_edits();
@@ -282,6 +310,9 @@ impl FreeInkApp {
     }
 
     pub fn create_note(&mut self, title: String, template: PageTemplate) {
+        if !self.leave_word() {
+            return;
+        }
         let note = Note::new(
             new_id(),
             if title.trim().is_empty() {
@@ -297,7 +328,8 @@ impl FreeInkApp {
     }
 
     pub fn delete_note(&mut self, idx: usize) {
-        if idx >= self.notes.len() {
+        // Only the note behind the Word file would come to its place.
+        if idx >= self.notes.len() || (idx == self.current_note_idx && !self.leave_word()) {
             return;
         }
         self.finish_edits();
@@ -326,6 +358,9 @@ impl FreeInkApp {
     pub fn may_close(&mut self, ctx: &egui::Context) -> bool {
         if self.drawing.is_some() {
             self.finish_gesture(ctx);
+        }
+        if !self.leave_word() {
+            return false;
         }
         self.commit_text_edit();
         self.save_pending();

@@ -15,6 +15,8 @@ const HIDDEN: f64 = 8.0;
 /// longer than a thousand pages, or wider than one, stays whole: the marks still cover it.
 const LONGEST: f64 = 1e6;
 const WIDEST: f64 = 1e3;
+/// Far from an end of the pen: never thin.
+const SHAPE_ENDS: [f64; 2] = [1e4; 2];
 
 /// One eraser mark, as it is drawn.
 struct Mark<'a> {
@@ -144,9 +146,43 @@ fn shape_points(item: &Item) -> Option<Vec<RawSample>> {
     Some(points.collect())
 }
 
+/// A shape as ink, for files that know only that.
+pub fn shape_stroke(item: &Item) -> Option<Item> {
+    let Item::Shape { width, color, .. } = item else {
+        return None;
+    };
+    Some(Item::Stroke {
+        id: item.id().map(Into::into),
+        ink_version: 2,
+        tool: InkTool::Pen,
+        color: color.clone(),
+        width: *width,
+        smoothing: Some(SmoothingLevel::Off),
+        points: shape_points(item)?,
+        cut: SHAPE_ENDS,
+        erasures: Vec::new(),
+    })
+}
+
 /// The parts that eraser marks left of a line, or `None` when it is still in one piece.
 /// Ink that is all gone has no parts.
-pub fn split_ink(item: &Item, mut next_id: impl FnMut() -> String) -> Option<Vec<Item>> {
+pub fn split_ink(item: &Item, next_id: impl FnMut() -> String) -> Option<Vec<Item>> {
+    split(item, HIDDEN, next_id)
+}
+
+/// The same for files that cannot keep eraser marks: the parts end where the ink is seen to end.
+pub fn cut_ink(item: &Item, next_id: impl FnMut() -> String) -> Option<Vec<Item>> {
+    let mut parts = split(item, 0.0, next_id)?;
+    for part in &mut parts {
+        if let Item::Stroke { erasures, .. } = part {
+            erasures.clear();
+        }
+    }
+    Some(parts)
+}
+
+/// `hidden` is how far a part goes on under the mark that cut it.
+fn split(item: &Item, hidden: f64, mut next_id: impl FnMut() -> String) -> Option<Vec<Item>> {
     if item.erasures().is_empty() {
         return None;
     }
@@ -177,7 +213,7 @@ pub fn split_ink(item: &Item, mut next_id: impl FnMut() -> String) -> Option<Vec
                 tool: InkTool::Pen,
                 width: *width,
                 smoothing: SmoothingLevel::Off,
-                cut: [1e4; 2], // far from an end of the pen: never thin
+                cut: SHAPE_ENDS,
             };
             (points, color, style)
         }
@@ -210,10 +246,10 @@ pub fn split_ink(item: &Item, mut next_id: impl FnMut() -> String) -> Option<Vec
         } else {
             (to + after) / 2.0
         };
-        while *start > 0 && steps[*start - 1].s >= least.max(from - HIDDEN) {
+        while *start > 0 && steps[*start - 1].s >= least.max(from - hidden) {
             *start -= 1;
         }
-        while *end < last && steps[*end + 1].s <= most.min(to + HIDDEN) {
+        while *end < last && steps[*end + 1].s <= most.min(to + hidden) {
             *end += 1;
         }
     }
@@ -235,7 +271,7 @@ pub fn split_ink(item: &Item, mut next_id: impl FnMut() -> String) -> Option<Vec
         }
     }
     if let [(_, [before, after])] = parts[..] {
-        if shape.is_some() || before + after < HIDDEN {
+        if shape.is_some() || before + after <= hidden {
             return None;
         }
     }

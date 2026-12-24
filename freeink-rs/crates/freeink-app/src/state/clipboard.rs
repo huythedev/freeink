@@ -77,14 +77,14 @@ impl FreeInkApp {
     /// Items as other programs see them: on the color of the paper, without its lines.
     fn picture_of(&mut self, items: &[Arc<Item>]) -> Option<(u32, u32, Vec<u8>)> {
         let bounds = self.bounds_of(items)?;
-        let page = self.current_page();
-        let (template, height) = (page.template, page.height());
+        let template = self.current_page().template;
+        let size = self.page_size(self.current_page_idx);
         let paper = match template {
             PageTemplate::Dark => "#243340",
             _ => "#ffffff",
         };
         let paper = parse_rgba8(paper);
-        let page = render_items(items, template, height, SHARPNESS, &mut self.resources)?;
+        let page = render_items(items, template, size, SHARPNESS, &mut self.resources)?;
         let dot = |v: f64, limit: u32| (v * f64::from(SHARPNESS)).clamp(0.0, limit.into()) as u32;
         let (x, y) = (dot(bounds.x, page.width()), dot(bounds.y, page.height()));
         let right = dot(bounds.x + bounds.w, page.width());
@@ -116,7 +116,8 @@ impl FreeInkApp {
         let view = self.visible_part();
         let middle = b.y + b.h / 2.0;
         if !(view.y..=view.y + view.h).contains(&middle) {
-            let lowest = (self.current_page().height() - b.h).max(0.0);
+            let height = self.page_size(self.current_page_idx).1;
+            let lowest = (height - b.h).max(0.0);
             b.y = (view.y + (view.h - b.h) / 2.0).clamp(0.0, lowest);
         }
         // Not exactly on top of the same things.

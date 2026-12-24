@@ -7,15 +7,17 @@
 
 mod draw;
 pub mod pdf_pages;
+mod picture;
 pub mod resources;
 mod surface;
 
-pub use cosmic_text::Command as OutlineCommand;
+pub use cosmic_text::{fontdb, Command as OutlineCommand};
 pub use draw::{
     build_ribbon_path, color_from_hex, draw_item, draw_item_with_resources, draw_paper_template,
     draw_stroke_on_pixmap,
 };
 pub use pdf_pages::{guarded, pdf_page_infos, PdfPageInfo, PdfPictures, PROTECTED};
+pub use picture::{strokes_png, strokes_svg};
 pub use resources::{ImageCache, RenderResources, TextCluster, TextEngine, TEXT_EM};
 pub use surface::{DirtyRect, WetDrySurface};
 
@@ -39,21 +41,21 @@ pub enum ExportImageFormat {
     Jpeg,
 }
 
-/// Pixels of a page `height` tall.
-fn page_pixels(height: f64, scale: f32) -> (u32, u32) {
+/// Pixels of a page of this width and height.
+fn page_pixels((width, height): (f64, f64), scale: f32) -> (u32, u32) {
     let pixels = |v: f64| (v as f32 * scale).round().max(1.0) as u32;
-    (pixels(PAGE_W), pixels(height))
+    (pixels(width), pixels(height))
 }
 
 /// Draw items on a transparent page, to show them above it while they are dragged.
 pub fn render_items(
     items: &[std::sync::Arc<Item>],
     template: PageTemplate,
-    height: f64,
+    size: (f64, f64),
     scale: f32,
     resources: &mut RenderResources,
 ) -> Option<Pixmap> {
-    let (w, h) = page_pixels(height, scale);
+    let (w, h) = page_pixels(size, scale);
     let mut pixmap = Pixmap::new(w, h)?;
     for item in items {
         draw_item_with_resources(&mut pixmap, item, template, scale, Some(resources));
@@ -69,7 +71,7 @@ pub fn render_page(
     resources: &mut RenderResources,
 ) -> Result<Pixmap, String> {
     let s = scale.clamp(0.5, 4.0);
-    let (w, h) = page_pixels(page.height(), s);
+    let (w, h) = page_pixels((PAGE_W, page.height()), s);
     let mut pixmap =
         Pixmap::new(w, h).ok_or_else(|| "Failed to allocate export canvas".to_string())?;
     match background {

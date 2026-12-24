@@ -6,11 +6,12 @@ members = [
     "crates/freeink-input",
     "crates/freeink-render",
     "crates/freeink-io",
+    "crates/freeink-word",
     "crates/freeink-app",
 ]
 
 [workspace.package]
-version = "1.6.1"
+version = "1.7.0"
 edition = "2021"
 license = "MIT"
 
@@ -61,6 +62,20 @@ windows = { version = "0.58", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# The parts of BetterOffice that open, lay out and edit Word files. Some calls that FreeInk needs
+# are not promised to stay, so the version is fixed.
+docx-edit = { package = "betteroffice-docx-edit", version = "=0.7.1", default-features = false }
+docx-layout = { package = "betteroffice-docx-layout", version = "=0.7.1", default-features = false }
+docx-parse = { package = "betteroffice-docx-parse", version = "=0.7.1" }
+docx-raster = { package = "betteroffice-docx-raster", version = "=0.7.1", default-features = false }
+ooxml-opc = { package = "betteroffice-opc", version = "=0.7.1", default-features = false }
+ooxml-text = { package = "betteroffice-ooxml-text", version = "=0.7.1", default-features = false }
+ooxml-diff = { package = "betteroffice-ooxml-diff", version = "=0.7.1" }
+yrs = "0.27.3"
+# The version of the parts above, whose pictures this app takes.
+tiny-skia-word = { package = "tiny-skia", version = "0.12" }
+ttf-parser = "0.25"
+unicode-segmentation = "1.12"
 # The code that `windows::core::implement` writes names this crate.
 windows-core = "0.58"
 
@@ -69,3 +84,4 @@ freeink-core = { path = "crates/freeink-core" }
 freeink-input = { path = "crates/freeink-input" }
 freeink-render = { path = "crates/freeink-render" }
 freeink-io = { path = "crates/freeink-io" }
+freeink-word = { path = "crates/freeink-word" }

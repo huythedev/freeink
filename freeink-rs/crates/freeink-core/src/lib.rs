@@ -23,4 +23,4 @@ pub use runtime::{
     check_pdfs, erase_items, fitted_image, parse_backup, parse_page_range, stroke_bounds,
     translate_erasures, validate_page, RuntimeError, ValidatedBackup,
 };
-pub use split::split_ink;
+pub use split::{cut_ink, shape_stroke, split_ink};

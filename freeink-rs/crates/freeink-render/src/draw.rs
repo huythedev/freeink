@@ -258,6 +258,14 @@ fn apply_erasures(pixmap: &mut Pixmap, erasures: &[ErasureMask], scale: f32, x: 
     }
 }
 
+pub(crate) fn opacity(tool: InkTool) -> f32 {
+    match tool {
+        InkTool::Highlighter => 0.28,
+        InkTool::Pencil => 0.72,
+        InkTool::Pen => 1.0,
+    }
+}
+
 pub fn draw_stroke_on_pixmap(
     pixmap: &mut Pixmap,
     points: &[RawSample],
@@ -271,11 +279,7 @@ pub fn draw_stroke_on_pixmap(
     if o.ribbons.is_empty() {
         return;
     }
-    let alpha = match style.tool {
-        InkTool::Highlighter => 0.28,
-        InkTool::Pencil => 0.72,
-        InkTool::Pen => 1.0,
-    };
+    let alpha = opacity(style.tool);
     let tf = Transform::from_scale(scale, scale);
 
     if alpha == 1.0 && erasures.is_empty() {

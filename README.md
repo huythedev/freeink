@@ -8,6 +8,7 @@ Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-sourc
 
 - **Write and sketch.** Use a pressure-sensitive pen, highlight a passage or move a diagram with the lasso.
 - **Work on a PDF.** Add ink and export a copy that keeps the original text and vector graphics.
+- **Edit Word files.** Type and write by hand in a `.docx`. The ink belongs to the text around it, and Word can edit it.
 - **Print with a preview.** Choose the pages, the paper and the printer. Wide pages turn by themselves.
 - **Keep your notes safe.** FreeInk copies all notes once a day, also to a USB drive or a cloud folder if you like. If the library is damaged, it opens the newest good copy. To switch computers, save a `.freeink` file or back up every notebook.
 
@@ -27,3 +28,5 @@ cargo run --release -p freeink-app
 ```
 
 [Developer guide](docs/DEVELOPING.md) · [Manual](docs/MANUAL.md) · [Releases](https://github.com/huythedev/freeink/releases) · [Report a bug](https://github.com/huythedev/freeink/issues) · [MIT license](LICENSE)
+
+Word files are laid out with [BetterOffice](https://crates.io/crates/betteroffice-docx-edit) (Apache-2.0).
