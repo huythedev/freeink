@@ -245,7 +245,9 @@ pub fn menu_arrow(ui: &Ui, button: &Response) {
 pub fn roomy_menu(ui: &mut Ui) {
     ui.spacing_mut().button_padding = vec2(10., 6.);
     ui.spacing_mut().item_spacing.y = 2.;
-    ui.visuals_mut().widgets.noninteractive.weak_bg_fill = Color32::TRANSPARENT;
+    // An entry that cannot be used fades to this color. A transparent one would hide it.
+    let menu = ui.visuals().window_fill;
+    ui.visuals_mut().widgets.noninteractive.weak_bg_fill = menu;
 }
 
 /// A menu under `button`, with their right edges in line: egui's own menus open to the right,
@@ -258,6 +260,8 @@ pub fn right_menu(ui: &Ui, button: &Response, contents: impl FnOnce(&mut Ui)) {
     if !ui.memory(|m| m.is_popup_open(id)) {
         return;
     }
+    // A long menu scrolls in a low window.
+    let room = ui.ctx().screen_rect().bottom() - button.rect.bottom() - 28.;
     let menu = egui::Area::new(id)
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::RIGHT_TOP)
@@ -265,10 +269,14 @@ pub fn right_menu(ui: &Ui, button: &Response, contents: impl FnOnce(&mut Ui)) {
         .show(ui.ctx(), |ui| {
             Frame::menu(ui.style()).show(ui, |ui| {
                 let layout = egui::Layout::top_down_justified(egui::Align::LEFT);
-                ui.with_layout(layout, |ui| {
-                    roomy_menu(ui);
-                    ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-                    contents(ui);
+                ui.set_max_height(room); // or it stays at the usual height of a new area
+                let scroll = egui::ScrollArea::vertical();
+                scroll.show(ui, |ui| {
+                    ui.with_layout(layout, |ui| {
+                        roomy_menu(ui);
+                        ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                        contents(ui);
+                    });
                 });
             });
         });
@@ -460,7 +468,7 @@ mod tests {
         use egui::{Event, PointerButton, RawInput, Rect, Shape};
         for (size, lang, sidebar) in [
             (Vec2::new(1420., 920.), Language::En, true),
-            (Vec2::new(760., 530.), Language::Vi, false),
+            (Vec2::new(760., 440.), Language::Vi, false),
         ] {
             let mut app = app();
             app.lang = lang;
@@ -516,7 +524,16 @@ mod tests {
                 let options = egui::pos2(size.x - 33., 30.);
                 press(&mut app, options);
                 click(&mut app, choice);
-                frame(&mut app, vec![]);
+                let entries = frame(&mut app, vec![]).shapes;
+                // "Delete page" is gray: there is only one.
+                for name in ["Delete page", "Check for updates"] {
+                    let is_seen = |shape: &Shape| matches!(shape, Shape::Text(t) if t.galley.text() == app.t(name));
+                    let scrolls = size.y < 600.;
+                    assert!(
+                        scrolls || entries.iter().any(|s| is_seen(&s.shape)),
+                        "{name}"
+                    );
+                }
                 assert_eq!((ctx.theme(), app.dark), (theme, Some(choice == "Dark")));
                 press(&mut app, options); // closes the menu again
             }
@@ -546,7 +563,7 @@ mod tests {
             assert_eq!(app.notes.len(), 2);
             assert_eq!(app.current_page().template, PageTemplate::Graph);
             click(&mut app, "Fit");
-            assert!(freeink_core::PAGE_H as f32 * app.zoom < size.y - 200.);
+            assert!(freeink_core::PAGE_H as f32 * app.zoom < size.y - 170.);
         }
     }
 }

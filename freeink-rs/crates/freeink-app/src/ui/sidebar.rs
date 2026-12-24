@@ -375,8 +375,8 @@ mod tests {
         for lang in [freeink_core::Language::En, freeink_core::Language::Vi] {
             for size in [
                 egui::vec2(1420., 920.),
-                egui::vec2(760., 530.),
-                egui::vec2(745., 530.),
+                egui::vec2(760., 440.),
+                egui::vec2(745., 440.),
             ] {
                 let mut app = crate::state::tests::app();
                 app.lang = lang;
@@ -395,7 +395,7 @@ mod tests {
                 app.sidebar_open = true;
                 // The window without room leaves the sidebar as narrow as it can be dragged.
                 for _ in 0..15 {
-                    frame(&mut app, egui::vec2(600., 530.));
+                    frame(&mut app, egui::vec2(600., 440.));
                 }
                 // The button for updates is there from the first look to the end.
                 app.updater.shown = true;

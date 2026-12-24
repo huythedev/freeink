@@ -13,6 +13,8 @@ mod print_windows;
 mod state;
 mod ui;
 mod updater;
+#[cfg(windows)]
+mod window_windows;
 
 use state::{ActiveTool, FreeInkApp};
 use std::io::Write;
@@ -418,10 +420,8 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title(concat!("FreeInk ", env!("CARGO_PKG_VERSION")))
             .with_inner_size([1420.0, 920.0])
-            .with_min_inner_size([760.0, 530.0])
-            // Windows puts a new window a little off the corner: on a laptop screen its right
-            // and bottom edges, with the Export button, would be hidden.
-            .with_maximized(cfg!(windows))
+            // All of it fits above the taskbar of a small screen at 200%.
+            .with_min_inner_size([760.0, 440.0])
             .with_icon(icon),
         renderer: eframe::Renderer::Wgpu,
         // Every frame that waits for the screen makes the ink trail the pen. The default is 2.

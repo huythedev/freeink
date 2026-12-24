@@ -1,7 +1,7 @@
 //! The pages on screen: their pictures, scrolling and zoom.
 
 use eframe::egui::{self, TextureHandle, Vec2};
-use freeink_core::{Item, PAGE_W};
+use freeink_core::{Item, Page, PAGE_W};
 use freeink_render::{DirtyRect, Missing, WetDrySurface};
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -65,6 +65,9 @@ impl PageView {
 pub const PAGE_MARGIN: f32 = 22.0;
 
 const PAGE_GAP: f32 = 24.0;
+
+/// Scrolling this far past the last page adds one: three steps of a mouse wheel.
+const PULL_FOR_PAGE: f32 = 120.0;
 
 impl FreeInkApp {
     /// Bring the current page up to date before it is next shown.
@@ -229,6 +232,29 @@ impl FreeInkApp {
         turn.pan = self.pan.y;
         if done == 1. {
             self.page_turn = None;
+        }
+    }
+
+    /// Add a page with the same paper at the end of the note.
+    pub fn add_page(&mut self) {
+        self.commit_text_edit();
+        self.push_history();
+        let paper = self.current_page().template;
+        self.current_note_mut().pages.push(Page::new(paper));
+        self.mark_changed();
+    }
+
+    /// The reader scrolled, `past` points of it beyond the last page. After enough of that the
+    /// note gets another page, but never a second empty one.
+    pub fn pull_past_end(&mut self, past: f32) {
+        let last = self.current_note().pages.last();
+        let is_blank = last.is_some_and(|p| p.items.is_empty() && p.pdf.is_none());
+        let busy = self.word.is_some() || self.drawing.is_some() || self.text_edit.is_some();
+        let counts = past > 0. && !is_blank && !busy;
+        self.pulled = if counts { self.pulled + past } else { 0. };
+        if self.pulled >= PULL_FOR_PAGE {
+            self.pulled = 0.;
+            self.add_page();
         }
     }
 

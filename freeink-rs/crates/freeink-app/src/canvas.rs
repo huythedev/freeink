@@ -2,7 +2,7 @@ use crate::state::{ActiveTool, FreeInkApp, PAGE_MARGIN};
 use crate::ui::tour::mark;
 use crate::ui::{arrow_button, bar, divider, menu_arrow, menu_title, sign_button, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use freeink_core::{parse_rgba8, Page, ResizeHandle, ShapeKind};
+use freeink_core::{parse_rgba8, ResizeHandle, ShapeKind};
 use freeink_ink::{RawSample, StrokeStyle};
 use freeink_input::{InputSource, PointerEvent, PointerPhase};
 use std::time::Instant;
@@ -94,14 +94,8 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     .on_hover_text(app.t("Add page"))
                     .clicked()
                 {
-                    app.commit_text_edit();
-                    app.push_history();
-                    let tpl = app.current_page().template;
-                    let n = app.current_note_mut();
-                    n.pages.push(Page::new(tpl));
-                    let last = n.pages.len() - 1;
-                    app.turn_to_page(last);
-                    app.mark_changed();
+                    app.add_page();
+                    app.turn_to_page(app.current_note().pages.len() - 1);
                 }
 
                 if app.word.is_none() {
@@ -191,7 +185,11 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 app.pan += resp.drag_delta();
             }
             let moved = before != (app.pan, app.zoom);
+            let wanted = app.pan.y;
             app.clamp_pan();
+            if before.1 == app.zoom && wanted != before.0.y {
+                app.pull_past_end(app.pan.y.min(before.0.y) - wanted);
+            }
             // The current page follows scrolling, but never while something is in progress on it.
             if moved && app.drawing.is_none() && app.text_edit.is_none() {
                 app.select_page(app.page_at(avail.height() / 2.0));

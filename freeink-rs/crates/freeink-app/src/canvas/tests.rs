@@ -3,7 +3,7 @@
 use super::*;
 use crate::state::new_id;
 use crate::state::tests::{app, typing};
-use freeink_core::{Item, Note, PageTemplate, PAGE_W};
+use freeink_core::{Item, Note, Page, PageTemplate, PAGE_W};
 use freeink_io::{import_image_rgba, save_note_file};
 use std::time::Duration;
 
@@ -100,6 +100,25 @@ fn long_notes_scroll_through_every_page() {
         .filter(|&i| !app.current_note().pages[i].items.is_empty())
         .collect();
     assert_eq!(inked, [4]);
+
+    // Scrolling on after the last page adds one, but not after an empty page.
+    let scroll = |app: &mut FreeInkApp, y| {
+        let wheel = Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: Vec2::new(0., y),
+            modifiers: Default::default(),
+        };
+        frame(app, vec![wheel]);
+        app.current_note().pages.len()
+    };
+    app.go_to_page(14);
+    (0..9).for_each(|_| assert_eq!(scroll(&mut app, -50.), 15));
+    let ink = app.current_note().pages[4].items.clone();
+    app.current_note_mut().pages[14].items = ink;
+    let counts: Vec<usize> = (0..9).map(|_| scroll(&mut app, -50.)).collect();
+    assert_eq!(counts, [15, 15, 16, 16, 16, 16, 16, 16, 16]);
+    app.undo();
+    assert_eq!(app.current_note().pages.len(), 15);
 }
 
 #[test]

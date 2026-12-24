@@ -5,7 +5,7 @@ use super::*;
 use crate::state::new_id;
 use crate::state::tests::app;
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, RawInput};
-use freeink_core::{Item, Note, PageTemplate, ValidatedBackup};
+use freeink_core::{Item, Note, Page, PageTemplate, ValidatedBackup};
 use freeink_io::{import_image_rgba, load_freeink_file, save_note_file};
 use serde_json::Value;
 
@@ -308,7 +308,7 @@ impl Monkey {
             26 => {
                 self.size = vec2(
                     self.random.within(760., 1600.),
-                    self.random.within(530., 1000.),
+                    self.random.within(440., 1000.),
                 );
                 self.log.push(format!("window {:?}", self.size));
                 self.show(vec![], M::NONE);

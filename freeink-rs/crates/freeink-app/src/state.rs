@@ -147,6 +147,8 @@ pub struct FreeInkApp {
     /// Pages are redrawn at the new size once zooming pauses.
     pub zoomed_at: Instant,
     pub page_turn: Option<PageTurn>,
+    /// How far the reader scrolled on after the last page.
+    pulled: f32,
     pub pan: Vec2,
 
     pub logo: Option<TextureHandle>,
@@ -265,17 +267,7 @@ impl FreeInkApp {
                         w.hwnd.get(),
                         app.pen_queue.clone(),
                     );
-                    // eframe gives the taskbar its icon only once the window is in front, but
-                    // after an update it opens behind. The title bar already has the icon.
-                    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-                    use windows::Win32::UI::WindowsAndMessaging::{
-                        SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
-                    };
-                    let window = HWND(w.hwnd.get() as *mut _);
-                    let small = WPARAM(ICON_SMALL as usize);
-                    let icon = SendMessageW(window, WM_GETICON, small, LPARAM(0));
-                    let big = WPARAM(ICON_BIG as usize);
-                    SendMessageW(window, WM_SETICON, big, LPARAM(icon.0));
+                    crate::window_windows::prepare(w.hwnd.get());
                 };
             }
         }
@@ -396,6 +388,7 @@ impl FreeInkApp {
             zoom: 1.0,
             zoomed_at: now,
             page_turn: None,
+            pulled: 0.,
             pan: Vec2::ZERO,
             logo: None,
             sidebar_open: false,

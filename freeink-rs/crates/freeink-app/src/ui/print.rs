@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn the_print_window_fits_shows_the_page_and_prints_on_enter() {
         for lang in [Language::En, Language::Vi] {
-            for size in [vec2(760., 530.), vec2(1420., 920.)] {
+            for size in [vec2(760., 440.), vec2(1420., 920.)] {
                 let mut app = crate::state::tests::app();
                 app.lang = lang;
                 app.current_note_mut().pages.push(slide());

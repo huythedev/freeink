@@ -279,7 +279,7 @@ mod tests {
             app.lang = lang;
             let wide = walk(&mut app, vec2(1420., 920.));
             app.views.clear(); // as at the start: a small window begins without the sidebar
-            let small = walk(&mut app, vec2(760., 530.));
+            let small = walk(&mut app, vec2(760., 440.));
             assert_ne!(wide, small);
             for (_, title, text) in STEPS {
                 assert_eq!(lang == freeink_core::Language::En, tr(lang, title) == title);
