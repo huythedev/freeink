@@ -32,6 +32,7 @@ Hướng dẫn cho **FreeInk 1.7.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 - **Nhập tệp** (`Ctrl + O`) hoặc thả tệp vào cửa sổ: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. Bấm đúp vào tệp `.freeink` cũng mở được. Với PDF, bấm chuột phải rồi chọn **Mở bằng ▸ FreeInk**.
 - **PDF:** viết thẳng lên trang. Trang gốc giữ nguyên chất lượng khi xuất. Nếu PDF có mật khẩu, FreeInk sẽ hỏi. Ghi chú giữ một bản sao không còn mật khẩu. PDF trên 300 MB chưa mở được.
+- **Chừa chỗ để giải trong PDF:** chọn **Văn bản**, bấm vào cuối câu hỏi rồi bấm `Enter`. Mỗi lần bấm thêm một dòng trống, phần bên dưới và nét viết ở đó dời xuống, hết chỗ thì sang một trang thêm ngay sau. `Backspace` bỏ bớt một dòng (dòng đã có nét viết thì giữ lại), mũi tên lên xuống để đổi chỗ, `Ctrl + Z` để hoàn tác. Khi xuất, chữ và hình của PDF vẫn là bản gốc. Chưa sửa được chữ có sẵn trong PDF.
 - **Word (.docx):** mở ra thành một ghi chú sửa được, đúng bố cục trang. Xem mục bên dưới.
 - **Ảnh:** dán bằng `Ctrl + V`, chọn tệp hoặc thả vào trang.
 
@@ -115,6 +116,7 @@ This guide covers **FreeInk 1.7.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`
 
 - **Import** (`Ctrl + O`), or drop files on the window: `.freeink`, PDF, DOCX, PNG, JPG, WebP, GIF. You can also double-click a `.freeink` file, or right-click a PDF and choose **Open with ▸ FreeInk**.
 - **PDF:** write right on its pages. They keep their full quality when you export. If a PDF has a password, FreeInk asks for it. The note keeps a copy without the password. PDFs over 300 MB cannot be opened yet.
+- **Room for your answers in a PDF:** choose **Text**, click at the end of a question and press `Enter`. Each press adds one blank line. What is below moves down with its ink, and goes to an extra page right behind when there is no space left. `Backspace` takes a line away (one with ink on it stays), the up and down arrows move to other lines, and `Ctrl + Z` undoes. Exports keep the original text and graphics of the PDF. The words of the PDF itself cannot be changed yet.
 - **Word (.docx):** opens as a note that you can edit, with its page layout. See below.
 - **Pictures:** paste with `Ctrl + V`, choose a file, or drop it on the page.
 

@@ -1,6 +1,7 @@
 //! Pages of imported PDFs, drawn on a background thread so scrolling stays smooth.
 
-use freeink_core::PdfPage;
+use crate::pdf_rows::{PdfRows, SCALE};
+use freeink_core::{PdfPage, PAGE_W};
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -150,12 +151,15 @@ pub struct PdfPictures {
     asked: Vec<Job>,
     /// Newest last. A page that cannot be drawn is kept as `None`, not tried again.
     ready: Vec<Picture>,
+    /// Where the page that was last clicked can be cut.
+    rows: Option<(Job, PdfRows)>,
 }
 
 impl PdfPictures {
     pub fn clear(&mut self) {
         self.asked.clear();
         self.ready.clear();
+        self.rows = None;
     }
 
     fn add(&mut self, new: Picture) {
@@ -166,6 +170,23 @@ impl PdfPictures {
         while self.ready.len() > MAX_PICTURES || (total > MAX_BYTES && self.ready.len() > 2) {
             total -= bytes(&self.ready.remove(0));
         }
+    }
+
+    /// Where a page can be cut to make room. `None` if it cannot be drawn.
+    pub fn rows(&mut self, pdf: &PdfPage) -> Option<&PdfRows> {
+        let data = pdf.data.as_ref()?;
+        if !self.rows.as_ref().is_some_and(|(j, _)| j.same_page(pdf)) {
+            let [w, h] = [PAGE_W, pdf.height].map(|v| (v * SCALE).round() as u32);
+            let picture = guarded(|| draw(&open(data).ok()?, pdf.page, w, h));
+            let job = Job {
+                data: data.clone(),
+                page: pdf.page,
+                w,
+                h,
+            };
+            self.rows = Some((job, PdfRows::new(picture.ok()??)));
+        }
+        self.rows.as_ref().map(|(_, rows)| rows)
     }
 
     /// Take finished pictures. Returns whether there were any.
@@ -250,6 +271,7 @@ mod tests {
             file: "f".into(),
             page,
             height: 1000.0,
+            parts: Vec::new(),
             data: Some(data.clone()),
         };
         let mut pdfs = PdfPictures {

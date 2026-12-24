@@ -10,6 +10,7 @@ use freeink_io::ImportedImage;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use super::room::RoomCaret;
 use super::{new_id, ActiveTool, FreeInkApp, PAGE_MARGIN};
 
 pub struct TextEditSession {
@@ -26,6 +27,10 @@ pub struct TextEditSession {
     pub rect: Rect,
     /// The linked file has everything but this text.
     pub link_was_saved: bool,
+    /// On a page of a PDF, as long as nothing is typed: Enter makes room there.
+    pub room: Option<RoomCaret>,
+    /// It moved, so bring its caret into view.
+    pub follow: bool,
 }
 
 impl TextEditSession {
@@ -816,6 +821,7 @@ mod tests {
                 file: String::new(),
                 page: 0,
                 height,
+                parts: Vec::new(),
                 data: None,
             });
             app.zoom = 1.0;

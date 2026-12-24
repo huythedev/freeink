@@ -1,5 +1,6 @@
 //! Draws paper, ink, shapes, text and pictures into a pixmap.
 
+use crate::pdf_rows::arrange;
 use crate::resources::RenderResources;
 use crate::surface::{stroke_rect, DirtyRect};
 use freeink_core::{
@@ -231,6 +232,9 @@ pub(crate) fn draw_page_background(
                 ..PixmapPaint::default()
             };
             pixmap.draw_pixmap(0, 0, p.as_ref(), &paint, tf, None);
+        }
+        if !pdf.parts.is_empty() {
+            arrange(&pixmap.clone(), &pdf.parts, pixmap);
         }
     }
     done

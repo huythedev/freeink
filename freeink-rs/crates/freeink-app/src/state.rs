@@ -24,6 +24,9 @@ mod items;
 mod notes;
 mod old_notes;
 mod pages;
+mod room;
+#[cfg(test)]
+pub use room::tests::open as open_exam;
 mod settings;
 mod update;
 mod word;
@@ -583,6 +586,8 @@ pub(crate) mod tests {
             text: text.into(),
             rect: egui::Rect::NOTHING,
             link_was_saved: false,
+            room: None,
+            follow: false,
         })
     }
 

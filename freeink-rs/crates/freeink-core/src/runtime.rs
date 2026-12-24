@@ -3,8 +3,9 @@ use crate::hit::{ink_line, ink_reach, line_gap};
 use crate::image_tools::BoxRect;
 use crate::model::{
     ErasureMask, Item, MaskPoint, Note, NoteFiles, Page, PageTemplate, PdfPage, ShapeKind,
-    WordFile, LIMITS, MAX_ITEM_SIZE, MAX_PAGE_H,
+    WordFile, LIMITS, MAX_ITEM_SIZE, MAX_PAGE_H, PAGE_W,
 };
+use crate::room::PdfPart;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use serde::Deserialize;
@@ -401,12 +402,16 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
     }
     let pdf = match raw_page.get("pdf") {
         None | Some(Value::Null) => None,
-        Some(pdf) => Some(PdfPage {
-            file: pdf["file"].as_str().unwrap_or_default().into(),
-            page: check_number(pdf.get("page"), None, 0.0, 1e6)? as u32,
-            height: check_number(pdf.get("height"), None, 1.0, MAX_PAGE_H)?,
-            data: None,
-        }),
+        Some(pdf) => {
+            let height = check_number(pdf.get("height"), None, 1.0, MAX_PAGE_H)?;
+            Some(PdfPage {
+                file: pdf["file"].as_str().unwrap_or_default().into(),
+                page: check_number(pdf.get("page"), None, 0.0, 1e6)? as u32,
+                height,
+                parts: read_parts(pdf.get("parts"), height)?,
+                data: None,
+            })
+        }
     };
     Ok(Page {
         id: None,
@@ -414,6 +419,22 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
         items,
         pdf,
     })
+}
+
+fn read_parts(json: Option<&Value>, height: f64) -> Result<Vec<PdfPart>, RuntimeError> {
+    let parts = json.map(Vec::<PdfPart>::deserialize).transpose();
+    let parts = parts.ok().map(Option::unwrap_or_default);
+    let good = |p: &PdfPart| {
+        // Not true for numbers that are none. Sums of heights may be a trace too large.
+        let near = |a: f64, b: f64| a <= b + 1e-6;
+        let inside = |from: f64, to: f64, end| near(0.0, from) && near(from, to) && near(to, end);
+        inside(p.left, p.right, PAGE_W)
+            && inside(p.top, p.bottom, height)
+            && inside(p.at, p.to, height)
+    };
+    parts
+        .filter(|parts| parts.len() <= 10_000 && parts.iter().all(good))
+        .ok_or_else(|| RuntimeError::Invalid("Invalid note page".into()))
 }
 
 /// The outside of a note or backup. Pages stay text until each is checked on its own, because

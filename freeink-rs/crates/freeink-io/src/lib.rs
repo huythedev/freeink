@@ -3,6 +3,7 @@ pub mod docx;
 pub mod files;
 pub mod pdf;
 pub mod pdf_import;
+mod pdf_parts;
 pub mod storage;
 
 use thiserror::Error;

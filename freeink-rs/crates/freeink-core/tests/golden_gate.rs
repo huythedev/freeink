@@ -1,7 +1,7 @@
 use freeink_core::{
     erase_items, fitted_image, hex_to_hsv, hsv_to_hex, normalize_hex, parse_backup,
-    parse_page_range, place_image, resize_box, stroke_bounds, transform_image, BoxRect,
-    ErasureMask, Item, MaskPoint, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
+    parse_page_range, place_image, resize_box, stroke_bounds, transform_image, validate_page,
+    BoxRect, ErasureMask, Item, MaskPoint, ResizeHandle, ValidatedBackup, PAGE_H, PAGE_W,
 };
 use freeink_ink::{InkTool, RawSample};
 use serde_json::Value;
@@ -305,4 +305,29 @@ fn a_line_without_end_is_not_cut() {
         });
         assert_eq!(freeink_core::split_ink(&line, String::new), None);
     }
+}
+
+#[test]
+fn a_page_with_room_opens_and_one_with_odd_parts_does_not() {
+    let page = |parts: &str| {
+        let pdf = format!(r#"{{"file":"a","page":0,"height":1056.0{parts}}}"#);
+        let page = format!(r#"{{"template":"blank","items":[],"pdf":{pdf}}}"#);
+        validate_page(&serde_json::from_str(&page).unwrap())
+    };
+    let part = |at: &str, to: &str| {
+        let rows = r#""left":0.0,"right":816.0,"top":0.0,"bottom":100.0"#;
+        format!(r#","parts":[{{{rows},"at":{at},"to":{to}}}]"#)
+    };
+    assert!(page("").unwrap().pdf.unwrap().parts.is_empty());
+    let good = page(&part("956.0", "1056.0000000001")).unwrap();
+    assert_eq!(good.pdf.unwrap().parts.len(), 1);
+    for (at, to) in [
+        ("-5.0", "9.0"),
+        ("9.0", "5.0"),
+        ("5.0", "1e300"),
+        ("5.0", "null"),
+    ] {
+        assert!(page(&part(at, to)).is_err(), "{at} {to}");
+    }
+    assert!(page(r#","parts":7"#).is_err());
 }

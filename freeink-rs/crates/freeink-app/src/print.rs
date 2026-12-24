@@ -376,6 +376,7 @@ pub mod tests {
             file: String::new(),
             page: 0,
             height: 459.0,
+            parts: Vec::new(),
             data: None,
         });
         let file = std::env::temp_dir().join(format!("print-{}.pdf", uuid::Uuid::new_v4()));

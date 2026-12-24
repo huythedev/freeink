@@ -304,6 +304,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 ctx.request_repaint();
             }
             app.update_word_text(ui, avail, app.tool == ActiveTool::Text);
+            app.room_keys(ui);
             app.receive_pdf_pages();
             app.receive_word_pages(ctx);
             let origin = Pos2::new(

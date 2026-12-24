@@ -1,8 +1,10 @@
 //! Imported PDFs keep their original file: pages are shown under the ink, and exported as they
 //! were with the ink added on top.
 
+use crate::pdf_parts::{drawing_of, Layout, Moved};
 use crate::IoError;
 use freeink_core::{Note, Page, PageTemplate, PdfPage, MAX_PAGE_H, PAGE_W};
+use freeink_render::pdf_pages::PdfPictures;
 use freeink_render::{guarded, pdf_page_infos, PdfPageInfo, PROTECTED};
 use lopdf::encryption::DecryptionError;
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, SaveOptions, Stream};
@@ -52,6 +54,7 @@ pub fn import_pdf_file(path: &Path, password: &str) -> Result<Note, IoError> {
             file: file.clone(),
             page: i as u32,
             height,
+            parts: Vec::new(),
             data: Some(data.clone()),
         });
         pages.push(page);
@@ -136,6 +139,9 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
     let mut used = BTreeSet::new();
     let mut kids: Vec<Object> = Vec::with_capacity(pages.len());
     let mut finished = Vec::with_capacity(pages.len());
+    let mut drawings_of = BTreeMap::new();
+    let mut moved = Moved::new();
+    let mut pictures = PdfPictures::default();
 
     for (page, &ink_page) in pages.iter().zip(&ink_pages) {
         let Some(pdf) = &page.pdf else {
@@ -187,6 +193,26 @@ fn merge(ink: &[u8], pages: &[Page]) -> Result<Vec<u8>, IoError> {
         };
         let mut original = standalone_page(&out, id)?;
         original.set("Parent", tree);
+        if let Some(layout) = Layout::new(pdf, info) {
+            let drawing = match drawings_of.get(&id) {
+                Some(drawing) => *drawing,
+                None => *drawings_of
+                    .entry(id)
+                    .or_insert(drawing_of(&mut out, id, &original)?),
+            };
+            let content = layout.content("FreeInkPage", &mut pictures);
+            original.set("Contents", add_stream(&mut out, &content));
+            let drawing = Dictionary::from_iter([("FreeInkPage", drawing.into())]);
+            original.set(
+                "Resources",
+                Dictionary::from_iter([("XObject", drawing.into())]),
+            );
+            let there = original.get(b"Annots").and_then(|a| out.dereference(a));
+            let there = there.and_then(|(_, a)| a.as_array().cloned());
+            let there = layout.annotations(&mut out, there.unwrap_or_default(), &mut moved);
+            original.set("Annots", there);
+            original.remove(b"StructParents"); // the marks for it are in the drawing now
+        }
 
         if !page.items.is_empty() {
             let ink = out.get_dictionary(ink_page).map_err(broken)?.clone();

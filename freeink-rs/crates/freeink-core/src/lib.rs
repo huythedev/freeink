@@ -4,6 +4,7 @@ pub mod hit;
 pub mod i18n;
 pub mod image_tools;
 pub mod model;
+pub mod room;
 pub mod runtime;
 pub mod split;
 

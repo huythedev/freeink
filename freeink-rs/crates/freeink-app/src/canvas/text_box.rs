@@ -3,7 +3,7 @@
 
 use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession};
 use egui::text_edit::TextEditState;
-use egui::{Color32, Event, Id, Rect, TextEdit, Vec2};
+use egui::{Color32, Event, Id, Key, Rect, TextEdit, Vec2};
 use freeink_core::{parse_rgba8, Item, PageTemplate, PAGE_W};
 
 /// Between the edge of the box and its letters.
@@ -15,7 +15,7 @@ fn id() -> Id {
 
 impl FreeInkApp {
     /// Change the text at this place of the page, or start a new one.
-    pub(super) fn open_text_box(&mut self, ctx: &egui::Context, px: f64, py: f64) {
+    pub(crate) fn open_text_box(&mut self, ctx: &egui::Context, px: f64, py: f64) {
         self.commit_text_edit();
         // Ctrl+Z in the box must not bring back the text of the box before.
         TextEditState::default().store(ctx, id());
@@ -43,6 +43,8 @@ impl FreeInkApp {
                 text: text.clone(),
                 rect: Rect::NOTHING,
                 link_was_saved,
+                room: None,
+                follow: false,
             }),
             _ => None,
         });
@@ -52,6 +54,12 @@ impl FreeInkApp {
             self.text_edit = Some(sess);
             self.rebuild_page(); // without the text that is being changed
             return;
+        }
+        let room = self.room_caret(px, py);
+        let pdf = self.current_page().pdf.as_ref();
+        if room.is_some() && pdf.is_some_and(|p| p.parts.is_empty()) {
+            let hint = self.t("Press Enter for blank lines here, Backspace to remove them");
+            self.show_toast(hint, None, None);
         }
         let x = px.min(PAGE_W - 180.0);
         self.text_edit = Some(TextEditSession {
@@ -65,7 +73,50 @@ impl FreeInkApp {
             text: String::new(),
             rect: Rect::NOTHING,
             link_was_saved,
+            room,
+            follow: false,
         });
+        self.show_room_caret();
+    }
+
+    /// The keys that make room on a PDF, before the text box gets them.
+    pub(super) fn room_keys(&mut self, ui: &egui::Ui) {
+        let caret = |t: &TextEditSession| t.room.is_some() && t.text.is_empty();
+        if !self.text_edit.as_ref().is_some_and(caret) || !crate::typing(ui.ctx()) {
+            return;
+        }
+        let mut pressed = Vec::new();
+        ui.input_mut(|i| {
+            i.events.retain(|event| {
+                let Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    return true;
+                };
+                let undo = modifiers.command && matches!(key, Key::Z | Key::Y);
+                let ours = matches!(
+                    key,
+                    Key::Enter | Key::Backspace | Key::ArrowUp | Key::ArrowDown
+                );
+                if undo || ours && modifiers.is_none() {
+                    pressed.push((*key, modifiers.shift));
+                }
+                !(undo || ours && modifiers.is_none())
+            });
+        });
+        for (key, shift) in pressed {
+            match key {
+                Key::Enter => self.add_room_line(),
+                Key::Backspace => self.remove_room_line(),
+                Key::ArrowUp | Key::ArrowDown => self.move_room_caret(key == Key::ArrowDown),
+                Key::Z if !shift => return self.undo(),
+                _ => return self.redo(),
+            }
+        }
     }
 
     /// A native egui field, so typing Vietnamese works as in other programs.
@@ -89,7 +140,12 @@ impl FreeInkApp {
         }
         let [r, g, b, _] = parse_rgba8(&sess.color);
         let pos = page.min + Vec2::new(sess.x as f32, sess.y as f32) * self.zoom;
-        let width = (sess.w as f32 * self.zoom).max(160.0);
+        // Only a caret, until something is typed: the text of the PDF stays in view.
+        let bare = sess.room.is_some() && sess.text.is_empty();
+        let width = match bare {
+            true => 12.0,
+            false => (sess.w as f32 * self.zoom).max(160.0),
+        };
         let size = Vec2::new(width, view.height()) + MARGIN * 2.;
         let place = Rect::from_min_size(pos - MARGIN, size);
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(place));
@@ -101,7 +157,9 @@ impl FreeInkApp {
             .font(egui::FontId::proportional(sess.size as f32 * self.zoom))
             .text_color(Color32::from_rgb(r, g, b))
             .background_color(paper)
-            .hint_text(hint)
+            .frame(!bare)
+            .desired_rows(if bare { 1 } else { 4 })
+            .hint_text(if bare { String::new() } else { hint })
             .show(&mut ui);
         let field = &edit.response;
         changed |= sess.text != before; // Backspace in an empty box counts as a change, too
@@ -117,7 +175,8 @@ impl FreeInkApp {
         sess.rect = field.rect.union(text).expand2(MARGIN);
         // Typing and the arrow keys keep the cursor in view. The wheel may leave it.
         let key = |e: &Event| matches!(e, Event::Key { pressed: true, .. });
-        let follow = field.changed() || ui.input(|i| i.events.iter().any(key));
+        let moved = std::mem::take(&mut sess.follow);
+        let follow = moved || field.changed() || ui.input(|i| i.events.iter().any(key));
         if let Some(cursor) = edit.cursor_range.filter(|_| follow) {
             let cursor = edit.galley.pos_from_cursor(&cursor.primary);
             let cursor = cursor.translate(edit.galley_pos.to_vec2());
@@ -493,5 +552,36 @@ mod tests {
         window.click(pos2(rect.left() + 20., rect.bottom() - 10.));
         assert_eq!(window.app.current_page_idx, 0);
         assert_eq!(window.typed().lines().count(), 20);
+    }
+
+    #[test]
+    fn enter_on_a_pdf_page_makes_room_until_something_is_typed() {
+        let mut app = app();
+        crate::state::open_exam(&mut app);
+        let mut window = Window::new(app);
+        let page = window.app.page_size(0).0 as f32 * window.app.zoom;
+        let left = (1420.0 + 260.0 - page) / 2.0; // beside the sidebar
+        window.click(pos2(left + page * 0.4, 500.0));
+        assert!(window.app.text_edit.as_ref().unwrap().room.is_some());
+        let room = |w: &Window| {
+            let pages = &w.app.current_note().pages;
+            let parts = pages.iter().filter_map(|p| p.pdf.as_ref());
+            let parts = parts.flat_map(|p| &p.parts).filter(|p| p.room);
+            parts.map(|p| p.to - p.at).sum::<f64>()
+        };
+        for _ in 0..3 {
+            window.press(Key::Enter, Modifiers::NONE);
+        }
+        window.press(Key::Backspace, Modifiers::NONE);
+        assert_eq!(room(&window), 64.0);
+        window.press(Key::Z, Modifiers::COMMAND);
+        assert_eq!(room(&window), 0.0);
+        window.press(Key::Y, Modifiers::COMMAND);
+        assert_eq!(room(&window), 64.0);
+        window.click(pos2(left + page * 0.4, 500.0));
+        window.show(vec![Event::Text("a".into())]);
+        window.press(Key::Enter, Modifiers::NONE);
+        assert_eq!(room(&window), 64.0);
+        assert_eq!(window.app.text_edit.as_ref().unwrap().text, "a\n");
     }
 }

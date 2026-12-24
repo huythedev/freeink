@@ -404,6 +404,7 @@ fn one_odd_note_does_not_stop_the_others_and_is_counted() {
         file: "gone".into(),
         page: 0,
         height: 1000.0,
+        parts: Vec::new(),
         data: None,
     });
     store.save_note(&without_pdf, None).unwrap();

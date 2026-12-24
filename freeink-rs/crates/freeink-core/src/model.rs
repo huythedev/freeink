@@ -1,3 +1,4 @@
+use crate::room::PdfPart;
 use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -239,6 +240,9 @@ pub struct PdfPage {
     pub page: u32,
     /// Page height when its width is `PAGE_W`.
     pub height: f64,
+    /// What of it is shown where, after room was made. Empty when it is shown as it is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PdfPart>,
     /// The whole PDF. Only the open note keeps it in memory.
     #[serde(skip)]
     pub data: Option<Arc<Vec<u8>>>,
@@ -273,7 +277,10 @@ pub struct Page {
 impl Page {
     /// Whether nothing on the page changed. Edits replace items, never change them.
     pub fn same_content(&self, other: &Self) -> bool {
-        let pdf = |p: &Self| p.pdf.as_ref().map(|p| (p.file.clone(), p.page, p.height));
+        let pdf = |p: &Self| {
+            let pdf = p.pdf.as_ref();
+            pdf.map(|p| (p.file.clone(), p.page, p.height, p.parts.clone()))
+        };
         self.template == other.template
             && pdf(self) == pdf(other)
             && self.items.len() == other.items.len()
