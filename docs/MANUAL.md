@@ -6,7 +6,7 @@
 
 ## Tiếng Việt
 
-Hướng dẫn cho **FreeInk 1.9.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
+Hướng dẫn cho **FreeInk 1.10.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctrl`.
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
@@ -51,7 +51,7 @@ Hướng dẫn cho **FreeInk 1.9.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 - **Lưu ▸ Lưu thành tệp .freeink…** (`Ctrl + Shift + S`): tệp sửa được, để giữ hoặc chuyển sang máy khác. Sau đó `Ctrl + S` ghi lại vào chính tệp đó.
 - **Lưu ▸ Sao lưu tất cả ghi chú…:** mọi ghi chú trong một tệp. Hãy làm việc này trước khi gỡ FreeInk hoặc đổi máy.
 - **Xuất tệp** (`Ctrl + E`): PDF (nét luôn sắc, trang PDF gốc giữ nguyên), PNG hoặc JPG.
-- **Lưu ▸ In…** (`Ctrl + P`): chọn máy in và số trang, có xem trước trang in. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
+- **Lưu ▸ In…** (`Ctrl + P`): xem trước từng trang trên giấy, rồi chọn máy in, trang cần in, số bản, khổ giấy, màu và in hai mặt. **Cài đặt máy in…** mở những phần còn lại của máy in, như khay giấy. Trên Mac, cửa sổ in của hệ thống sẽ mở. Mỗi trang tự vừa khổ giấy, trang ngang tự xoay.
 
 ### 5. Tệp liên kết và khôi phục
 
@@ -97,7 +97,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 
 ## English
 
-This guide covers **FreeInk 1.9.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
+This guide covers **FreeInk 1.10.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
 

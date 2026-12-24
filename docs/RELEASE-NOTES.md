@@ -1,33 +1,37 @@
-# FreeInk 1.9.0
+# FreeInk 1.10.0
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [Upgrade guide](https://huythedev.com/freeink/upgrade.html)
 
-## Find your way
+## A new print window on Windows
 
-- **Feature tour.** Press **?** at the lower left, or **•••** ▸ **Feature tour**. FreeInk lights up one part of the window after the other, darkens the rest and tells what it does.
-- **Keyboard shortcuts** are now listed by group, with the ones for making room in a PDF and for Word text. New: `R` turns the ruler on and off.
+- **Save ▸ Print…** (`Ctrl + P`) opens a window that belongs to FreeInk and looks the same on Windows 10 and 11. It shows each page on its paper, with the edges that your printer cannot reach.
+- Choose the printer, the pages, the number of copies, the paper size, color or black and white, and printing on both sides. FreeInk tells how many sheets of paper you need.
+- **Printer settings…** opens everything else that your printer can do, such as its trays.
+- The preview also works when FreeInk runs as administrator.
 
-## Faster on full pages
+On a Mac, the print window of the system opens as before.
 
-- Undo, redo, moving and deleting draw only what changed. On a page with 1,000 strokes, undoing a stroke or moving a part of the page takes a fraction of the time it took before.
-- Scrolling no longer stops for a moment when a full page comes into view, and full notes open faster.
+## Fixed
 
-## The new icon everywhere
+- **PDF:** on a page with columns above each other, making room in both could cover a part of the text on the screen. Every part has its own place now. Such a page is put right the next time you add or remove a line on it.
+- **PDF:** Enter next to the thick border of a table made a black box.
+- **PDF:** a Vietnamese letter that got its accent while the app was busy could take an empty line away.
+- **Word:** the app could close when you wrote with the pen right after an edit that made the document a page shorter.
+- **Word:** when an edit is not possible, such as pasting several lines in the middle of a page break, the selected text stays as it was.
+- **Windows:** an update started from Git Bash did not wait until the app had closed.
+- In a narrow sidebar, the **Shortcuts** button lay under the button for dark mode. In a small window, the title of the note lay under **Undo**.
 
-- **Windows:** after an update, shortcuts on the desktop could keep the old icon. FreeInk now tells Windows to draw it again.
-- **Mac:** the icon has the size and the corners of other Mac icons.
-
-Good to know: if you come from 1.7.0 or older, install 1.9.0 on every computer you use. Versions before 1.8.0 show Word notes as blank pages, and PDF pages without the added room.
+Good to know: if you come from 1.7.0 or older, install 1.10.0 on every computer you use. Versions before 1.8.0 show Word notes as blank pages, and PDF pages without the added room.
 
 ## Which download?
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Install `FreeInk-1.9.0-setup.exe`. |
-| Windows, without installing | Open `FreeInk-1.9.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.10.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.10.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
 | Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. It then updates itself. |
-| Apple silicon Mac | Back up any old notes, install `FreeInk-1.9.0-rust-macos-arm64.pkg` and open your backup. |
+| Apple silicon Mac | Back up any old notes, install `FreeInk-1.10.0-rust-macos-arm64.pkg` and open your backup. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
@@ -35,22 +39,26 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 ## Tiếng Việt
 
-**Làm quen nhanh hơn**
+**Cửa sổ in mới trên Windows**
 
-- **Giới thiệu tính năng.** Bấm nút **?** ở góc dưới bên trái, hoặc **•••** ▸ **Giới thiệu tính năng**. FreeInk lần lượt làm sáng từng phần của cửa sổ, làm tối phần còn lại và cho biết phần đó dùng để làm gì.
-- **Bảng phím tắt** được chia theo nhóm, có thêm phím chừa chỗ trống trong PDF và phím cho chữ trong Word. Phím mới: `R` bật hoặc tắt thước.
+- **Lưu ▸ In…** (`Ctrl + P`) mở cửa sổ in của riêng FreeInk, giống nhau trên Windows 10 và 11. Mỗi trang hiện trên đúng tờ giấy của nó, kể cả phần mép mà máy in không in tới.
+- Chọn máy in, trang cần in, số bản, khổ giấy, in màu hay đen trắng và in hai mặt. FreeInk cho biết cần bao nhiêu tờ giấy.
+- **Cài đặt máy in…** mở những phần còn lại của máy in, như khay giấy.
+- Vẫn xem trước được khi FreeInk chạy bằng quyền quản trị.
 
-**Nhanh hơn trên trang nhiều nét**
+Trên Mac, cửa sổ in của hệ thống vẫn mở như trước.
 
-- Hoàn tác, làm lại, di chuyển và xóa chỉ vẽ lại phần thay đổi. Trên trang có 1.000 nét, hoàn tác một nét hoặc di chuyển một phần trang nhanh hơn trước nhiều lần.
-- Cuộn tới một trang đầy nét không còn bị khựng, và ghi chú nhiều nét mở nhanh hơn.
+**Đã sửa**
 
-**Biểu tượng mới ở mọi nơi**
+- **PDF:** trên trang có các khối cột nằm trên dưới nhau, chừa chỗ ở cả hai khối có thể che mất một phần chữ trên màn hình. Giờ mỗi phần có chỗ riêng. Trang đã bị như vậy sẽ tự đúng lại khi bạn thêm hoặc bớt một dòng trên đó.
+- **PDF:** bấm Enter cạnh đường viền dày của bảng tạo ra một khối đen.
+- **PDF:** gõ chữ có dấu đúng lúc app đang bận có thể làm mất một dòng trống.
+- **Word:** app có thể tự đóng khi bạn viết bút ngay sau một lần sửa làm tài liệu ngắn đi một trang.
+- **Word:** khi không sửa được, ví dụ dán nhiều dòng vào đoạn có ngắt trang ở giữa, chữ đang chọn vẫn giữ nguyên.
+- **Windows:** nếu mở app từ Git Bash, bước cập nhật không đợi app đóng hẳn.
+- Khi thanh bên hẹp, nút **Shortcuts** (bản tiếng Anh) nằm đè dưới nút giao diện tối. Khi cửa sổ nhỏ, tên ghi chú nằm đè dưới nút **Hoàn tác**.
 
-- **Windows:** sau khi cập nhật, lối tắt trên màn hình có thể vẫn giữ biểu tượng cũ. Giờ FreeInk báo cho Windows vẽ lại.
-- **Mac:** biểu tượng có kích thước và góc bo như các ứng dụng Mac khác.
-
-Cần biết: nếu bạn đang dùng 1.7.0 trở về trước, hãy cài 1.9.0 trên mọi máy bạn dùng. Các bản trước 1.8.0 hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm.
+Cần biết: nếu bạn đang dùng 1.7.0 trở về trước, hãy cài 1.10.0 trên mọi máy bạn dùng. Các bản trước 1.8.0 hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm.
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Chuyển ghi chú từ bản cũ](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
