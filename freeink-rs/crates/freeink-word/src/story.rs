@@ -3,7 +3,7 @@
 //! A paragraph with something this file does not understand is locked: its text cannot be edited,
 //! but ink can still be tied to it.
 
-use crate::look::{alignment, canonical, run_of_mark, Look, Values};
+use crate::look::{alignment, canonical, run_of_mark, Layout, Look, Values};
 use crate::xml::Tree;
 use docx_edit::{SegmentContent, StorySegment};
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ use std::rc::Rc;
 use yrs::Any;
 
 mod rewrite;
-pub use rewrite::write;
+pub use rewrite::{write, write_new};
 
 /// The ink of the document: which key each `mc:AlternateContent` with ink has.
 pub type InkNodes = HashMap<usize, String>;
@@ -38,6 +38,11 @@ pub struct Paragraph {
     /// The letters that its mark gives to an empty paragraph.
     mark: Look,
     pub alignment: &'static str,
+    layout: Layout,
+    /// The section ends with it.
+    pub ends_section: bool,
+    /// The break of a page in front of its letters, which is not in its properties.
+    starts_page: bool,
     /// The keys of the ink that is tied to it.
     pub inks: Vec<String>,
 }
@@ -46,6 +51,13 @@ pub struct Paragraph {
 const BLOCKS: [&str; 5] = ["table", "blockSdt", "rawBlock", "pageBreak", "columnBreak"];
 /// The engine shows ink as a picture whose description is this and the key of the ink.
 pub const INK: &str = "freeink-ink:";
+
+/// What an object is called that is ink.
+const IN_LINE: &str = "ink ";
+/// The values of a paragraph that ends a section, and of one that starts a page: by its
+/// properties, or by a break in front of its letters.
+pub const SECTION: [&str; 3] = ["sectPr", "sectionBreakType", "_sectionProperties"];
+pub const PAGE_BREAKS: [&str; 2] = ["pageBreakBefore", "pageBreakBeforeRun"];
 
 /// The key of the ink that a picture stands for.
 pub fn ink_key(payload: &Values) -> Option<&str> {
@@ -70,7 +82,15 @@ pub fn read(segments: Vec<StorySegment>) -> Vec<Paragraph> {
             SegmentContent::OtherEmbed { kind, payload } => {
                 length += 1;
                 if let Some(key) = ink_key(&payload) {
-                    inks.push(key.to_owned());
+                    // Ink in line with the text has its place between the letters.
+                    if payload.get("wrapType") == Some(&Any::from("inline")) {
+                        tokens.push((
+                            Token::Object(format!("{IN_LINE}{key}").into()),
+                            Rc::default(),
+                        ));
+                    } else {
+                        inks.push(key.to_owned());
+                    }
                     continue;
                 }
                 let mut value = format!("{kind} ");
@@ -97,6 +117,9 @@ pub fn read(segments: Vec<StorySegment>) -> Vec<Paragraph> {
                     tokens: std::mem::take(&mut tokens),
                     mark: Look::of(&mark),
                     alignment: alignment(&end.values),
+                    layout: Layout::of(&end.values),
+                    ends_section: SECTION.iter().any(|k| end.values.contains_key(*k)),
+                    starts_page: end.values.contains_key(PAGE_BREAKS[1]),
                     inks: std::mem::take(&mut inks),
                 });
             }
@@ -138,7 +161,22 @@ impl Paragraph {
             && objects(self) == objects(other)
             && blocks(self) == blocks(other)
             && self.alignment == other.alignment
+            && self.ends_section == other.ends_section
             && self.inks.len() == other.inks.len()
+    }
+
+    /// Whether numbers and indents are the same.
+    pub fn same_layout(&self, other: &Self) -> bool {
+        self.layout.looks_like(&other.layout)
+    }
+
+    /// All ink that is tied to it, also that in its text.
+    pub fn all_inks(&self) -> impl Iterator<Item = &str> {
+        let in_line = self.tokens.iter().filter_map(|(t, _)| match t {
+            Token::Object(value) => value.strip_prefix(IN_LINE),
+            _ => None,
+        });
+        self.inks.iter().map(String::as_str).chain(in_line)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -155,6 +193,7 @@ impl Paragraph {
         self.blocks == other.blocks
             && self.tokens == other.tokens
             && self.alignment == other.alignment
+            && self.ends_section == other.ends_section
     }
 }
 
@@ -191,6 +230,10 @@ impl Source {
         let known = collect(tree, inks, node, &mut Vec::new(), &mut atoms).is_some();
         let properties = tree.child(node, "w:pPr");
         let ends_section = properties.is_some_and(|p| tree.child(p, "w:sectPr").is_some());
+        for atom in atoms.iter_mut().filter(|a| a.ink) {
+            let key = inks.get(&at(tree, atom)).map(String::as_str);
+            atom.token = was.all_inks().skip(was.inks.len()).any(|k| Some(k) == key);
+        }
         let atoms = (known && matching(tree, &mut atoms, &was)).then_some(atoms);
         Self {
             node,
@@ -211,6 +254,15 @@ impl Source {
 
     pub fn is_locked(&self) -> bool {
         self.atoms.is_none()
+    }
+
+    /// Whether a page ends between its letters. The engine shows them all in front of the break.
+    pub fn has_break_inside(&self, tree: &Tree) -> bool {
+        let atoms = self.atoms.iter().flatten();
+        let mut behind = atoms
+            .skip_while(|a| !a.token)
+            .skip_while(|a| a.token || !moves_on(tree, a));
+        behind.any(|a| a.token)
     }
 
     /// Whether the end of the paragraph can be deleted: it may hold the layout of a section.
@@ -350,9 +402,14 @@ fn run(
     Some(())
 }
 
-fn moves_on(tree: &Tree, atom: &Atom) -> bool {
+/// The node that an atom begins with.
+fn at(tree: &Tree, atom: &Atom) -> usize {
     let start = atom.xml.start;
-    let node = tree.nodes.partition_point(|n| n.span.start < start);
+    tree.nodes.partition_point(|n| n.span.start < start)
+}
+
+fn moves_on(tree: &Tree, atom: &Atom) -> bool {
+    let node = at(tree, atom);
     let kind = tree.attribute(node, "w:type");
     tree.name(node) == "w:br" && matches!(kind.as_deref(), Some("page" | "column"))
 }
@@ -364,10 +421,6 @@ fn ends_page(tree: &Tree, atoms: &[Atom]) -> bool {
 
 /// Whether each piece stands for the same thing as the engine says.
 fn matching(tree: &Tree, atoms: &mut [Atom], was: &Paragraph) -> bool {
-    let node = |atom: &Atom| {
-        let start = atom.xml.start;
-        tree.nodes.partition_point(|n| n.span.start < start)
-    };
     // The engine moves the break of a page out of its paragraph.
     for atom in atoms.iter_mut().filter(|a| a.token && a.letter.is_none()) {
         atom.token = !moves_on(tree, atom);
@@ -375,13 +428,14 @@ fn matching(tree: &Tree, atoms: &mut [Atom], was: &Paragraph) -> bool {
     let mut tokens = was.tokens.iter().map(|(t, _)| t);
     let mut pairs = atoms.iter().filter(|a| a.token).map(|a| (a, tokens.next()));
     let same = pairs.all(|(atom, token)| {
-        let name = tree.name(node(atom));
+        let name = tree.name(at(tree, atom));
         match (atom.letter, token) {
             (Some(c), Some(Token::Letter(d))) => c == *d,
             (None, Some(Token::Letter(d))) => is_sign(*d) && name.starts_with("w:"),
             (None, Some(Token::Object(value))) => {
                 let kind = value.split(' ').next().unwrap_or_default();
                 match name {
+                    _ if atom.ink => value.starts_with(IN_LINE),
                     "w:br" | "w:cr" => kind == "break",
                     "w:footnoteReference" | "w:endnoteReference" => kind == "noteRef",
                     "w:sdt" => kind == "sdt",
@@ -412,10 +466,12 @@ fn letters_of_mark(tree: &Tree, source: &Source) -> String {
     mark.map_or(String::new(), |n| run_of_mark(tree.xml(n)))
 }
 
+/// A letter of `w:sym`, in the font of that element.
+pub fn is_symbol(c: char) -> bool {
+    matches!(c, '\u{E000}'..='\u{F8FF}')
+}
+
 /// Letters that Word writes as elements of their own.
 fn is_sign(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{ad}' | '\u{2011}' | '\u{E000}'..='\u{F8FF}'
-    )
+    is_symbol(c) || matches!(c, '\t' | '\n' | '\u{ad}' | '\u{2011}')
 }

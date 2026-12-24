@@ -12,7 +12,7 @@ use docx_edit::{
 };
 use freeink_render::fontdb::Database;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use yrs::Any;
 
 const BODY: &str = "body";
@@ -43,6 +43,9 @@ pub struct Session {
     ink_nodes: InkNodes,
     /// The paragraphs as they were opened, by story.
     sources: Vec<(String, Vec<Source>)>,
+    /// Empty paragraphs that the engine put behind the last table, by story. They are not in the
+    /// file.
+    added: Vec<(String, String)>,
     engine: EngineSession,
     undo: UndoSession,
     pub(crate) inks: HashMap<String, InkObject>,
@@ -110,6 +113,7 @@ impl Session {
             tree,
             ink_nodes,
             sources: Vec::new(),
+            added: Vec::new(),
             engine,
             undo: UndoSession::new(),
             inks,
@@ -187,10 +191,12 @@ impl Session {
         for story in body_stories(self.doc()) {
             let mut sources = Vec::new();
             for paragraph in self.read(&story)? {
-                let node = nodes.get(&(story.clone(), paragraph.id.clone()));
-                // An empty one that the engine added at the end is not in the file.
-                if let Some(&node) = node {
-                    sources.push(Source::new(&self.tree, &self.ink_nodes, node, paragraph));
+                let name = (story.clone(), paragraph.id.clone());
+                match nodes.get(&name) {
+                    Some(&node) => {
+                        sources.push(Source::new(&self.tree, &self.ink_nodes, node, paragraph))
+                    }
+                    None => self.added.push(name),
                 }
             }
             self.sources.push((story, sources));
@@ -201,6 +207,12 @@ impl Session {
     pub(crate) fn read(&self, story: &str) -> Result<Vec<Paragraph>, WordError> {
         let segments = self.doc().story_segments(story).map_err(failed)?;
         Ok(story::read(segments))
+    }
+
+    /// Whether a page ends in the middle of this paragraph.
+    pub(crate) fn has_break_inside(&self, place: &Place) -> bool {
+        let source = self.source(place);
+        source.is_some_and(|s| s.has_break_inside(&self.tree))
     }
 
     pub(crate) fn source(&self, place: &Place) -> Option<&Source> {
@@ -327,26 +339,31 @@ impl Session {
         let package = RefCell::new(self.package.clone());
         let id = |n: usize| tree.attribute(n, "id")?.parse::<u32>().ok();
         let docprs = (0..tree.nodes.len()).filter(|&n| tree.name(n) == "wp:docPr");
-        let number = RefCell::new(docprs.filter_map(id).max().unwrap_or(0));
+        let taken: HashSet<u32> = docprs.filter_map(id).collect();
+        // From 1 on: some files have the highest number that Word allows.
+        let numbers = RefCell::new((1..).filter(|n| !taken.contains(n)));
         let ink_xml = |key: &str| {
             let object = self.inks.get(key).ok_or(WordError::Damaged)?;
             if let Some(node) = object.node {
                 return Ok(format!("<w:r>{}</w:r>", tree.xml(node)));
             }
-            *number.borrow_mut() += 1;
-            object.write(&mut package.borrow_mut(), *number.borrow())
+            let number = numbers.borrow_mut().next().ok_or(WordError::Damaged)?;
+            object.write(&mut package.borrow_mut(), number)
         };
         let mut edits = Vec::new();
         let mut used = Vec::new();
         for (story, sources) in &self.sources {
             let mut now = self.read(story)?;
-            let inks = now.iter().flat_map(|p| p.inks.iter().cloned());
-            used.extend(inks);
-            // The empty paragraph that the engine added is not for the file.
-            if let Some(last) = now.last() {
-                let known = sources.iter().any(|s| s.id() == last.id);
-                if !known && last.is_empty() && self.is_added(story, &last.id) {
-                    now.pop();
+            used.extend(now.iter().flat_map(|p| p.all_inks().map(str::to_owned)));
+            // The paragraph that the engine added behind the last table is only for the file when
+            // there is something in it now.
+            let added = |p: &Paragraph| self.added.contains(&(story.clone(), p.id.clone()));
+            if let Some(added) = now.iter().position(added) {
+                let new = now.split_off(added);
+                if new.len() > 1 || !new[0].is_empty() {
+                    let xml = story::write_new(tree, &new, &ink_xml)?;
+                    let at = self.end_of(story)?;
+                    edits.push((at..at, xml));
                 }
             }
             let sources: Vec<&Source> = sources.iter().collect();
@@ -375,14 +392,15 @@ impl Session {
         Ok(file)
     }
 
-    /// Whether the engine made this paragraph, and it was there when the file was opened.
-    fn is_added(&self, story: &str, id: &str) -> bool {
-        let all = self.doc().paragraph_identities().paragraphs.into_iter();
-        let mut added = all.filter(|p| p.origin == docx_edit::ParagraphOrigin::Synthetic);
-        added.any(|p| {
-            matches!(&p.paragraph, ParagraphRef::Session { story: s, para_id }
-                if **s == *story && **para_id == *id)
-        })
+    /// The place in the XML behind everything in a story.
+    fn end_of(&self, story: &str) -> Result<usize, WordError> {
+        let tree = &self.tree;
+        let body = (0..tree.nodes.len()).find(|&n| tree.name(n) == "w:body");
+        // A cell without a paragraph at its end is damaged anyway.
+        let body = body.filter(|_| story == BODY).ok_or(WordError::Damaged)?;
+        let content = tree.children(body).filter(|&n| tree.name(n) != "w:sectPr");
+        let last = content.last().map(|n| tree.nodes[n].span.end);
+        Ok(last.unwrap_or(tree.nodes[body].inner.start))
     }
 
     /// Fails unless `file` reads as what is on the screen.
@@ -396,6 +414,10 @@ impl Session {
             let (now, saved) = (self.read(&story)?, other.read(&story)?);
             let same = now.len() == saved.len()
                 && now.iter().zip(&saved).all(|(a, b)| a.same_when_saved(b));
+            debug_assert!(
+                !same || now.iter().zip(&saved).all(|(a, b)| a.same_layout(b)),
+                "other numbers or indents"
+            );
             if !same {
                 return Err(WordError::Unsupported("the saved file reads differently"));
             }

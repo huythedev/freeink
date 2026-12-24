@@ -62,10 +62,10 @@ fn changes(from: &Style, to: &Style) -> Vec<Change> {
 /// Deletes what is selected, and returns where the caret is then.
 fn clear(session: &Session, from: &Place, caret: &Place) -> Result<Place, WordError> {
     let (start, end) = session.in_order(from, caret).ok_or(WordError::Damaged)?;
-    if start != end {
-        session.delete(&start, &end)?;
+    if start == end {
+        return Ok(start);
     }
-    Ok(start)
+    session.delete(&start, &end)
 }
 
 impl WordText {

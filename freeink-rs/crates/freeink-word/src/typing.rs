@@ -3,7 +3,7 @@
 use crate::caret::{Move, INK};
 use crate::look::{Look, Values};
 use crate::session::{failed, local, Place, Session};
-use crate::story::{self, Source};
+use crate::story::{self, is_symbol, Source, PAGE_BREAKS, SECTION};
 use crate::WordError;
 use docx_edit::{
     ColorPatch, FormatPolicy, InlineFormatDelta, ParaAttrDelta, ParaSelector, Patch,
@@ -106,9 +106,10 @@ impl Session {
         let (mut place, mut before, mut mark) = (0, None, None);
         for segment in &segments {
             let (length, look) = match &segment.content {
+                // A symbol has a font that other letters cannot be read in.
                 SegmentContent::Text(text) => (
                     text.encode_utf16().count() as u32,
-                    Some(&segment.attributes),
+                    (!text.chars().all(is_symbol)).then_some(&segment.attributes),
                 ),
                 SegmentContent::Pilcrow(end) => {
                     mark = end.values.get("defaultTextFormatting");
@@ -157,7 +158,7 @@ impl Session {
 
     /// Ends the paragraph here, and returns the start of the next one.
     pub fn split(&self, at: &Place) -> Result<Place, WordError> {
-        if self.is_locked(at) {
+        if self.is_locked(at) || self.has_break_inside(at) {
             return Err(WordError::Locked);
         }
         let mut at = self.before_ink(at)?;
@@ -168,7 +169,8 @@ impl Session {
             at.offset = start + units.len() as u32; // ink behind the last letter stays, too
         }
         let position = self.position(&at)?;
-        let look = self.look_at(&at)?.1;
+        let mut look = self.look_at(&at)?.1;
+        look.remove("hidden"); // a new line behind hidden text is there to be seen
         self.doc()
             .split_paragraph(&local(), position, None)
             .map_err(failed)?;
@@ -180,12 +182,60 @@ impl Session {
             paragraph: next.ok_or(WordError::Damaged)?.id.clone(),
             offset: 0,
         };
+        self.move_marks(&at, &next)?;
         for half in [&at, &next] {
             if self.letters(half)?.0.is_empty() {
                 self.set_mark(half, &look)?;
             }
         }
         Ok(next)
+    }
+
+    /// After a split: the end of a section goes with the second half, and only one of the two
+    /// starts a page.
+    fn move_marks(&self, first: &Place, second: &Place) -> Result<(), WordError> {
+        let values = self.values(first)?;
+        let mut deltas = [ParaAttrDelta::default(), ParaAttrDelta::default()];
+        for key in SECTION {
+            if let Some(value) = values.get(key) {
+                deltas[0].other.insert(key.into(), None);
+                deltas[1].other.insert(key.into(), Some(value.clone()));
+            }
+        }
+        // A break in front of the letters stays there. One in the properties stays with these.
+        let letters_moved = self.letters_before(&Place {
+            offset: u32::MAX,
+            ..first.clone()
+        })? == 0;
+        for (n, key) in PAGE_BREAKS.into_iter().enumerate() {
+            let loser = usize::from(n == 0 || !letters_moved);
+            if values.contains_key(key) {
+                deltas[loser].other.insert(key.into(), None);
+            }
+        }
+        for (place, delta) in [first, second].into_iter().zip(deltas) {
+            if !delta.other.is_empty() {
+                let paragraph = ParaSelector::One(place.paragraph.as_str().into());
+                self.doc()
+                    .set_paragraph_attrs(&local(), &paragraph, &delta)
+                    .map_err(failed)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What the engine knows about a paragraph, apart from its letters.
+    fn values(&self, place: &Place) -> Result<Values, WordError> {
+        let segments = self
+            .doc()
+            .paragraph_segments(&place.story, &place.paragraph);
+        let segments = segments.map_err(failed)?.unwrap_or_default();
+        let end = segments.into_iter().find_map(|s| match s.content {
+            SegmentContent::Pilcrow(end) => Some(end.values),
+            _ => None,
+        });
+        let end = end.ok_or(WordError::Damaged)?;
+        Ok(end.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
     }
 
     /// Sets how an empty paragraph looks, which has no letters to tell it.
@@ -210,8 +260,8 @@ impl Session {
     }
 
     /// Deletes the text between two places of the same story, with the ends of the paragraphs in
-    /// it. Ink goes only with a whole paragraph, as in Word.
-    pub fn delete(&self, from: &Place, to: &Place) -> Result<(), WordError> {
+    /// it. Ink goes only with a whole paragraph, as in Word. Returns where the text was.
+    pub fn delete(&self, from: &Place, to: &Place) -> Result<Place, WordError> {
         let all = self.read(&from.story)?;
         let index = |place: &Place| all.iter().position(|p| p.id == place.paragraph);
         let (Some(first), Some(last)) = (index(from), index(to)) else {
@@ -226,11 +276,33 @@ impl Session {
             });
             let joined = first != last;
             let locked = source.is_some_and(Source::is_locked);
-            let fixed = joined && source.is_some_and(Source::ends_section);
+            // The end of a section can go back to the paragraph that Enter took it from.
+            let back = i > 0 && first + i == last && source.is_none();
+            let fixed = joined
+                && (paragraph.ends_section && !back
+                    || i > 0 && source.is_some_and(Source::ends_section));
             if locked || fixed || (i > 0 && paragraph.blocks() > 0) {
                 return Err(WordError::Locked);
             }
         }
+        // Without letters in front, the last paragraph keeps its number and indents.
+        let ends_section = self.source(from).is_some_and(Source::ends_section);
+        let whole = first > 0 && all[first].blocks() == 0 && from.offset == 0;
+        if whole && first < last && !ends_section {
+            let place = |i: usize, offset| Place {
+                story: story.clone(),
+                paragraph: all[i].id.clone(),
+                offset,
+            };
+            let start = self
+                .position(&place(first - 1, all[first - 1].length))?
+                .index;
+            let end = self.position(&place(last - 1, all[last - 1].length))?.index;
+            let range = StoryRange::new(&**story, start, end);
+            self.doc().delete_range(&local(), range).map_err(failed)?;
+            return self.delete(&place(last, 0), to);
+        }
+        let section = self.values(to)?;
         let (from, to) = (self.in_text(from)?, self.in_text(to)?);
         let inks = |place: &Place, part: Range<u32>| -> Result<Vec<u32>, WordError> {
             let (letters, blocks) = self.letters(place)?;
@@ -257,7 +329,19 @@ impl Session {
             }
             end = start.saturating_sub(1);
         }
-        Ok(())
+        if first != last && all[last].ends_section {
+            let mut delta = ParaAttrDelta::default();
+            for key in SECTION {
+                if let Some(value) = section.get(key) {
+                    delta.other.insert(key.into(), Some(value.clone()));
+                }
+            }
+            let paragraph = ParaSelector::One(from.paragraph.as_str().into());
+            self.doc()
+                .set_paragraph_attrs(&local(), &paragraph, &delta)
+                .map_err(failed)?;
+        }
+        Ok(from)
     }
 
     /// Deletes the letter, or with `word` the word, before a place or after it.
@@ -274,8 +358,7 @@ impl Session {
             return Ok(at.clone());
         }
         let (from, to) = if back { (&other, at) } else { (at, &other) };
-        self.delete(from, to)?;
-        Ok(from.clone())
+        self.delete(from, to)
     }
 
     /// Changes how the text between two places of a story looks.

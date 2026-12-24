@@ -248,8 +248,32 @@ const RUN: [&str; 40] = [
     "w:rPrChange",
 ];
 
-/// What comes after the alignment inside `w:pPr`.
-const AFTER_ALIGNMENT: [&str; 10] = [
+/// The order that Word demands inside `w:pPr`.
+const PARAGRAPH: [&str; 34] = [
+    "w:pStyle",
+    "w:keepNext",
+    "w:keepLines",
+    "w:pageBreakBefore",
+    "w:framePr",
+    "w:widowControl",
+    "w:numPr",
+    "w:suppressLineNumbers",
+    "w:pBdr",
+    "w:shd",
+    "w:tabs",
+    "w:suppressAutoHyphens",
+    "w:kinsoku",
+    "w:wordWrap",
+    "w:overflowPunct",
+    "w:topLinePunct",
+    "w:autoSpaceDE",
+    "w:autoSpaceDN",
+    "w:bidi",
+    "w:adjustRightInd",
+    "w:snapToGrid",
+    "w:spacing",
+    "w:ind",
+    "w:contextualSpacing",
     "w:jc",
     "w:textDirection",
     "w:textAlignment",
@@ -291,6 +315,102 @@ fn put(xml: &str, name: &str, order: &[&str], changes: Vec<(&str, Option<String>
     }
 }
 
+/// What the engine does not give to a new empty paragraph: the element of Word, the values of the
+/// engine, and what takes it away again where a style or a list has it.
+const LAYOUT: [(&str, &[&str], &str); 8] = [
+    ("w:keepNext", &["keepNext"], r#"<w:keepNext w:val="0"/>"#),
+    ("w:keepLines", &["keepLines"], r#"<w:keepLines w:val="0"/>"#),
+    (
+        "w:pageBreakBefore",
+        &["pageBreakBefore"],
+        r#"<w:pageBreakBefore w:val="0"/>"#,
+    ),
+    (
+        "w:numPr",
+        &["numPr"],
+        r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#,
+    ),
+    (
+        "w:pBdr",
+        &["borders"],
+        r#"<w:pBdr><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:pBdr>"#,
+    ),
+    (
+        "w:shd",
+        &["shading"],
+        r#"<w:shd w:val="clear" w:color="auto" w:fill="auto"/>"#,
+    ),
+    ("w:tabs", &["tabs"], ""),
+    (
+        "w:ind",
+        &["indentLeft", "indentRight", "indentFirstLine"],
+        r#"<w:ind w:left="0" w:right="0" w:firstLine="0"/>"#,
+    ),
+];
+
+/// The values of a paragraph for each of `LAYOUT`, as text. Nothing for one that does nothing.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Layout([String; LAYOUT.len()]);
+
+impl Layout {
+    pub fn of(values: &Values) -> Self {
+        let mut all = Self::default();
+        for (out, (_, keys, _)) in all.0.iter_mut().zip(LAYOUT) {
+            for (key, value) in keys.iter().filter_map(|k| values.get_key_value(*k)) {
+                let list = field(value, "numId").and_then(number);
+                if list.or(number(value)) != Some(0.0)
+                    && !matches!(value, Any::Bool(false) | Any::Null)
+                {
+                    *out += key;
+                    canonical(value, out);
+                }
+            }
+        }
+        all
+    }
+
+    /// Whether lists and indents, which every eye sees, are the same.
+    pub fn looks_like(&self, other: &Self) -> bool {
+        let seen = |all: &Self| [all.0[3].clone(), all.0[7].clone()];
+        seen(self) == seen(other)
+    }
+
+    /// The paragraph properties `xml` of a paragraph with this layout, for one with the layout
+    /// `new`. `like` finds the properties of a paragraph that has a wanted value.
+    pub fn change(
+        &self,
+        xml: &str,
+        new: &Self,
+        like: impl Fn(&dyn Fn(&Self) -> bool) -> String,
+    ) -> String {
+        let mut changes = Vec::new();
+        for (n, (name, _, off)) in LAYOUT.into_iter().enumerate() {
+            let wanted = &new.0[n];
+            if self.0[n] == *wanted {
+                continue;
+            }
+            let there = match wanted.is_empty() {
+                true => off.to_owned(),
+                false => child(&like(&|other| other.0[n] == *wanted), name),
+            };
+            changes.push((name, Some(there).filter(|xml| !xml.is_empty())));
+        }
+        put(xml, "w:pPr", &PARAGRAPH, changes)
+    }
+}
+
+/// The XML of a child of `xml`.
+fn child(xml: &str, name: &str) -> String {
+    let tree = Tree::parse(xml.to_owned()).ok();
+    let found = tree.and_then(|t| Some(t.xml(t.child(0, name)?).to_owned()));
+    found.unwrap_or_default()
+}
+
+/// The paragraph properties `xml` without the end of a section.
+pub fn no_section(xml: &str) -> String {
+    put(xml, "w:pPr", &PARAGRAPH, vec![("w:sectPr", None)])
+}
+
 /// `left`, `center`, `right` or `both`, whatever name a value has for it.
 pub fn alignment(values: &Values) -> &'static str {
     let value = values.get("alignment").and_then(text).unwrap_or_default();
@@ -305,19 +425,18 @@ pub fn alignment(values: &Values) -> &'static str {
 /// The paragraph properties `xml` (`<w:pPr>` or nothing) with another alignment.
 pub fn align(xml: &str, alignment: &str) -> String {
     let jc = format!(r#"<w:jc w:val="{alignment}"/>"#);
-    put(xml, "w:pPr", &AFTER_ALIGNMENT, vec![("w:jc", Some(jc))])
+    put(xml, "w:pPr", &PARAGRAPH, vec![("w:jc", Some(jc))])
 }
 
-/// The paragraph properties `xml` without what belongs to one paragraph alone: the end of a
-/// section, and the marks of a tracked change.
+/// The paragraph properties `xml` without what belongs to one paragraph alone: the marks of a
+/// tracked change.
 pub fn copied(xml: &str) -> String {
-    let gone = ["w:sectPr", "w:pPrChange"].map(|name| (name, None));
-    put(xml, "w:pPr", &AFTER_ALIGNMENT, gone.into())
+    put(xml, "w:pPr", &PARAGRAPH, vec![("w:pPrChange", None)])
 }
 
 /// The paragraph properties `xml` with the run properties `mark` for the paragraph mark.
 pub fn set_mark(xml: &str, mark: String) -> String {
-    put(xml, "w:pPr", &AFTER_ALIGNMENT, vec![("w:rPr", Some(mark))])
+    put(xml, "w:pPr", &PARAGRAPH, vec![("w:rPr", Some(mark))])
 }
 
 /// The run properties of a paragraph mark, for a letter: without the marks of tracked changes.
@@ -367,6 +486,6 @@ mod tests {
             r#"<w:pPr><w:jc w:val="right"/></w:pPr>"#
         );
         let section = r#"<w:pPr><w:sectPr><w:pgSz/></w:sectPr></w:pPr>"#;
-        assert_eq!(copied(section), "");
+        assert_eq!(no_section(section), "");
     }
 }

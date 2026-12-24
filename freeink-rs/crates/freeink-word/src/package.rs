@@ -4,6 +4,8 @@ use crate::xml::{escape, replace, Tree};
 use crate::WordError;
 
 const TYPES: &str = "[Content_Types].xml";
+const TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+const RELATIONS_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 #[derive(Debug, Clone)]
@@ -141,7 +143,7 @@ impl Package {
         });
         if !known {
             let line = format!(
-                r#"<Override PartName="/{}" ContentType="{content}"/>"#,
+                r#"<Override xmlns="{TYPES_NS}" PartName="/{}" ContentType="{content}"/>"#,
                 escape(&part)
             );
             let at = types.nodes[0].inner.end;
@@ -155,7 +157,9 @@ impl Package {
             .find(|id| !all.iter().any(|r| r.id == *id))
             .ok_or(WordError::Damaged)?;
         let kind = format!("{OFFICE}/{kind}");
-        let line = format!(r#"<Relationship Id="{id}" Type="{kind}" Target="{target}"/>"#);
+        let line = format!(
+            r#"<Relationship xmlns="{RELATIONS_NS}" Id="{id}" Type="{kind}" Target="{target}"/>"#
+        );
         let text = match self.text(&rels) {
             Ok(text) => {
                 let tree = Tree::parse(text)?;
@@ -232,6 +236,6 @@ impl Package {
 fn relationships(line: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{line}</Relationships>"#
+<Relationships xmlns="{RELATIONS_NS}">{line}</Relationships>"#
     )
 }

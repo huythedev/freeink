@@ -3,8 +3,8 @@
 //! A paragraph that was not edited keeps every byte. Of an edited one, only the letters that
 //! changed are written new.
 
-use super::{letters_of_mark, style, Atom, InkNodes, Paragraph, Source, Token};
-use crate::look::{align, copied, set_mark, Look};
+use super::{is_symbol, letters_of_mark, style, Atom, InkNodes, Paragraph, Source, Token, IN_LINE};
+use crate::look::{align, copied, no_section, set_mark, Layout, Look};
 use crate::xml::{escape, Tree};
 use crate::WordError;
 use ooxml_diff::{diff_tokens, DiffKind, DiffLimits, LimitFallback};
@@ -90,6 +90,22 @@ pub fn write(
         }
     }
     Ok(())
+}
+
+/// Paragraphs behind the last table of the text, where the file has none.
+pub fn write_new(
+    tree: &Tree,
+    now: &[Paragraph],
+    ink_xml: &dyn Fn(&str) -> Result<String, WordError>,
+) -> Result<String, WordError> {
+    let window = Window {
+        tree,
+        old: &[],
+        new: now,
+        before: None,
+        ink_xml,
+    };
+    Ok(window.write()?.loose)
 }
 
 /// A paragraph with the same text: only its ink may have changed.
@@ -210,7 +226,12 @@ impl<'a> Window<'a> {
         }
         // The comparison keeps an order, but an object may stand on the other side of a new end.
         for n in 0..new.len() {
-            if from[n].is_none() && matches!(new[n].0, Token::Object(_)) {
+            let one_piece = match new[n].0 {
+                Token::Object(_) => true,
+                Token::Letter(c) => is_symbol(c),
+                Token::End(_) => false,
+            };
+            if from[n].is_none() && one_piece {
                 let mut same = (0..old_tokens.len()).filter(|&o| old_tokens[o] == new[n]);
                 from[n] = same.find(|&o| !from.contains(&Some(o)));
             }
@@ -261,12 +282,12 @@ impl<'a> Window<'a> {
             // The source letter whose run a new one takes over: the nearest in this paragraph, but
             // a letter of a link has to come from the same link.
             let near = |i: usize, link: Option<&str>| {
-                let known = |j: usize| from[j].filter(|&o| matches!(old[o].0, Token::Letter(_)));
+                let is_text = |o: usize| matches!(old[o].0, Token::Letter(c) if !is_symbol(c));
+                let known = |j: usize| from[j].filter(|&o| is_text(o));
                 let same = |j: usize| known(j).filter(|&o| old_tokens[o].1 == link);
                 let around = || (at..i).rev().chain(i..end);
                 let there = around().find_map(same).or_else(|| match link {
-                    Some(_) => (0..old.len())
-                        .find(|&o| matches!(old[o].0, Token::Letter(_)) && old_tokens[o].1 == link),
+                    Some(_) => (0..old.len()).find(|&o| is_text(o) && old_tokens[o].1 == link),
                     None => around().find_map(known),
                 })?;
                 Some((atoms[there]?.0, was(there)))
@@ -276,7 +297,11 @@ impl<'a> Window<'a> {
                 if let (true, None, Some(s)) = (i == at, done, source) {
                     // Letters typed in front stay behind what the paragraph began with.
                     let first = old.iter().position(|(_, of, _)| *of == s);
-                    done = first.filter(|_| i < end);
+                    // A break that is in front of the next paragraph now is not one of them.
+                    let moved = self.old[s].was.starts_page && !paragraph.starts_page;
+                    done = first.filter(|_| i < end && !moved);
+                } else if i == at && done.is_none() && paragraph.starts_page {
+                    done = from[at..end].iter().copied().flatten().next();
                 }
                 if i == end {
                     // What stood at the end of a paragraph goes to the end of its last part.
@@ -338,8 +363,24 @@ impl<'a> Window<'a> {
         let was = model.map(|s| s.was.alignment);
         let (attributes, properties) = match (source, model) {
             (Some(_), Some(s)) => (tree.attributes(s.node), properties(s)),
-            (None, Some(s)) => ("", copied(&properties(s))),
+            (None, Some(s)) => {
+                let like = |has: &dyn Fn(&Layout) -> bool| {
+                    let mut all = self.old.iter().copied().chain(self.before);
+                    let found = all.find(|s| has(&s.was.layout));
+                    found.map_or(String::new(), properties)
+                };
+                let layout = &s.was.layout;
+                (
+                    "",
+                    layout.change(&copied(&properties(s)), &now.layout, like),
+                )
+            }
             _ => ("", String::new()),
+        };
+        // The end of a section goes with the last part of its paragraph.
+        let properties = match model {
+            Some(s) if s.ends_section && !now.ends_section => no_section(&properties),
+            _ => properties,
         };
         // No letters tell how a new empty paragraph looks.
         let properties = match model.filter(|_| now.tokens.is_empty()) {
@@ -402,6 +443,14 @@ impl<'a> Window<'a> {
         let xml = match token {
             Token::Letter(c) => letter(*c),
             Token::Object(value) if value.starts_with("break ") => "<w:br/>".into(),
+            Token::Object(value) if value.starts_with(IN_LINE) => {
+                return Ok(Piece {
+                    xml: (self.ink_xml)(&value[IN_LINE.len()..])?,
+                    run: None,
+                    around: &[],
+                    whole: None,
+                })
+            }
             _ => return Err(WordError::Unsupported("an object was copied")),
         };
         let base = base.and_then(|(atom, was)| Some((atom, atom.run?, was)));
