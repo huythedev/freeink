@@ -303,8 +303,10 @@ impl FreeInkApp {
         let Some(text) = self.word_text() else {
             return;
         };
-        // One undo takes a word, not everything that was typed.
-        let ends_step = text.is_selection() || letters.starts_with(char::is_whitespace);
+        // One undo takes a word, not everything that was typed. What can fail halfway is on its own.
+        let ends_step = text.is_selection()
+            || letters.starts_with(char::is_whitespace)
+            || letters.contains(['\n', '\r']);
         let only_break = letters.chars().all(|c| c == '\n');
         let next = text.next.clone();
         if let Some(word) = self.word.as_mut().filter(|_| ends_step) {

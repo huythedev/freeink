@@ -2,10 +2,10 @@
 
 use super::*;
 use crate::canvas::monkey::Random;
-use crate::state::tests::app;
+use crate::state::{tests::app, Edit};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, RawInput};
 use freeink_core::Item;
-use freeink_word::{Place, Session};
+use freeink_word::{Place, Session, WordError};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -483,6 +483,38 @@ fn typing_goes_on_between_the_same_letters_when_ink_comes_and_goes() {
 }
 
 #[test]
+fn an_edit_that_fails_halfway_leaves_the_text_as_it_was() {
+    let body = r#"<w:p><w:r><w:t>One two</w:t><w:br w:type="page"/><w:t>three</w:t></w:r></w:p>"#;
+    let path = word_file(body);
+    let mut desk = Desk::open(&path);
+    desk.app.tool = ActiveTool::Text;
+    desk.app.toast = None;
+    desk.click("body", 0, 0);
+    desk.write("x");
+    let all = |desk: &Desk| {
+        let (from, to) = desk.session().ends("body").unwrap();
+        desk.session().text(&from, &to).unwrap()
+    };
+    let before = all(&desk);
+    desk.key(Key::ArrowRight, Modifiers::SHIFT);
+    // The first line can be put there. The paragraph cannot be split for the second one.
+    desk.frame(vec![Event::Paste("a\nb".into())]);
+    assert!(desk.app.toast.is_some());
+    assert_eq!(all(&desk), before);
+    desk.write("y");
+    desk.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(all(&desk), before);
+    // One that fails at once takes nothing else with it.
+    let failed = desk
+        .app
+        .edit_word(Edit::Other, |_| Err::<(), _>(WordError::Damaged));
+    assert!(failed.is_none() && all(&desk) == before);
+    desk.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(all(&desk), before[1..]);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn keys_that_wait_are_typed_in_their_order() {
     let path = word_file(BODY);
     let mut desk = Desk::open(&path);
@@ -623,7 +655,8 @@ fn random_work_on_word_files_is_saved() {
 
 fn random_work(path: &std::path::Path, seed: u64, rounds: usize) {
     use ActiveTool::*;
-    let mut random = Random(seed * 7919);
+    let more = std::env::var("FREEINK_SEED").map_or(0, |n| n.parse().unwrap());
+    let mut random = Random((seed + more) * 7919);
     let mut app = app();
     app.import_path(path);
     if app.word.is_none() {
@@ -631,6 +664,7 @@ fn random_work(path: &std::path::Path, seed: u64, rounds: usize) {
     }
     drop(app);
     let mut desk = Desk::open(path);
+    let opened = desk.text();
     let mut log = Vec::new();
     for _ in 0..rounds {
         let what = random.next(12);
@@ -722,4 +756,11 @@ fn random_work(path: &std::path::Path, seed: u64, rounds: usize) {
     let again = Desk::open(path);
     assert_eq!(again.text(), desk.text(), "after {log:?}");
     assert_eq!(ink(&again), ink(&desk), "after {log:?}");
+    // The engine keeps 100 steps.
+    if rounds < 90 {
+        while desk.app.can_undo() {
+            desk.app.undo();
+        }
+        assert_eq!(desk.text(), opened, "undone after {log:?}");
+    }
 }

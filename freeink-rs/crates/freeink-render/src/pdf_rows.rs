@@ -124,6 +124,29 @@ impl PdfRows {
         true
     }
 
+    /// Whether these rows are a thick horizontal line, such as the border of a table: unlike the
+    /// paper, and unlike what is above and below. Stretched, it would be a black box.
+    fn is_ruler(&self, (top, bottom): (usize, usize), left: usize, right: usize) -> bool {
+        if bottom - top >= px(6) || top < 3 || bottom + 3 > self.h {
+            return false;
+        }
+        let [above, row, below] = [top - 3, top, bottom + 2].map(|y| self.row(y, left, right));
+        let mut start = 0;
+        row.chunk_by(|a, b| alike(&[*a], &[*b])).any(|piece| {
+            let dots = (start..start + piece.len()).step_by(px(4));
+            start += piece.len();
+            if piece.len() < px(20) || alike(&piece[..1], &row[..1]) {
+                return false;
+            }
+            let count = dots.len();
+            let other = |x: &usize| {
+                let same = |other: &[Rgba]| alike(&other[*x..=*x], &row[*x..=*x]);
+                !same(above) && !same(below)
+            };
+            dots.filter(other).count() * 4 >= count * 3 // sides of the table go on
+        })
+    }
+
     /// All runs from the top, at least two rows each.
     fn runs(&self, left: usize, right: usize) -> Vec<Run> {
         let mut runs = Vec::new();
@@ -133,7 +156,10 @@ impl PdfRows {
             let same = |y: &usize| alike(self.row(*y, left, right), row);
             let bottom = top + 1 + (top + 1..self.h).take_while(same).count();
             let plain = row.iter().all(|p| alike(&[*p], &row[..1]));
-            if bottom - top >= 2 && (plain || self.only_lines_cross(top, left, right)) {
+            if bottom - top >= 2
+                && (plain || self.only_lines_cross(top, left, right))
+                && !self.is_ruler((top, bottom), left, right)
+            {
                 runs.push(Run { top, bottom, plain });
             }
             top = bottom;
@@ -442,6 +468,50 @@ pub(crate) fn arrange(original: &Pixmap, parts: &[PdfPart], page: &mut Pixmap) {
             let row = shown.min(h - 1) * w * 4;
             page.data_mut()[y * w * 4 + left..y * w * 4 + right]
                 .copy_from_slice(&original.data()[row + left..row + right]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tiny_skia::{Color, Paint, Rect, Transform};
+
+    /// Black boxes on white paper: left, top, width and height in page units.
+    fn page(boxes: &[[f32; 4]]) -> PdfRows {
+        let mut picture = Pixmap::new((PAGE_W * SCALE) as u32, 2000).unwrap();
+        picture.fill(Color::WHITE);
+        let to_dots = Transform::from_scale(SCALE as f32, SCALE as f32);
+        for [x, y, w, h] in boxes {
+            let place = Rect::from_xywh(*x, *y, *w, *h).unwrap();
+            picture.fill_rect(place, &Paint::default(), to_dots, None);
+        }
+        PdfRows::new(picture)
+    }
+
+    #[test]
+    fn the_thick_border_of_a_table_is_no_place_to_cut() {
+        // Words, and a table with one word and two thick lines across.
+        let word = |y: f32| (0..8).map(move |n| [100.0 + 20.0 * n as f32, y, 9.0, 12.0]);
+        let border = [[90.0, 200.0, 600.0, 2.0], [90.0, 260.0, 600.0, 2.0]];
+        let sides = [90.0, 390.0, 688.0].map(|x| [x, 200.0, 2.0, 62.0]);
+        let mut boxes: Vec<_> = [100.0, 224.0, 300.0, 400.0]
+            .into_iter()
+            .flat_map(word)
+            .collect();
+        boxes.extend(border.iter().chain(&sides));
+        let rows = page(&boxes);
+        for y in [100.0, 201.0, 230.0, 261.0, 280.0, 310.0] {
+            let area = rows.area_at(200.0, y);
+            let lines = rows.text_lines(&area);
+            assert!(!lines.is_empty());
+            let cuts = area.breaks.iter().chain(lines.iter().map(|l| &l.cut));
+            for cut in cuts {
+                let on_it = |[_, top, _, high]: &[f32; 4]| {
+                    (f64::from(*top)..=f64::from(top + high)).contains(cut)
+                };
+                assert!(!border.iter().any(on_it), "{cut} is in a line");
+            }
         }
     }
 }

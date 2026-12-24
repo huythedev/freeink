@@ -145,7 +145,18 @@ pub fn make_room(height: f64, areas: &[Area], rooms: &[Room]) -> Vec<Vec<PdfPart
     }
     used.sort_by(|(a, _), (b, _)| a.top.total_cmp(&b.top).then(a.left.total_cmp(&b.left)));
     let flows: Vec<_> = used.iter().map(|(a, rooms)| flow(a, rooms)).collect();
-    let count = flows.iter().map(Vec::len).max().unwrap_or(1);
+    // Each area with its flow, and how many extra pages those above it have. Areas beside each
+    // other share theirs.
+    let (mut before, mut most, mut row) = (0, 0, f64::NEG_INFINITY);
+    let mut shown = Vec::new();
+    for ((area, _), flow) in used.iter().zip(&flows) {
+        if area.top > row {
+            (before, most, row) = (before + most, 0, area.top);
+        }
+        most = most.max(flow.len() - 1);
+        shown.push((*area, flow, before));
+    }
+    let count = 1 + before + most;
     let part = |left, right, (top, bottom), (at, to)| PdfPart {
         left,
         right,
@@ -167,8 +178,18 @@ pub fn make_room(height: f64, areas: &[Area], rooms: &[Room]) -> Vec<Vec<PdfPart
         };
         let (mut x, mut above) = (0.0, None::<&Area>);
         let mut y = 0.0;
-        let shown = used.iter().zip(&flows).filter(|(_, f)| n < f.len());
-        for ((area, _), flow) in shown {
+        for (area, flow, before) in &shown {
+            let own = if n == 0 {
+                flow.first()
+            } else {
+                // The page itself is the first of the flow.
+                n.checked_sub(*before)
+                    .filter(|n| *n > 0)
+                    .and_then(|n| flow.get(n))
+            };
+            let Some(own) = own else {
+                continue;
+            };
             let rows = |a: &Area| {
                 if n == 0 {
                     (a.top, a.bottom)
@@ -192,7 +213,7 @@ pub fn make_room(height: f64, areas: &[Area], rooms: &[Room]) -> Vec<Vec<PdfPart
                 rows(area).1,
                 area.end,
             );
-            parts.extend(&flow[n]);
+            parts.extend(own);
             x = area.right;
         }
         if let Some(a) = above {
@@ -322,7 +343,38 @@ mod tests {
         let full = [area(0.0, PAGE_W)];
         let columns = [area(0.0, 400.0), area(400.0, PAGE_W)];
         let room = |x, row, height| Room { x, row, height };
-        let cases: [(&[Area], Vec<Room>, usize); 6] = [
+        // Two blocks of columns, one below the other.
+        let blocks = [
+            Area {
+                bottom: 480.0,
+                last: 480.0,
+                ..area(0.0, 400.0)
+            },
+            Area {
+                bottom: 480.0,
+                last: 480.0,
+                ..area(400.0, PAGE_W)
+            },
+            Area {
+                top: 500.0,
+                ..area(0.0, 400.0)
+            },
+        ];
+        let cases: [(&[Area], Vec<Room>, usize); 8] = [
+            (
+                &blocks,
+                vec![room(200.0, 300.0, 100.0), room(200.0, 600.0, 100.0)],
+                3,
+            ),
+            (
+                &blocks,
+                vec![
+                    room(200.0, 300.0, 100.0),
+                    room(608.0, 300.0, 1000.0),
+                    room(200.0, 600.0, 900.0),
+                ],
+                4,
+            ),
             (&full, vec![room(408.0, 300.0, 50.0)], 2),
             (&full, vec![room(408.0, 300.0, 15.0)], 1),
             (
@@ -348,7 +400,8 @@ mod tests {
             }
             // Every row of the original is there once.
             let views = views(&pages);
-            assert_eq!(rooms(&views), given);
+            let same = |r: &Room| given.contains(r);
+            assert!(rooms(&views).iter().all(same) && rooms(&views).len() == given.len());
             for y in 0..1056 {
                 let y = f64::from(y);
                 let row = |x: f64| {

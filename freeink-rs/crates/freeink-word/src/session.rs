@@ -235,6 +235,19 @@ impl Session {
         self.undo.add_undo_barrier();
     }
 
+    /// Another number after every change, for `take_back`.
+    pub fn revision(&self) -> u64 {
+        self.doc().stories_changed_since(u64::MAX).0
+    }
+
+    /// Takes back what an edit did that failed halfway. It must have begun its own step. Without
+    /// any change since `revision` there is none, and the one before stays.
+    pub fn take_back(&self, revision: u64) {
+        if self.revision() != revision {
+            self.undo();
+        }
+    }
+
     pub fn can_undo(&self) -> bool {
         self.undo.can_undo()
     }

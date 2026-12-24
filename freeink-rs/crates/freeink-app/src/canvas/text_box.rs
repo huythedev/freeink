@@ -3,7 +3,7 @@
 
 use crate::state::{new_id, ActiveTool, FreeInkApp, TextEditSession};
 use egui::text_edit::TextEditState;
-use egui::{Color32, Event, Id, Key, Rect, TextEdit, Vec2};
+use egui::{Color32, Event, Id, ImeEvent, Key, Rect, TextEdit, Vec2};
 use freeink_core::{parse_rgba8, Item, PageTemplate, PAGE_W};
 
 /// Between the edge of the box and its letters.
@@ -86,8 +86,18 @@ impl FreeInkApp {
             return;
         }
         let mut pressed = Vec::new();
+        let mut typed = false;
         ui.input_mut(|i| {
             i.events.retain(|event| {
+                // What comes behind a letter is for the text, also in the same frame.
+                typed |= match event {
+                    Event::Text(text)
+                    | Event::Paste(text)
+                    | Event::Ime(ImeEvent::Preedit(text) | ImeEvent::Commit(text)) => {
+                        !text.is_empty()
+                    }
+                    _ => false,
+                };
                 let Event::Key {
                     key,
                     pressed: true,
@@ -102,10 +112,11 @@ impl FreeInkApp {
                     key,
                     Key::Enter | Key::Backspace | Key::ArrowUp | Key::ArrowDown
                 );
-                if undo || ours && modifiers.is_none() {
+                let taken = !typed && (undo || ours && modifiers.is_none());
+                if taken {
                     pressed.push((*key, modifiers.shift));
                 }
-                !(undo || ours && modifiers.is_none())
+                !taken
             });
         });
         for (key, shift) in pressed {
@@ -552,6 +563,32 @@ mod tests {
         window.click(pos2(rect.left() + 20., rect.bottom() - 10.));
         assert_eq!(window.app.current_page_idx, 0);
         assert_eq!(window.typed().lines().count(), 20);
+    }
+
+    /// Programs for Vietnamese take the last letter back and type another one. After a slow frame
+    /// all of that comes at once.
+    #[test]
+    fn a_letter_that_gets_its_accent_at_once_takes_no_room_away() {
+        let mut app = app();
+        crate::state::open_exam(&mut app);
+        let mut window = Window::new(app);
+        window.app.open_text_box(&window.ctx.clone(), 300.0, 212.0);
+        window.press(Key::Enter, Modifiers::NONE);
+        window.press(Key::Enter, Modifiers::NONE);
+        let before = window.app.current_page().pdf.clone();
+        window.show(vec![
+            Event::Text("d".into()),
+            Event::Key {
+                key: Key::Backspace,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+            Event::Text("đ".into()),
+        ]);
+        assert_eq!(window.typed(), "đ");
+        assert!(window.app.current_page().pdf == before);
     }
 
     #[test]

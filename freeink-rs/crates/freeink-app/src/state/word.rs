@@ -176,11 +176,18 @@ impl FreeInkApp {
         }
         word.last_edit = Some(kind);
         let session = &mut word.session;
+        let before = session.revision();
         let done = guarded(|| {
             let done = change(session)?;
             session.layout()?;
             Ok(done)
         });
+        if done.is_err() {
+            let _ = guarded(|| {
+                session.take_back(before);
+                Ok(())
+            });
+        }
         self.touch_word();
         self.show_word_change(done)
     }
@@ -189,7 +196,6 @@ impl FreeInkApp {
     fn show_word_change<T>(&mut self, done: Result<T, WordError>) -> Option<T> {
         let word = self.word.as_mut()?;
         if done.is_err() {
-            // Nothing half done may stay.
             word.last_edit = None;
             let session = &mut word.session;
             let _ = guarded(|| session.layout());
@@ -398,6 +404,30 @@ mod tests {
         for file in [path, single, all] {
             std::fs::remove_file(file).unwrap();
         }
+    }
+
+    #[test]
+    fn the_picture_of_a_page_that_is_gone_can_come_while_ink_waits() {
+        let path = word_file(
+            r#"<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/><w:t>two</w:t></w:r></w:p>"#,
+        );
+        let mut app = app();
+        app.import_path(&path);
+        assert_eq!(app.current_note().pages.len(), 2);
+        app.edit_word(Edit::Other, |session| {
+            let (start, end) = session.ends("body")?;
+            session.delete(&start, &end)
+        })
+        .unwrap();
+        app.current_page_idx = 0;
+        let item: Item = serde_json::from_str(
+            r##"{"kind":"stroke","color":"#000000","width":3,"points":[[5,5,0.2],[60,12,0.9]]}"##,
+        )
+        .unwrap();
+        app.add_word_ink(Arc::new(item));
+        let word = app.word.as_ref().unwrap();
+        assert_eq!((word.drawn(0).len(), word.drawn(1).len()), (1, 0));
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

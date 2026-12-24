@@ -269,7 +269,10 @@ fn random_room(path: &std::path::Path) {
     note.pages.truncate(3);
     let before = note.pages.clone();
     app.add_note(note);
-    let mut seed = name.bytes().map(u64::from).sum::<u64>();
+    let more = std::env::var("FREEINK_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok());
+    let mut seed = name.bytes().map(u64::from).sum::<u64>() + more.unwrap_or(0);
     let mut random = |end: f64| {
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (seed >> 40) as f64 / (1u64 << 24) as f64 * end

@@ -189,3 +189,27 @@ fn ink_in_line_with_the_text_keeps_its_place() {
     let places = ["before", "contentPart", " after"].map(|w| saved.find(w).unwrap());
     assert!(places.is_sorted(), "{places:?} {saved}");
 }
+
+#[test]
+fn equations_stay_when_room_is_made_beside_them() {
+    let math = r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>x</m:t></m:r></m:den></m:f></m:oMath>"#;
+    let math_type = r#"<w:r><w:object><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="s1" style="width:72pt;height:18pt"/><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" Type="Embed" ProgID="Equation.DSMT4" ShapeID="s1" DrawAspect="Content" ObjectID="_1"/></w:object></w:r>"#;
+    for equation in [math, math_type] {
+        let question = text("Solve ") + equation;
+        for content in [question.clone(), question + &text(" now")] {
+            let lines = paragraph("", &content) + &paragraph("", &text("Next"));
+            for at in [0, 3, 6, 7] {
+                let saved = edited(&lines, |s| {
+                    enter(s, (0, at), 2);
+                    s.insert_text(&place(s, "body", 1, 0), "x = 1").unwrap();
+                });
+                // The run around it may be shared with the text.
+                let bare = equation
+                    .trim_start_matches("<w:r>")
+                    .trim_end_matches("</w:r>");
+                assert_eq!(saved.matches(bare).count(), 1, "{at} {saved}");
+                assert!(saved.contains("x = 1") && saved.contains("Next"), "{saved}");
+            }
+        }
+    }
+}

@@ -207,8 +207,10 @@ impl WordDoc {
     }
 
     /// The lines of a page that the document does not have yet.
-    fn drawn(&self, page: usize) -> Vec<Arc<Item>> {
-        if self.ink_due.is_none() || !self.is_changed(page) {
+    pub(super) fn drawn(&self, page: usize) -> Vec<Arc<Item>> {
+        // The picture of a page can come when an edit took the page away.
+        let is_gone = page >= self.known.len();
+        if self.ink_due.is_none() || is_gone || !self.is_changed(page) {
             return Vec::new();
         }
         self.note.pages[page].items[self.known[page].len()..].to_vec()
@@ -253,11 +255,12 @@ impl FreeInkApp {
         let places = |w: &WordDoc| w.text.as_ref().map_or(Vec::new(), WordText::places);
         let at = |p: &Place| word.session.letters_before(p).ok();
         let before: Vec<_> = places(word).iter().map(at).collect();
+        let before_ink = word.session.revision();
         let done = guarded(|| word.write_ink(drawn));
         if done.is_err() {
             let session = &mut word.session;
             let _ = guarded(|| {
-                session.undo();
+                session.take_back(before_ink);
                 Ok(())
             });
         }

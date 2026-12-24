@@ -28,13 +28,13 @@ pub fn look(name: Option<String>, set: Option<Printer>, wide: bool) -> Found {
             ..read(&name, ask_driver(&name, None, false)?.unwrap_or_default())?
         },
     };
-    let driver = ask_driver(&name, Some(&with_choices(&set)), false)?;
+    let driver = ask_driver(&name, Some(&with_choices(&set)?), false)?;
     read(&name, driver.unwrap_or_default()).map(|printer| (names, printer))
 }
 
 /// The window of the driver, with everything that it knows.
 pub fn settings(printer: &mut Printer) -> Result<(), String> {
-    if let Some(driver) = ask_driver(&printer.name, Some(&with_choices(printer)), true)? {
+    if let Some(driver) = ask_driver(&printer.name, Some(&with_choices(printer)?), true)? {
         *printer = read(&printer.name, driver)?;
     }
     Ok(())
@@ -87,7 +87,9 @@ fn ask_driver(name: &str, set: Option<&[u64]>, window: bool) -> Result<Option<Ve
         if size <= 0 {
             return Err(Error::from_win32().message());
         }
-        let mut driver = vec![0_u64; size as usize / 8 + 1];
+        // Old drivers may write less than today's DEVMODEW.
+        let size = (size as usize).max(size_of::<DEVMODEW>());
+        let mut driver = vec![0_u64; size / 8 + 1];
         let mut mode = DM_OUT_BUFFER.0;
         if set.is_some() {
             mode |= DM_IN_BUFFER.0;
@@ -105,11 +107,19 @@ fn ask_driver(name: &str, set: Option<&[u64]>, window: bool) -> Result<Option<Ve
     }
 }
 
+/// The settings that a driver wrote.
+fn mode_of(driver: &mut [u64]) -> Result<&mut DEVMODEW, String> {
+    if size_of_val(driver) < size_of::<DEVMODEW>() {
+        return Err("No printer is set up".into());
+    }
+    // SAFETY: it is large enough, and any numbers make a DEVMODEW.
+    Ok(unsafe { &mut *driver.as_mut_ptr().cast::<DEVMODEW>() })
+}
+
 /// The settings for the driver, with the choices of the print window in them.
-fn with_choices(printer: &Printer) -> Vec<u64> {
+fn with_choices(printer: &Printer) -> Result<Vec<u64>, String> {
     let mut driver = printer.driver.clone();
-    // SAFETY: the driver wrote a whole DEVMODEW here.
-    let mode = unsafe { &mut *driver.as_mut_ptr().cast::<DEVMODEW>() };
+    let mode = mode_of(&mut driver)?;
     let sheet = unsafe { &mut mode.Anonymous1.Anonymous1 };
     sheet.dmOrientation = if printer.wide {
         DMORIENT_LANDSCAPE as i16
@@ -145,14 +155,12 @@ fn with_choices(printer: &Printer) -> Vec<u64> {
         };
         mode.dmFields |= DM_DUPLEX;
     }
-    driver
+    Ok(driver)
 }
 
 /// What a printer can do and is set to.
-fn read(name: &str, driver: Vec<u64>) -> Result<Printer, String> {
-    if driver.len() * 8 < size_of::<DEVMODEW>() {
-        return Err("No printer is set up".into());
-    }
+fn read(name: &str, mut driver: Vec<u64>) -> Result<Printer, String> {
+    let settings = *mode_of(&mut driver)?;
     let device = HSTRING::from(name);
     let mode = driver.as_ptr().cast::<DEVMODEW>();
     let ask = |what, answer: PWSTR| unsafe {
@@ -174,8 +182,8 @@ fn read(name: &str, driver: Vec<u64>) -> Result<Printer, String> {
     }
     let device = Job(device);
     let size = |what| unsafe { GetDeviceCaps(device.0, what) } as f32;
-    // SAFETY: the driver wrote a whole DEVMODEW here.
-    let (mode, sheet) = unsafe { (&*mode, &(*mode).Anonymous1.Anonymous1) };
+    // SAFETY: these are plain numbers.
+    let (mode, sheet) = unsafe { (&settings, &settings.Anonymous1.Anonymous1) };
     let max_copies = can(DC_COPIES).clamp(1, 999) as u16;
     let can_color = can(DC_COLORDEVICE) != 0;
     let can_duplex = can(DC_DUPLEX) == 1;
@@ -222,7 +230,7 @@ pub fn start(printer: &Printer, title: &str) -> Result<Option<Job>, String> {
 }
 
 fn start_into(printer: &Printer, title: &str, file: Option<&str>) -> Result<Option<Job>, String> {
-    let driver = with_choices(printer);
+    let driver = with_choices(printer)?;
     let name = HSTRING::from(&printer.name);
     let device = unsafe { CreateDCW(w!("WINSPOOL"), &name, None, Some(driver.as_ptr().cast())) };
     if device.is_invalid() {
