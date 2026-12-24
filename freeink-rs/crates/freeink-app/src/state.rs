@@ -173,6 +173,8 @@ pub struct FreeInkApp {
     pub rename_modal: RenameModalState,
     pub password_modal: PasswordModal,
     pub show_shortcuts: bool,
+    /// The step of the tour that is shown.
+    pub tour: Option<usize>,
     pub printing: Option<crate::print::Printing>,
     /// Ids of notes with changes not yet in the database.
     pub unsaved: HashSet<String>,
@@ -265,6 +267,7 @@ impl FreeInkApp {
             || !self.password_modal.files.is_empty()
             || self.export_modal.open
             || self.show_shortcuts
+            || self.tour.is_some()
             || self.backup.dialog_open
     }
 
@@ -419,6 +422,7 @@ impl FreeInkApp {
                 title: String::new(),
             },
             show_shortcuts: false,
+            tour: None,
             printing: None,
             unsaved: HashSet::new(),
             unsaved_since: None,

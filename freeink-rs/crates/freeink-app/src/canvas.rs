@@ -1,4 +1,5 @@
 use crate::state::{handles, is_selected, ActiveTool, FreeInkApp, PAGE_MARGIN};
+use crate::ui::tour::mark;
 use crate::ui::{bar, divider, draw_lines, icon_button, menu_arrow, menu_title, FOOT_HEIGHT};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use freeink_core::{parse_rgba8, BoxRect, Page, ResizeHandle, ShapeKind};
@@ -156,6 +157,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
         .exact_height(FOOT_HEIGHT)
         .frame(bar(ctx))
         .show(ctx, |ui| {
+            mark(ui, "Pages", ui.max_rect());
             ui.horizontal_centered(|ui| {
                 let compact = ui.available_width() < 630.;
                 if compact {
@@ -249,6 +251,7 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let avail = ui.available_rect_before_wrap();
             app.view_size = avail.size();
+            mark(ui, "Page", avail);
             if fit {
                 let (width, height) = app.page_size(app.current_page_idx);
                 app.set_zoom(

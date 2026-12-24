@@ -15,6 +15,7 @@ pub fn draw_sidebar(app: &mut FreeInkApp, ctx: &egui::Context) {
         .width_range(232.0..=(ctx.screen_rect().width() - 500.).clamp(232., 380.))
         .frame(egui::Frame::NONE.fill(fill))
         .show(ctx, |ui| {
+            crate::ui::tour::mark(ui, "Notes", ui.max_rect());
             egui::TopBottomPanel::top("sidebar_head")
                 .exact_height(HEAD_HEIGHT)
                 .frame(bar(ctx))
@@ -50,6 +51,14 @@ fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.show_shortcuts = true;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let tour = icon_button(ui, true, app.t("Feature tour"), |p, c, stroke| {
+                p.circle_stroke(c, 8.5, stroke);
+                let middle = egui::Align2::CENTER_CENTER;
+                p.text(c, middle, "?", bold(13.), stroke.color);
+            });
+            if tour.clicked() {
+                app.tour = Some(0);
+            }
             let dark = ui.visuals().dark_mode;
             let name = app.t(if dark { "Light mode" } else { "Dark mode" });
             let theme = icon_button(ui, true, name, |p, c, stroke| {

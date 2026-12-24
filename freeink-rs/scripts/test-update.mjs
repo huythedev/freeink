@@ -214,7 +214,11 @@ async function native([older,newer]){
   powershell(`(Get-Process -Id ${app.pid}).CloseMainWindow()`);
   await until('the app closes',()=>ended,30);
   await until('the newer app is in place',()=>sha(program)===sha(newer),60);
+  // The first start of a version tells Windows to draw its icon, or shortcuts would keep the old one.
+  const icons="'HKCU:\\Software\\Classes\\FreeInk.Native'";
+  powershell(`Set-ItemProperty ${icons} IconsOf 0.0.1`);
   const again=spawn(program,[],{stdio:'inherit',env});let stopped=false;again.once('exit',()=>stopped=true);
+  await until('Windows is told about the icon',()=>/\d/.test(powershell(`(Get-ItemProperty ${icons}).IconsOf`).stdout.replace('0.0.1','')),30);
   await wait(6000);assert(!stopped,'the updated app runs');picture('8-native-updated');
   const kept=program+'.bak';assert(!fs.existsSync(kept),'the older app is not needed any more');
   again.kill();await until('the updated app ends',()=>stopped,30);

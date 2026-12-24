@@ -1,4 +1,5 @@
 use crate::state::{ActiveTool, FreeInkApp, PALETTE};
+use crate::ui::tour::mark;
 use crate::ui::{bar, chevron, divider, field};
 use egui::{vec2, Align2, Button, Color32, FontId, Pos2, Sense, Stroke, Ui};
 use freeink_core::{hsv_to_hex, parse_rgba8, tr, ShapeKind};
@@ -25,12 +26,14 @@ pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
                 ui.add_space(8.);
                 ui.spacing_mut().item_spacing.y = 6.;
                 ui.horizontal(|ui| tools(app, ui, false));
-                ui.horizontal(|ui| ink_controls(app, ui));
+                let ink = ui.horizontal(|ui| ink_controls(app, ui));
+                mark(ui, "Colors", ink.response.rect);
             } else {
                 ui.horizontal_centered(|ui| {
                     ui.scope(|ui| tools(app, ui, labels));
                     divider(ui);
-                    ink_controls(app, ui);
+                    let ink = ui.scope(|ui| ink_controls(app, ui));
+                    mark(ui, "Colors", ink.response.rect);
                 });
             }
         });
@@ -154,7 +157,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         (Some(Shape), "Shapes", "S"),
         (Some(Text), "Text", "T"),
         (Some(Hand), "Pan", "V"),
-        (None, "Ruler", ""),
+        (None, "Ruler", "R"),
     ] {
         let label = app.t(name);
         let width = if labels {
@@ -238,6 +241,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         } else {
             ui.visuals().text_color()
         };
+        mark(ui, name, resp.rect);
         let center = resp.rect.center();
         let origin = center - vec2(12., if labels { 21. } else { 12. });
         tool_icon(ui.painter(), origin, tool, color);
@@ -267,11 +271,7 @@ fn tools(app: &mut FreeInkApp, ui: &mut Ui, labels: bool) {
         resp.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name)
         });
-        resp.on_hover_text(if shortcut.is_empty() {
-            name
-        } else {
-            format!("{name}   {shortcut}")
-        });
+        resp.on_hover_text(format!("{name}   {shortcut}"));
     }
 }
 

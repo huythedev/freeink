@@ -10,6 +10,8 @@ Hướng dẫn cho **FreeInk 1.8.0**. Trên Mac, dùng `Cmd` (⌘) thay cho `Ctr
 
 **Lần đầu sử dụng** — Trên Windows 10/11 x64, tải và chạy bộ cài có đuôi `-setup.exe`. Bộ cài không cần quyền quản trị viên. Muốn chạy thẳng mà không cài, dùng tệp có đuôi `-rust-windows-x64.exe`. Trên Mac dùng chip Apple, cài tệp `.pkg`. Các tệp hiện chưa ký số. Nếu đã có ghi chú ở bản cũ, hãy [xem cách chuyển ghi chú](https://huythedev.com/freeink/upgrade.html?lang=vi) trước.
 
+**Giới thiệu tính năng** — Bấm nút **?** ở góc dưới bên trái, hoặc **•••** ▸ **Giới thiệu tính năng**. FreeInk lần lượt làm sáng từng phần của cửa sổ và cho biết phần đó dùng để làm gì. Bấm **Tiếp** hoặc `Enter` để đi tiếp, `Esc` để dừng.
+
 ### 1. Ghi chú và trang
 
 - **+ Ghi chú mới** (`Ctrl + N`): đặt tên và chọn mẫu giấy.
@@ -76,6 +78,7 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 | Bút mực / Bút chì / Đánh dấu | `P` hoặc `B` / `K` / `H` |
 | Tẩy / Tẩy từng phần | `E` / `Shift + E` |
 | Khoanh chọn / Hình dạng / Văn bản / Di chuyển | `L` / `S` / `T` / `V` |
+| Bật / tắt thước | `R` |
 | Nét mảnh hơn / dày hơn | `[` / `]` |
 | Kéo trang | Giữ `Space` |
 | Phóng to / Thu nhỏ / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
@@ -86,6 +89,10 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 | Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Shift + Z` |
 | Chọn tất cả / Nhân bản / Xóa | `Ctrl + A` / `Ctrl + D` / `Delete` |
 | Sao chép / Cắt / Dán | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
+| Bỏ chọn | `Esc` |
+| Chừa chỗ trống trong PDF / Bớt lại (công cụ Văn bản) | `Enter` / `Backspace` |
+| Đậm / Nghiêng / Gạch chân trong tệp Word | `Ctrl + B` / `Ctrl + I` / `Ctrl + U` |
+| Nhập xong văn bản | `Ctrl + Enter` |
 | Ghi chú mới | `Ctrl + N` |
 
 ## English
@@ -93,6 +100,8 @@ Nếu đang dùng FreeInk cho Windows 1.0.1 trở về trước, bấm **Cập n
 This guide covers **FreeInk 1.8.0**. On a Mac, use `Cmd` (⌘) instead of `Ctrl`.
 
 **First launch** — On Windows 10/11 x64, run the installer ending in `-setup.exe`. It needs no administrator rights. To use FreeInk without installing it, open the file ending in `-rust-windows-x64.exe`. On a Mac with Apple silicon, install the `.pkg`. The files are currently unsigned. If you already have notes in an older app, [check the upgrade instructions](https://huythedev.com/freeink/upgrade.html?lang=en) first.
+
+**Feature tour** — Press **?** at the lower left, or **•••** ▸ **Feature tour**. FreeInk lights up one part of the window after the other and tells what it does. Press **Next** or `Enter` to go on and `Esc` to stop.
 
 ### 1. Notes and pages
 
@@ -160,6 +169,7 @@ On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an
 | Pen / Pencil / Highlighter | `P` or `B` / `K` / `H` |
 | Eraser / Pixel eraser | `E` / `Shift + E` |
 | Lasso / Shapes / Text / Pan | `L` / `S` / `T` / `V` |
+| Ruler on / off | `R` |
 | Thinner / Thicker | `[` / `]` |
 | Drag the page | Hold `Space` |
 | Zoom in / Zoom out / 100% | `Ctrl + +` / `Ctrl + −` / `Ctrl + 0` |
@@ -170,4 +180,8 @@ On Windows with FreeInk 1.0.1 or earlier, use **Updates** in the old app. For an
 | Undo / Redo | `Ctrl + Z` / `Ctrl + Shift + Z` |
 | Select all / Duplicate / Delete | `Ctrl + A` / `Ctrl + D` / `Delete` |
 | Copy / Cut / Paste | `Ctrl + C` / `Ctrl + X` / `Ctrl + V` |
+| Deselect | `Esc` |
+| Leave room in a PDF / Take it back (Text tool) | `Enter` / `Backspace` |
+| Bold / Italic / Underline in a Word file | `Ctrl + B` / `Ctrl + I` / `Ctrl + U` |
+| Finish typing | `Ctrl + Enter` |
 | New note | `Ctrl + N` |

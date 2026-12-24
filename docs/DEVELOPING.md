@@ -42,11 +42,11 @@ Inside `freeink-app/src`:
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
 | `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes`, `word` for the Word file of a note |
-| `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows |
+| `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up |
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `text_box.rs` the box for typing, `word_text.rs` the caret in a Word file |
 | `print.rs`, `print_preview.rs` | Printing, and the print window of Windows |
 | `updater.rs`, `updater/` | Finding and downloading a new version; `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start |
-| `file_type.rs`, `instance.rs` | `.freeink` files in Explorer, and one running app at a time |
+| `file_type.rs`, `instance.rs` | `.freeink` files and the icon in Explorer, and one running app at a time |
 
 ## Keep it tidy
 

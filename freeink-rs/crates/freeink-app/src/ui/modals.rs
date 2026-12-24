@@ -44,6 +44,58 @@ fn title_input(ui: &mut egui::Ui, title: &mut String, hint: String, secret: bool
     enter
 }
 
+type Keys = &'static [(&'static str, &'static str)];
+const SHORTCUTS: &[(&str, Keys)] = &[
+    (
+        "Tools",
+        &[
+            ("P / K / H", "Pen / Pencil / Highlighter"),
+            ("E / Shift+E", "Eraser / Pixel eraser"),
+            ("L / S / T / V", "Lasso / Shapes / Text / Pan"),
+            ("R", "Ruler: draw straight lines"),
+            ("[ / ]", "Thinner / Thicker"),
+        ],
+    ),
+    (
+        "Page",
+        &[
+            ("Space", "Pan canvas"),
+            ("Page Up / Page Down", "Previous page / Next page"),
+            ("Home / End", "First page / Last page"),
+            ("Ctrl + + / − / 0", "Zoom in / Zoom out / 100%"),
+        ],
+    ),
+    (
+        "Edit",
+        &[
+            ("Ctrl + Z / Ctrl + Shift + Z", "Undo / Redo"),
+            ("Ctrl + A / Ctrl + D", "Select all / Duplicate"),
+            ("Ctrl + C / X / V", "Copy / Cut / Paste"),
+            ("Delete", "Delete selection"),
+            ("Esc", "Deselect"),
+        ],
+    ),
+    (
+        "Text tool",
+        &[
+            ("Enter / Backspace", "Leave room in a PDF / Take it back"),
+            ("Ctrl + B / I / U", "Bold / Italic / Underline (Word)"),
+            ("Ctrl + Enter", "Finish typing"),
+        ],
+    ),
+    (
+        "Files",
+        &[
+            ("Ctrl + N", "New note"),
+            ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
+            ("Ctrl + S", "Save / sync linked .freeink"),
+            ("Ctrl + Shift + S", "Save as .freeink"),
+            ("Ctrl + E", "Export dialog"),
+            ("Ctrl + P", "Print"),
+        ],
+    ),
+];
+
 /// The rows of the export dialog: a name, then its choices.
 fn export_options(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let lang = app.lang;
@@ -371,38 +423,23 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
 
     // Shortcuts Modal
     if app.show_shortcuts {
-        let close = dialog(ctx, app.t("Keyboard shortcuts"), 420., |ui| {
+        let close = dialog(ctx, app.t("Keyboard shortcuts"), 460., |ui| {
             let height = (ctx.screen_rect().height() - 170.).max(120.);
             let list = egui::ScrollArea::vertical().max_height(height);
             list.show(ui, |ui| {
                 egui::Grid::new("shortcuts_grid")
-                    .min_row_height(23.)
-                    .spacing([18.0, 6.0])
+                    .min_row_height(19.)
+                    .spacing([18.0, 4.0])
                     .show(ui, |ui| {
-                        for (k, d) in [
-                            ("P / K / H", "Pen / Pencil / Highlighter"),
-                            ("E / Shift+E", "Eraser / Pixel eraser"),
-                            ("L / S / T / V", "Lasso / Shapes / Text / Pan"),
-                            ("[ / ]", "Thinner / Thicker"),
-                            ("Space", "Pan canvas"),
-                            ("Ctrl + + / − / 0", "Zoom in / Zoom out / 100%"),
-                            ("Page Up / Page Down", "Previous page / Next page"),
-                            ("Home / End", "First page / Last page"),
-                            ("Ctrl + S", "Save / sync linked .freeink"),
-                            ("Ctrl + Shift + S", "Save as .freeink"),
-                            ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
-                            ("Ctrl + E", "Export dialog"),
-                            ("Ctrl + P", "Print"),
-                            ("Ctrl + Z / Ctrl + Shift + Z", "Undo / Redo"),
-                            ("Ctrl + A / Ctrl + D", "Select all / Duplicate"),
-                            ("Ctrl + C / X / V", "Copy / Cut / Paste"),
-                            ("Ctrl + Enter", "Finish typing"),
-                            ("Ctrl + N", "New note"),
-                            ("Delete", "Delete selection"),
-                        ] {
-                            ui.colored_label(muted(ui), k.replace("Ctrl", crate::ui::topbar::MOD));
-                            ui.label(app.t(d));
+                        for (group, keys) in SHORTCUTS {
+                            ui.label(RichText::new(app.t(group)).font(crate::ui::bold(14.)));
                             ui.end_row();
+                            for (k, d) in *keys {
+                                let k = k.replace("Ctrl", crate::ui::topbar::MOD);
+                                ui.colored_label(muted(ui), k);
+                                ui.label(app.t(d));
+                                ui.end_row();
+                            }
                         }
                     });
             });

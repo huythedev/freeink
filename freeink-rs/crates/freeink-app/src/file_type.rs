@@ -9,6 +9,8 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
+/// Under our own key, which the uninstaller deletes.
+const ICONS_OF: &str = r"Software\Classes\FreeInk.Native";
 const KIND: &str = "FreeInk.Native";
 const PDF_PROGRAMS: &str = r"Software\Classes\.pdf\OpenWithProgids";
 /// Written by `installer/windows.iss`.
@@ -104,7 +106,23 @@ pub fn register(program: &Path) -> Result<()> {
     write_class(&command_key, &command)?;
     write_class(".freeink", KIND)?;
     write(PDF_PROGRAMS, KIND, "")?;
+    tell_explorer();
+    Ok(())
+}
+
+/// An update replaces the program where it is. Windows would go on showing the old icon on
+/// shortcuts until it is told, so the first start of every version tells it. A notice about the
+/// changed file alone, or a new Explorer, does not help.
+pub fn refresh_icons() -> Result<()> {
+    let version = env!("CARGO_PKG_VERSION");
+    if read(HKEY_CURRENT_USER, ICONS_OF, "IconsOf").as_deref() != Some(version) {
+        write(ICONS_OF, "IconsOf", version)?;
+        tell_explorer();
+    }
+    Ok(())
+}
+
+fn tell_explorer() {
     // SAFETY: this event takes no data.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
-    Ok(())
 }

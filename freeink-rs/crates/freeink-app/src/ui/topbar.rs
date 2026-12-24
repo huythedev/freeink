@@ -1,4 +1,5 @@
 use crate::state::{doc_stem, FreeInkApp};
+use crate::ui::tour::mark;
 use crate::ui::{
     bar, checkbox, choices, divider, draw_lines, icon_button, menu_arrow, menu_title, muted,
     primary, right_menu, HEAD_HEIGHT,
@@ -28,16 +29,16 @@ pub fn logo(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     ui.image((logo.id(), vec2(32., 32.)));
 }
 
-pub fn sidebar_button(app: &mut FreeInkApp, ui: &mut egui::Ui) {
-    let clicked = icon_button(ui, true, app.t("My notes"), |p, c, stroke| {
+pub fn sidebar_button(app: &mut FreeInkApp, ui: &mut egui::Ui) -> egui::Rect {
+    let button = icon_button(ui, true, app.t("My notes"), |p, c, stroke| {
         let icon = egui::Rect::from_center_size(c, vec2(18., 16.));
         p.rect_stroke(icon, 3., stroke, egui::StrokeKind::Middle);
         p.vline(icon.left() + 6., icon.y_range(), stroke);
-    })
-    .clicked();
-    if clicked {
+    });
+    if button.clicked() {
         app.sidebar_open = !app.sidebar_open;
     }
+    button.rect
 }
 
 pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
@@ -49,13 +50,13 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
                 let wide = ui.available_width() >= 780.;
                 if !app.sidebar_open {
                     logo(app, ui);
-                    sidebar_button(app, ui);
+                    let first = sidebar_button(app, ui);
                     let plus: &[&[[f32; 2]]] = &[&[[-6., 0.], [6., 0.]], &[[0., -6.], [0., 6.]]];
-                    if icon_button(ui, true, app.t("New note"), |p, c, s| {
+                    let new = icon_button(ui, true, app.t("New note"), |p, c, s| {
                         draw_lines(p, c, s, plus)
-                    })
-                    .clicked()
-                    {
+                    });
+                    mark(ui, "Notes", first.union(new.rect));
+                    if new.clicked() {
                         app.new_note_modal.title.clear();
                         app.new_note_modal.open = true;
                     }
@@ -147,18 +148,14 @@ pub fn draw_topbar(app: &mut FreeInkApp, ctx: &egui::Context) {
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     options_menu(app, ui);
-                    if ui
-                        .add_enabled(app.word.is_none(), primary(app.t("Export")))
-                        .on_hover_text(format!("{MOD}+E"))
-                        .clicked()
-                    {
+                    let export = ui.add_enabled(app.word.is_none(), primary(app.t("Export")));
+                    mark(ui, "Export", export.rect);
+                    if export.on_hover_text(format!("{MOD}+E")).clicked() {
                         app.open_export_modal();
                     }
-                    if ui
-                        .button(app.t("Import"))
-                        .on_hover_text(format!("{MOD}+O"))
-                        .clicked()
-                    {
+                    let import = ui.button(app.t("Import"));
+                    mark(ui, "Import", import.rect);
+                    if import.on_hover_text(format!("{MOD}+O")).clicked() {
                         app.open_file_dialog();
                     }
                     save_menu(app, ui);
@@ -222,6 +219,10 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         }
         if ui.button(app.t("Keyboard shortcuts")).clicked() {
             app.show_shortcuts = true;
+            ui.memory_mut(|m| m.close_popup());
+        }
+        if ui.button(app.t("Feature tour")).clicked() {
+            app.tour = Some(0);
             ui.memory_mut(|m| m.close_popup());
         }
         let (upd_label, upd_fill, upd_text, upd_tip, upd_enabled) = match &app.updater.stage {
@@ -326,6 +327,7 @@ fn page_actions(app: &mut FreeInkApp, ui: &mut egui::Ui) {
 fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     let button = ui.button(menu_title(app.t("Save")));
     menu_arrow(ui, &button);
+    mark(ui, "Save", button.rect);
     right_menu(ui, &button, |ui| {
         ui.set_width(290.);
         let entry = |ui: &mut egui::Ui, text: String, keys: &str| {

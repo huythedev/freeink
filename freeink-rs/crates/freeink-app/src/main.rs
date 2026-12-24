@@ -212,6 +212,8 @@ impl FreeInkApp {
             self.tool = ActiveTool::Text;
         } else if i.key_pressed(egui::Key::V) {
             self.tool = ActiveTool::Hand;
+        } else if i.key_pressed(egui::Key::R) {
+            self.ruler = !self.ruler;
         } else if i.key_pressed(egui::Key::Escape) {
             self.commit_text_edit();
             self.selection.clear();
@@ -284,6 +286,7 @@ impl FreeInkApp {
         }
         canvas::draw_canvas_and_status(self, ctx);
         ui::modals::draw_modals(self, ctx);
+        ui::tour::draw_tour(self, ctx);
         // Show where the Tab key is.
         let focused = ctx.memory(|m| m.focused()).filter(|_| !typing(ctx));
         if let Some(widget) = focused.and_then(|id| ctx.read_response(id)) {
@@ -391,6 +394,7 @@ fn main() -> eframe::Result<()> {
         if let Ok(program) = std::env::current_exe() {
             let _ = file_type::show_version(&program);
             let _ = file_type::register(&program);
+            let _ = file_type::refresh_icons();
         }
     });
     // The Dock shows the icon of the app bundle, which has the empty edge of Mac icons.
@@ -537,6 +541,10 @@ mod tests {
         assert_eq!(app.tool, ActiveTool::Pencil);
         press(&mut app, Key::P, Modifiers::COMMAND);
         assert_eq!(app.tool, ActiveTool::Pencil);
+        press(&mut app, Key::R, none);
+        assert!(app.ruler);
+        press(&mut app, Key::R, none);
+        assert!(!app.ruler);
 
         // The keys that the buttons of a tablet send.
         press(&mut app, Key::B, none);
