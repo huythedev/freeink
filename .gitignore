@@ -4,7 +4,5 @@ dist/
 .DS_Store
 .env
 
-assets/app.icns
-assets/FreeInk.iconset/
 native/
 dist-test/

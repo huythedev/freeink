@@ -22,7 +22,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [freeink-rs](../freeink-rs/) | The app: its code in `crates/`, the Windows installer, test scripts and the reference data in `fixtures/` |
 | [legacy-electron](../legacy-electron/) | Moves the notes of the old Electron app to this one, so that its users can update |
 | [docs](.) | Everything written for people, except the README |
-| [assets](../assets/) | The logo |
+| [assets](../assets/) | The logo. `app.icns` is `app.svg` with Mac corners (`rx="9"`) on 824 of 1024 dots; with other corners macOS puts it on a grey plate |
 
 ## Where changes belong
 

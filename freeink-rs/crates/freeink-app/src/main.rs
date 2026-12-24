@@ -393,6 +393,10 @@ fn main() -> eframe::Result<()> {
             let _ = file_type::register(&program);
         }
     });
+    // The Dock shows the icon of the app bundle, which has the empty edge of Mac icons.
+    #[cfg(target_os = "macos")]
+    let icon = egui::IconData::default();
+    #[cfg(not(target_os = "macos"))]
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../../assets/app.png"))
         .expect("bundled FreeInk logo");
 

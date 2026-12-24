@@ -117,7 +117,6 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          bash scripts/make-macos-icon.sh
           mkdir -p dist/FreeInk.app/Contents/MacOS dist/FreeInk.app/Contents/Resources
           cp target/release/freeink-app dist/FreeInk.app/Contents/MacOS/FreeInk
           chmod +x dist/FreeInk.app/Contents/MacOS/FreeInk
