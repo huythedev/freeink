@@ -267,6 +267,7 @@ fn random_room(path: &std::path::Path) {
         return println!("{name}: cannot be opened");
     };
     note.pages.truncate(3);
+    let before = note.pages.clone();
     app.add_note(note);
     let mut seed = name.bytes().map(u64::from).sum::<u64>();
     let mut random = |end: f64| {
@@ -295,10 +296,16 @@ fn random_room(path: &std::path::Path) {
         }
         app.commit_text_edit();
         let (x, y) = (random(700.0), random(height - 30.0));
+        app.push_history();
         app.current_page_mut().items.push(text(x, y, "ink"));
     }
     let items: usize = app.current_note().pages.iter().map(|p| p.items.len()).sum();
     assert_eq!(items, 10, "{name}: ink is lost");
     let differ = differences(&mut app);
+    // Undoing everything gives the pages back as they came.
+    while app.can_undo() {
+        app.undo();
+    }
+    assert!(app.current_note().pages == before, "{name}: undo differs");
     println!("{name}: {carets}/{clicks} carets, click {slowest_click} ms, line {slowest_line} ms, differ {differ:?}");
 }
