@@ -10,13 +10,15 @@ Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [l
 
 Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all five pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
-When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all five pages. For changes to `tour.js`, bump its URL in `features.html`. Browsers can cache those files longer than the HTML.
+When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all five pages. For changes to `tour.js`, `home.js` or `ink.js`, bump the URL in the pages that load it. Browsers can cache those files longer than the HTML.
 
 ## Feature tour
 
 The scroll position of `features.html` plays a film. `tour.js` draws any moment of it: 0 to 1 is the opening, then one unit for each feature. The lists `CAMERA`, `SPOTS`, `CLICKS` and `pointerKeys` say what is shown when, in pixels of the 1300 × 900 app window. With reduced motion, each feature is one still picture.
 
 `assets/tour/` holds layers of the real app at twice that size, in English and Vietnamese: whole windows, and cut-outs of the toolbar, papers, dialogs and worksheet questions. They have no ink: the page writes it, with the strokes in `tour.js`. Link to a feature with its `data-step` name, for example [the PDF exercise](https://huythedev.com/freeink/features.html#pdf).
+
+`ink.js` holds that handwriting and the exported page. The home page uses it too: `home.js` plays one scene in the window at the top and one in each feature card, from the same layers. A scene plays when it comes into view and again under the mouse. The other movement on the site is CSS at the end of the home page styles; browsers without scroll-driven animations show the page at rest.
 
 After changing the editor layout, take the layers again and look at each feature in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
 

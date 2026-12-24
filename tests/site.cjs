@@ -25,7 +25,6 @@ async function check(page) {
           [...document.querySelectorAll('h2')].every(el => el.scrollWidth <= el.clientWidth + 1)), file + width);
       }
       if (!file) {
-        assert.equal(await page.locator('.closing-star').count(), 0);
         const hero = await page.locator('#preview-image').boundingBox();
         assert(hero.x >= 0 && hero.x + hero.width <= width);
       }
@@ -59,8 +58,28 @@ async function check(page) {
   await page.waitForFunction(() => !location.hash);
   assert(await page.isVisible('[data-shot="intro"]'));
 
-  // With motion, a feature plays by itself until somebody scrolls.
+  // The cards of the home page: each shows the end of its scene when motion is reduced, and leads to its feature.
+  await page.goto(root + '?lang=vi');
+  const scenes = await page.locator('.feature-card').evaluateAll(cards => cards.map(card =>
+    [card.querySelector('[data-scene]').dataset.scene, new URL(card.href).hash.slice(1)]));
+  assert.equal(scenes.length, 6);
+  for (const [scene, feature] of scenes) assert.equal(scene, feature);
+  assert.equal(await page.locator('.view [data-plate$="word2"]').getAttribute('src'), 'assets/tour/word2-vi.webp');
+  const inked = () => page.locator('.view .ink').evaluateAll(all => all.map(canvas =>
+    canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value)));
+  assert.deepEqual(await inked(), [true, true, true, true]);
+  assert.equal(await page.locator('.nib:visible').count(), 0);
+
+  // With motion, the window at the top writes by itself, and a card when it comes into view.
   await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.goto(root);
+  await page.waitForSelector('.hero-window .nib', {state: 'visible'});
+  assert.equal(await page.locator('[data-scene="word"] .nib:visible').count(), 0);
+  await page.locator('[data-scene="word"]').scrollIntoViewIfNeeded();
+  await page.waitForSelector('[data-scene="word"] .nib', {state: 'visible'});
+
+  // With motion, a feature plays by itself until somebody scrolls.
+  await page.goto(root + 'features.html');
   await page.click('.film-start');
   await page.waitForSelector('[data-step="ink"][aria-current="step"]');
   await page.waitForSelector('.nib', {state: 'visible'});
