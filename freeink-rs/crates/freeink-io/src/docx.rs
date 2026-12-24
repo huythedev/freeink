@@ -2,7 +2,7 @@
 
 use crate::files::{import_image, ImportedImage};
 use crate::IoError;
-use freeink_core::{Item, Note, Page, PageTemplate, LIMITS};
+use freeink_core::{Face, Item, Note, Page, PageTemplate, LIMITS};
 use freeink_render::TextEngine;
 use quick_xml::escape::unescape;
 use quick_xml::events::{BytesStart, Event};
@@ -198,10 +198,11 @@ impl Pages {
         let indent = INDENT * level as f64;
         let (left, width) = (LEFT + indent, WIDTH - indent);
         let (size, weight) = if heading { (25.0, 600) } else { (19.0, 400) };
+        let face = Face { family: "", weight };
         let mut rest = text;
         while !rest.is_empty() {
             // A paragraph longer than a page continues on the next one.
-            let (len, height) = engine.fit(rest, width, size, weight, BOTTOM - TOP);
+            let (len, height) = engine.fit(rest, width, size, face, BOTTOM - TOP);
             let (part, after) = rest.split_at(len);
             self.add(height, |y| Item::Text {
                 id: Some(Uuid::new_v4().to_string()),
@@ -211,6 +212,7 @@ impl Pages {
                 w: width,
                 size,
                 weight,
+                font: String::new(),
                 color: "#273449".into(),
                 erasures: Vec::new(),
             })?;

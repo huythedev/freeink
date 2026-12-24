@@ -166,7 +166,14 @@ fn typed_text_is_saved_while_the_box_stays_open_and_only_once() {
 
     // The box is still there, and later saves write the same text, not another one.
     window.write(" hai");
+    window.app.font = "Georgia".into(); // the toolbar is for the text being typed, too
+    window.show(vec![]);
     let note = window.saved();
+    let fonts = |note: &Note| match &*note.pages[0].items[before] {
+        Item::Text { font, .. } => font.clone(),
+        _ => String::new(),
+    };
+    assert_eq!(fonts(&note), "Georgia");
     assert!(has_text(&note, "một hai") && note.pages[0].items.len() == before + 1);
     assert_eq!(window.typed(), "một hai");
     assert!(!window.app.history.can_undo());
@@ -426,6 +433,12 @@ fn a_typed_text_is_moved_resized_and_changed_again_with_the_text_tool() {
     window.press(Key::CloseBracket, Modifiers::NONE);
     assert_eq!(text(&window)[3], window.app.width);
     assert!(window.app.width > larger[3]);
+    window.app.undo();
+    window.app.selection = [window.app.current_page().items[0].id().unwrap().into()].into();
+    (window.app.font, window.app.restyle.font) = ("Georgia".into(), true);
+    window.app.restyle_selection();
+    let item = window.app.selected_text_item().unwrap();
+    assert!(matches!(&*item, Item::Text { font, .. } if font == "Georgia"));
     window.app.undo();
     window.show(vec![]);
     // With the Lasso a tap selects it, and another one goes into it.

@@ -8,7 +8,7 @@ use crate::pdf_import::add_original_pages;
 use crate::IoError;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use flate2::{write::ZlibEncoder, Compression};
-use freeink_core::{ErasureMask, Item, Page, PageTemplate};
+use freeink_core::{ErasureMask, Face, Item, Page, PageTemplate};
 use freeink_ink::{InkTool, StrokeStyle};
 use freeink_render::TextEngine;
 use std::collections::HashMap;
@@ -394,11 +394,13 @@ pub fn create_vector_pdf(
                     w: tw,
                     size,
                     weight,
+                    font: family,
                     color,
                     erasures,
                     ..
                 } => {
-                    let clusters = engine.outlines(text, *tw, *size, *weight);
+                    let weight = *weight;
+                    let clusters = engine.outlines(text, *tw, *size, Face { family, weight });
                     let cmd = texts.stream(clusters, *x, *y, *size, color);
                     stream.push_str(&wrap_masked(
                         cmd,

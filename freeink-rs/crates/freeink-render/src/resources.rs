@@ -1,13 +1,15 @@
 use crate::pdf_pages::PdfPictures;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use cosmic_text::fontdb::{self, Query, ID};
 use cosmic_text::{
-    Attrs, Buffer, BufferLine, CacheKey, CacheKeyFlags, Color as CtColor, Command, Family,
-    FontSystem, LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform, Weight, Wrap,
+    ttf_parser, Attrs, AttrsList, Buffer, BufferLine, CacheKey, CacheKeyFlags, Color as CtColor,
+    Command, Family, FontSystem, LayoutGlyph, LayoutRun, Metrics, Shaping, SwashCache, Transform,
+    Weight, Wrap,
 };
-use freeink_core::parse_rgba8;
+use freeink_core::{parse_rgba8, Face};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -194,32 +196,77 @@ impl TextEngine {
         }
     }
 
+    /// The font that was chosen for a text, if it is on this computer.
+    pub fn font_of(&self, face: Face) -> Option<ID> {
+        self.font_system.db().query(&Query {
+            families: &[fontdb::Family::Name(face.family)],
+            weight: Weight(face.weight),
+            ..Query::default()
+        })
+    }
+
+    fn has_letter(&mut self, font: ID, c: char) -> bool {
+        let font = self.font_system.get_font(font);
+        font.is_some_and(|font| font.rustybuzz().glyph_index(c).is_some())
+    }
+
+    /// The families that a text can have, by name, and whether each has all letters of Vietnamese.
+    pub fn families(&self) -> Vec<(String, bool)> {
+        let db = self.font_system.db();
+        // Names with a point are fonts of the system, those with an @ are for vertical lines.
+        let names = db
+            .faces()
+            .filter_map(|face| Some(&face.families.first()?.0));
+        let names: BTreeSet<&String> = names.filter(|n| !n.starts_with(['.', '@'])).collect();
+        let letters = |family: &&String| {
+            let has = |data: &[u8], index| {
+                let face = ttf_parser::Face::parse(data, index).ok()?;
+                let has = |c: char| face.glyph_index(c).is_some();
+                // Symbols have no letters to type with.
+                has('a').then(|| "ăâđêôơưệựỹ".chars().all(has))
+            };
+            let family = family.as_str();
+            let weight = Face::default().weight;
+            db.with_face_data(self.font_of(Face { family, weight })?, has)?
+        };
+        let known = names
+            .iter()
+            .filter_map(|name| Some((String::clone(name), letters(name)?)));
+        let mut known: Vec<_> = known.collect();
+        known.sort_by_cached_key(|(name, _)| name.to_lowercase());
+        known
+    }
+
     /// The lines of `text`. A text that the library cannot handle must not end the app, which
     /// draws the note again at every start: it is shown with signs for its rare letters.
-    fn layout(&mut self, text: &str, width: f32, size: f32, weight: u16) -> Buffer {
+    fn layout(&mut self, text: &str, width: f32, size: f32, face: Face) -> Buffer {
         for shown in [without_paragraph_ends, only_latin] {
             let text: String = text.chars().map(shown).collect();
-            let shape = || self.shape(&text, width, size, weight);
+            let shape = || self.shape(&text, width, size, face);
             if let Ok(buffer) = catch_unwind(AssertUnwindSafe(shape)) {
                 return buffer;
             }
         }
-        self.shape("", width, size, weight)
+        self.shape("", width, size, face)
     }
 
-    fn shape(&mut self, text: &str, width: f32, size: f32, weight: u16) -> Buffer {
+    fn shape(&mut self, text: &str, width: f32, size: f32, face: Face) -> Buffer {
         let metrics = Metrics::new(size, (size * 1.44).max(6.0));
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         let mut borrowed = buffer.borrow_with(&mut self.font_system);
         borrowed.set_size(Some(width.max(20.0)), None);
-        let attrs = Attrs::new()
+        let usual = Attrs::new()
             .family(Family::SansSerif)
-            .weight(if weight >= 600 {
+            .weight(if face.weight >= 600 {
                 Weight::SEMIBOLD
             } else {
                 Weight::NORMAL
             });
-        borrowed.set_text(text, attrs, Shaping::Advanced);
+        borrowed.set_text(text, usual, Shaping::Advanced);
+        if let Some(font) = self.font_of(face) {
+            self.set_font(&mut buffer, face.family, font, usual);
+        }
+        let mut borrowed = buffer.borrow_with(&mut self.font_system);
         borrowed.shape_until_scroll(true);
         for line in buffer.lines.iter_mut().filter(|line| lost_letters(line)) {
             // This paragraph keeps them all if its lines may end inside a word.
@@ -230,6 +277,32 @@ impl TextEngine {
         buffer
     }
 
+    /// A word that has a letter which the font lacks keeps the usual one. The library would take
+    /// only letters from fonts of the same weight, and may find none.
+    fn set_font(&mut self, buffer: &mut Buffer, family: &str, font: ID, usual: Attrs) {
+        let Some(info) = self.font_system.db().face(font) else {
+            return;
+        };
+        // The library wants to know exactly what the font is like.
+        let chosen = Attrs::new()
+            .family(Family::Name(family))
+            .weight(info.weight)
+            .style(info.style)
+            .stretch(info.stretch);
+        for line in &mut buffer.lines {
+            let mut attrs = AttrsList::new(usual);
+            let mut at = 0;
+            for word in line.text().split_inclusive(char::is_whitespace) {
+                let has = |c| self.has_letter(font, c);
+                if word.trim_end().chars().all(has) {
+                    attrs.add_span(at..at + word.len(), chosen);
+                }
+                at += word.len();
+            }
+            line.set_attrs_list(attrs);
+        }
+    }
+
     /// How much of `text` fits into `limit`: its length in bytes, and its height. Always at
     /// least one line, or one letter where a line has less than that.
     pub fn fit(
@@ -237,10 +310,10 @@ impl TextEngine {
         text: &str,
         width: f64,
         size: f64,
-        weight: u16,
+        face: Face,
         limit: f64,
     ) -> (usize, f64) {
-        let buffer = self.layout(text, width as f32, (size as f32).max(4.0), weight);
+        let buffer = self.layout(text, width as f32, (size as f32).max(4.0), face);
         let lines = line_starts(&buffer);
         let mut height = 0.0;
         for run in buffer.layout_runs() {
@@ -258,14 +331,14 @@ impl TextEngine {
         (text.len(), height)
     }
 
-    pub fn height(&mut self, text: &str, width: f64, size: f64, weight: u16) -> f64 {
+    pub fn height(&mut self, text: &str, width: f64, size: f64, face: Face) -> f64 {
         let mut hash = DefaultHasher::new();
-        (text, width.to_bits(), size.to_bits(), weight).hash(&mut hash);
+        (text, width.to_bits(), size.to_bits(), face).hash(&mut hash);
         let key = hash.finish();
         if let Some(height) = self.heights.get(&key) {
             return *height;
         }
-        let (_, height) = self.fit(text, width, size, weight, f64::INFINITY);
+        let (_, height) = self.fit(text, width, size, face, f64::INFINITY);
         if self.heights.len() > 10_000 {
             self.heights.clear();
         }
@@ -275,9 +348,9 @@ impl TextEngine {
 
     /// The outlines `draw_text` fills, for vector output.
     /// shortcut: color emoji come out empty or in one color, draw them as images if missed.
-    pub fn outlines(&mut self, text: &str, width: f64, size: f64, weight: u16) -> Vec<TextCluster> {
+    pub fn outlines(&mut self, text: &str, width: f64, size: f64, face: Face) -> Vec<TextCluster> {
         let size = (size as f32).max(4.0);
-        let buffer = self.layout(text, width as f32, size, weight);
+        let buffer = self.layout(text, width as f32, size, face);
         let lines = line_starts(&buffer);
         let mut starts: Vec<usize> = Vec::new();
         for run in buffer.layout_runs() {
@@ -342,14 +415,14 @@ impl TextEngine {
         y: f64,
         width: f64,
         size: f64,
-        weight: u16,
+        face: Face,
         color_hex: &str,
         scale: f32,
         (left, top): (u32, u32),
     ) {
         let [cr, cg, cb, _] = parse_rgba8(color_hex);
         let scaled_size = (size as f32 * scale).max(4.0);
-        let buffer = self.layout(text, width as f32 * scale, scaled_size, weight);
+        let buffer = self.layout(text, width as f32 * scale, scaled_size, face);
 
         let ox = (x as f32 * scale).round() as i32 - left as i32;
         let oy = (y as f32 * scale).round() as i32 - top as i32;
@@ -427,7 +500,7 @@ mod tests {
             "\u{627}\u{644}\u{633}\u{644}\u{627}\u{645} FreeInk handwriting 2026 \u{645}",
         ] {
             for width in (20..400).step_by(7) {
-                let clusters = engine.outlines(text, f64::from(width), 22.0, 400);
+                let clusters = engine.outlines(text, f64::from(width), 22.0, Face::default());
                 let shown: String = clusters.iter().map(|c| &*c.text).collect();
                 assert_eq!(letters(&shown), letters(text), "{text:?} {width}");
             }
@@ -435,7 +508,7 @@ mod tests {
         // The other paragraphs still end their lines between words.
         let (long, plain) = ("\u{5d0} extraordinarily", "one two three four five six");
         let mut lines = |text: &str| {
-            let buffer = engine.layout(text, 80.0, 22.0, 400);
+            let buffer = engine.layout(text, 80.0, 22.0, Face::default());
             let last = buffer.lines.last().unwrap().layout_opt().as_ref().unwrap();
             last.iter().map(|l| l.glyphs.len()).collect::<Vec<_>>()
         };
@@ -458,7 +531,7 @@ mod tests {
             // A letter with loose accents before a rare one.
             "e\u{302}\u{301}\u{1d538}",
         ] {
-            let clusters = engine.outlines(text, 700.0, 22.0, 400);
+            let clusters = engine.outlines(text, 700.0, 22.0, Face::default());
             let letters = |text: &str| {
                 let mut letters: Vec<_> = text.chars().filter(|c| c.is_alphabetic()).collect();
                 letters.sort_unstable();
@@ -468,28 +541,62 @@ mod tests {
             assert_eq!(letters(&copied), letters(text), "{text:?}");
 
             // Narrow, so that a line may consist of the deepest part only.
-            engine.outlines(text, 20.0, 22.0, 400);
-            assert!(engine.height(text, 20.0, 22.0, 400) > 0.0);
+            engine.outlines(text, 20.0, 22.0, Face::default());
+            assert!(engine.height(text, 20.0, 22.0, Face::default()) > 0.0);
             let (mut paper, black) = (Pixmap::new(80, 80).unwrap(), "#000000");
             let corner = (0, 0);
             engine.draw_text(
-                &mut paper, text, 0.0, 0.0, 20.0, 22.0, 400, black, 1.0, corner,
+                &mut paper,
+                text,
+                0.0,
+                0.0,
+                20.0,
+                22.0,
+                Face::default(),
+                black,
+                1.0,
+                corner,
             );
             assert!(paper.data().iter().any(|part| *part > 0), "{text:?}");
         }
         // The engine still works after a text it could not handle.
-        let copied = engine.outlines("Ti\u{1ebf}ng Vi\u{1ec7}t", 700.0, 22.0, 400);
+        let copied = engine.outlines("Ti\u{1ebf}ng Vi\u{1ec7}t", 700.0, 22.0, Face::default());
         assert_eq!(copied.len(), 10);
+    }
+
+    #[test]
+    fn a_text_is_in_its_font_except_for_words_with_letters_that_it_lacks() {
+        let mut engine = TextEngine::new();
+        let weight = 400;
+        for (family, vietnamese) in engine.families() {
+            let family = family.as_str();
+            let face = Face { family, weight };
+            let font = engine.font_of(face).unwrap();
+            let buffer = engine.layout("abc \u{1ec7}a \u{5d0}", 700.0, 22.0, face);
+            let runs: Vec<_> = buffer.layout_runs().collect();
+            let own = |at: usize| {
+                let glyphs = runs.iter().flat_map(|run| run.glyphs);
+                let letter = glyphs.filter(|g| g.start == at);
+                letter.map(|g| g.font_id == font).next().unwrap()
+            };
+            assert!(own(0) && own(1) && own(2), "{family}");
+            // One word is not a mix of two fonts.
+            assert!(own(4) == own(7) && (own(4) || !vietnamese), "{family}");
+        }
+        // A font of another computer.
+        let family = "No Such Font";
+        let other = engine.height("abc", 700.0, 22.0, Face { family, weight });
+        assert_eq!(other, engine.height("abc", 700.0, 22.0, Face::default()));
     }
 
     #[test]
     fn a_text_is_cut_between_its_lines() {
         let mut engine = TextEngine::new();
-        let mut first_line = |text| engine.fit(text, 280.0, 22.0, 400, 40.0).0;
+        let mut first_line = |text| engine.fit(text, 280.0, 22.0, Face::default(), 40.0).0;
         assert_eq!(first_line("one\ntwo"), 4);
         assert_eq!(first_line("one\rtwo"), 4);
         assert_eq!(first_line("one\r\ntwo three"), 5);
         // A letter wider than the box, with its accent on the next line.
-        assert!(engine.fit("x\u{301}", 1.0, 96.0, 400, 1.0).0 > 0);
+        assert!(engine.fit("x\u{301}", 1.0, 96.0, Face::default(), 1.0).0 > 0);
     }
 }

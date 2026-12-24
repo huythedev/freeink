@@ -226,6 +226,7 @@ mod tests {
                 w: 300.0,
                 size: 20.0,
                 weight: 400,
+                font: String::new(),
                 color: "#000000".into(),
                 erasures: vec![],
             }));

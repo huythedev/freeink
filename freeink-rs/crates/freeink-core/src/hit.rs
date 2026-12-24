@@ -33,8 +33,25 @@ pub fn point_in_polygon(px: f64, py: f64, poly: &[(f64, f64)]) -> bool {
     inside
 }
 
-/// Height of a wrapped text of some width, size and weight. Only the app knows the fonts.
-pub type TextHeight<'a> = &'a dyn Fn(&str, f64, f64, u16) -> f64;
+/// The font of a text.
+#[derive(Debug, Clone, Copy, PartialEq, Hash)]
+pub struct Face<'a> {
+    /// Empty for the usual one.
+    pub family: &'a str,
+    pub weight: u16,
+}
+
+impl Default for Face<'_> {
+    fn default() -> Self {
+        Self {
+            family: "",
+            weight: 400,
+        }
+    }
+}
+
+/// Height of a wrapped text of some width, size and font. Only the app knows the fonts.
+pub type TextHeight<'a> = &'a dyn Fn(&str, f64, f64, Face) -> f64;
 
 pub fn item_bounds(item: &Item, text_height: TextHeight) -> BoxRect {
     match item {
@@ -77,13 +94,17 @@ pub fn item_bounds(item: &Item, text_height: TextHeight) -> BoxRect {
             w,
             size,
             weight,
+            font: family,
             text,
             ..
         } => BoxRect {
             x: *x - 2.0,
             y: *y - 2.0,
             w: *w + 4.0,
-            h: text_height(text, *w, *size, *weight).max(*size * 1.44) + 4.0,
+            h: {
+                let weight = *weight;
+                text_height(text, *w, *size, Face { family, weight }).max(*size * 1.44) + 4.0
+            },
         },
     }
 }
@@ -361,6 +382,7 @@ mod tests {
             w: 100.0,
             size: 20.0,
             weight: 400,
+            font: String::new(),
             color: "#000000".into(),
             erasures: Vec::new(),
         };

@@ -6,8 +6,8 @@ use crate::session::{failed, local, Place, Session};
 use crate::story::{self, is_symbol, Source, PAGE_BREAKS, SECTION};
 use crate::WordError;
 use docx_edit::{
-    ColorPatch, FormatPolicy, InlineFormatDelta, ParaAttrDelta, ParaSelector, Patch,
-    SegmentContent, StoryRange, UnderlinePatch,
+    ColorPatch, FontFamilyPatch, FormatPolicy, InlineFormatDelta, ParaAttrDelta, ParaSelector,
+    Patch, SegmentContent, StoryRange, UnderlinePatch,
 };
 use std::collections::HashMap;
 use std::ops::Range;
@@ -23,6 +23,7 @@ pub enum Change {
     Size(f64),
     /// As `#rrggbb`.
     Color(String),
+    Font(String),
     /// `left`, `center`, `right` or `both`, for whole paragraphs.
     Align(&'static str),
 }
@@ -35,6 +36,7 @@ pub struct Style {
     pub underline: bool,
     pub size: Option<f64>,
     pub color: Option<String>,
+    pub font: Option<String>,
     pub align: &'static str,
 }
 
@@ -385,6 +387,12 @@ impl Session {
                 let color = color.trim_start_matches('#').to_uppercase();
                 delta.color = Patch::Set(ColorPatch::Rgb(color));
             }
+            Change::Font(name) => {
+                delta.font_family = Patch::Set(FontFamilyPatch {
+                    ascii: name.clone(),
+                    h_ansi: Some(name.clone()),
+                });
+            }
             Change::Align(side) => {
                 let side = if *side == "both" { "justify" } else { side };
                 for (place, ..) in parts {
@@ -451,12 +459,17 @@ impl Session {
             .color
             .as_ref()
             .filter(|_| same(|a, b| a.color == b.color));
+        let font = first
+            .font
+            .as_ref()
+            .filter(|_| same(|a, b| a.font == b.font));
         Ok(Style {
             bold: looks.iter().all(|l| l.bold),
             italic: looks.iter().all(|l| l.italic),
             underline: looks.iter().all(|l| l.underline.is_some()),
             size: size.map(|half| half / 2.0),
             color: color.map(|c| format!("#{}", c.to_lowercase())),
+            font: font.cloned(),
             align: paragraph.map_or("left", |p| p.alignment),
         })
     }

@@ -334,6 +334,13 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
                     } else {
                         400
                     },
+                    // Not on this computer, or no name at all: the usual font stands in.
+                    font: raw_item
+                        .get("font")
+                        .and_then(Value::as_str)
+                        .filter(|name| name.len() <= 200 && !name.contains(char::is_control))
+                        .unwrap_or("")
+                        .into(),
                     color: check_color(raw_item.get("color")),
                     erasures: Vec::new(),
                 }

@@ -5,7 +5,7 @@ mod library;
 mod pdf;
 
 use freeink_core::{
-    ErasureMask, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, ValidatedBackup,
+    ErasureMask, Face, Item, MaskPoint, Note, Page, PageTemplate, ShapeKind, ValidatedBackup,
 };
 use freeink_ink::{InkTool, RawSample};
 use freeink_io::{
@@ -63,6 +63,7 @@ fn sample_pdf() -> Vec<u8> {
             w: 500.0,
             size: 30.0,
             weight: 400,
+            font: String::new(),
             color: "#000000".into(),
             erasures: Vec::new(),
         }

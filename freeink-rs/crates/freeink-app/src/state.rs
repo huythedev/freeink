@@ -36,7 +36,7 @@ pub use export::{ExportModalState, ExportTab, FreeInkScope, ImageScope, PdfScope
 pub use items::TextEditSession;
 pub use old_notes::OLD_LIBRARY;
 pub use pages::{PageTurn, PageView, PAGE_MARGIN};
-pub use selection::{handles, is_selected, Drag};
+pub use selection::{handles, is_selected, Drag, Restyle};
 pub use settings::Settings;
 pub use word::{Edit, WordDoc};
 
@@ -127,6 +127,9 @@ pub struct FreeInkApp {
     /// Color and width of the tool in use. For text, the width is the letter size.
     pub color: String,
     pub width: f64,
+    /// The font of a text, empty for the usual one.
+    pub font: String,
+    pub fonts: crate::ui::fonts::FontList,
     /// What each tool goes back to: pen and shapes, pencil, highlighter, text.
     pub inks: [(String, f64); 4],
     /// The one `color` and `width` belong to.
@@ -154,8 +157,8 @@ pub struct FreeInkApp {
     pub live_shape: Option<((f64, f64), (f64, f64))>,
     pub live_lasso: Vec<(f64, f64)>,
     pub copied: Option<clipboard::Copied>,
-    /// The toolbar was given another color or width, for what is selected.
-    pub restyle: (bool, bool),
+    /// What was changed in the toolbar, for what is selected.
+    pub restyle: Restyle,
     /// Moving or resizing the selection.
     pub drag: Option<Drag>,
     /// The pointer went down on the canvas and has not been lifted.
@@ -377,6 +380,8 @@ impl FreeInkApp {
             color: default_color.clone(),
             width: 3.0,
             inks: Default::default(),
+            font: String::new(),
+            fonts: Default::default(),
             ink: 0,
             eraser_width: 20.0,
             smoothing: SmoothingLevel::Natural,
@@ -398,7 +403,7 @@ impl FreeInkApp {
             live_shape: None,
             live_lasso: Vec::new(),
             copied: None,
-            restyle: (false, false),
+            restyle: Restyle::default(),
             drag: None,
             drawing: None,
             before_erasing: None,
@@ -609,6 +614,7 @@ pub(crate) mod tests {
             w: 200.0,
             size: 22.0,
             weight: 400,
+            font: String::new(),
             color: "#000000".into(),
             text: text.into(),
             rect: egui::Rect::NOTHING,

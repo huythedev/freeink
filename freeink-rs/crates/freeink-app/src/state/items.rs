@@ -2,7 +2,7 @@
 
 use eframe::egui::Rect;
 use freeink_core::{
-    hit_item, ink_distance, item_bounds, move_item, split_ink, BoxRect, ErasureMask, Item,
+    hit_item, ink_distance, item_bounds, move_item, split_ink, BoxRect, ErasureMask, Face, Item,
 };
 use freeink_ink::RawSample;
 use freeink_io::ImportedImage;
@@ -19,6 +19,7 @@ pub struct TextEditSession {
     pub w: f64,
     pub size: f64,
     pub weight: u16,
+    pub font: String,
     pub color: String,
     pub text: String,
     /// Where the box was last shown, in screen points.
@@ -34,6 +35,13 @@ pub struct TextEditSession {
 }
 
 impl TextEditSession {
+    pub fn face(&self) -> Face<'_> {
+        Face {
+            family: &self.font,
+            weight: self.weight,
+        }
+    }
+
     /// Put the typed text among the items of its page. Returns whether that changed them.
     pub fn write_to(&self, items: &mut Vec<Arc<Item>>) -> bool {
         let empty = self.text.trim().is_empty();
@@ -47,14 +55,15 @@ impl TextEditSession {
                     w: self.w,
                     size: self.size,
                     weight: self.weight,
+                    font: self.font.clone(),
                     color: self.color.clone(),
                     erasures: Vec::new(),
                 }));
             }
             return !empty;
         };
-        if matches!(&*items[i], Item::Text { text, size, color, .. }
-            if *text == self.text && *size == self.size && *color == self.color)
+        if matches!(&*items[i], Item::Text { text, size, font, color, .. }
+            if *text == self.text && *size == self.size && *font == self.font && *color == self.color)
         {
             return false; // opened and closed without a change
         }
@@ -64,12 +73,14 @@ impl TextEditSession {
             text,
             w,
             size,
+            font,
             color,
             ..
         } = Arc::make_mut(&mut items[i])
         {
             text.clone_from(&self.text);
             color.clone_from(&self.color);
+            font.clone_from(&self.font);
             (*w, *size) = (self.w, self.size);
         }
         true
@@ -312,7 +323,7 @@ impl FreeInkApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::tests::app;
+    use crate::state::{tests::app, Restyle};
     use freeink_core::{Note, PageTemplate, ShapeKind};
     use freeink_ink::InkTool;
     use freeink_input::{InputSource, PointerEvent};
@@ -434,7 +445,12 @@ mod tests {
         assert_eq!(app.selection, set(&["ruled"]));
         // The color and width of the toolbar are for what is selected.
         app.set_color("#db4545");
-        (app.width, app.restyle) = (9.0, (true, true));
+        app.width = 9.0;
+        app.restyle = Restyle {
+            color: true,
+            size: true,
+            font: true,
+        };
         app.restyle_selection();
         let red =
             |it: &Item| matches!(it, Item::Stroke { color, width: 9.0, .. } if color == "#db4545");

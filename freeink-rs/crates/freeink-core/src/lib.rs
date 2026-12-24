@@ -12,7 +12,7 @@ pub use color::{hex_to_hsv, hsv_to_hex, normalize_hex, parse_rgba8, Hsv};
 pub use history::{HistorySnapshot, HistoryStack, PageSnapshot};
 pub use hit::{
     duplicate_page, hit_item, ink_distance, item_bounds, move_item, point_in_polygon,
-    point_segment_distance, TextHeight,
+    point_segment_distance, Face, TextHeight,
 };
 pub use i18n::{tr, tr_fmt, tr_message, Language};
 pub use image_tools::{

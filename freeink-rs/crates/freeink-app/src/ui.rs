@@ -3,8 +3,10 @@ use egui::{
     TextEdit, TextStyle, Ui,
 };
 use freeink_core::PageTemplate;
+use freeink_render::fontdb;
 
 pub mod backup;
+pub mod fonts;
 pub mod modals;
 pub mod motion;
 pub mod print;
@@ -19,6 +21,14 @@ pub const BLUE: Color32 = Color32::from_rgb(38, 101, 211);
 /// The sidebar's foot and the status bar share one top edge.
 pub const FOOT_HEIGHT: f32 = 50.;
 pub const HEAD_HEIGHT: f32 = 60.;
+
+fn font_data(db: &fontdb::Database, font: fontdb::ID) -> Option<egui::FontData> {
+    db.with_face_data(font, |bytes, index| {
+        let mut data = egui::FontData::from_owned(bytes.to_vec());
+        data.index = index;
+        data
+    })
+}
 
 pub fn configure(ctx: &egui::Context, resources: &freeink_render::RenderResources) {
     // The bundled egui fonts lack Vietnamese vowels with tone marks.
@@ -52,11 +62,7 @@ pub fn configure(ctx: &egui::Context, resources: &freeink_render::RenderResource
             .iter()
             .find_map(|name| db.faces().find(|face| face.post_script_name == *name))
         {
-            if let Some(data) = db.with_face_data(face.id, |bytes, index| {
-                let mut data = egui::FontData::from_owned(bytes.to_vec());
-                data.index = index;
-                data
-            }) {
+            if let Some(data) = font_data(db, face.id) {
                 fonts
                     .font_data
                     .insert(face.post_script_name.clone(), data.into());

@@ -242,10 +242,10 @@ impl FreeInkApp {
         if above <= 0.0 || text.text.is_empty() {
             return;
         }
-        let (weight, mut fonts) = (text.weight, self.resources.text.borrow_mut());
+        let mut fonts = self.resources.text.borrow_mut();
         // With a letter on the line that was just begun.
         let begun = format!("{}.", text.text);
-        let height = fonts.height(&begun, text.w, text.size, weight);
+        let height = fonts.height(&begun, text.w, text.size, text.face());
         drop(fonts);
         // The last line may stick out a little: below the letters it is empty.
         let end = above - ROOM_LINE + height - text.size * 0.4;

@@ -177,6 +177,7 @@ impl FreeInkApp {
             w,
             size,
             weight: 400,
+            font: self.font.clone(),
             color,
             erasures: Vec::new(),
         })]);

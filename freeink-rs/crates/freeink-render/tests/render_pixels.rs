@@ -389,6 +389,7 @@ fn an_erased_item_looks_the_same_where_nothing_was_erased() {
         w: 130.0,
         size: 41.0,
         weight: 400,
+        font: String::new(),
         color: color.clone(),
         erasures: Vec::new(),
     };
@@ -454,6 +455,7 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
         w: 300.0,
         size: 24.0,
         weight: 400,
+        font: String::new(),
         color: "#203040".into(),
         erasures: Vec::new(),
     };

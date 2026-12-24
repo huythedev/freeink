@@ -7,7 +7,7 @@ use freeink_core::{hsv_to_hex, parse_rgba8, tr, ShapeKind};
 pub fn draw_ribbon(app: &mut FreeInkApp, ctx: &egui::Context) {
     // The row for the text of a Word file is longer. All tools keep one height, or the page would
     // jump.
-    let more = if app.word.is_some() { 170. } else { 0. };
+    let more = if app.word.is_some() { 300. } else { 0. };
     let width = ctx.available_rect().width() - more;
     let stacked = width < 815.;
     let labels = width >= 1150.;
@@ -444,7 +444,12 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     } else {
         button
     };
-    let response = ui.add(button);
+    let response = ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 30.;
+        ui.spacing_mut().button_padding = vec2(0., 0.);
+        ui.add(button)
+    });
+    let response = response.inner;
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, app.t("Custom color"))
     });
@@ -456,8 +461,25 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
         color_window(app, ui.ctx(), button);
     }
     divider(ui);
-    let is_text = app.tool == ActiveTool::Text;
-    let label = app.t(if is_text { "Size" } else { "Width" });
+    if app.tool == ActiveTool::Text {
+        let (current, width) = (app.font.clone(), ui.available_width() - 74.);
+        let width = width.clamp(70., 150.);
+        if let Some(font) = crate::ui::fonts::font_menu(app, ui, Some(&current), true, width) {
+            app.font = font;
+        }
+        let label = app.t("Size");
+        let (size, limits) = app.tool_size();
+        let field = egui::DragValue::new(size)
+            .range(limits)
+            .speed(0.25)
+            .fixed_decimals(0)
+            .suffix(" px")
+            // An opened file may hold larger letters; showing them must not shrink them.
+            .clamp_existing_to_range(false);
+        ui.add(field).on_hover_text(label);
+        return;
+    }
+    let label = app.t("Width");
     if ui.available_width() > 218. {
         ui.label(&label);
         ui.add_space(6.);
@@ -470,11 +492,7 @@ fn ink_controls(app: &mut FreeInkApp, ui: &mut Ui) {
     ui.visuals_mut().widgets.inactive.fg_stroke = Stroke::new(2_f32, accent);
     ui.visuals_mut().selection.bg_fill = accent;
     let (size, limits) = app.tool_size();
-    let mut slider = egui::Slider::new(size, limits);
-    if is_text {
-        // An opened file may hold larger letters; showing them must not shrink them.
-        slider = slider.step_by(1.).clamping(egui::SliderClamping::Edits);
-    }
+    let slider = egui::Slider::new(size, limits);
     ui.add(slider.suffix(" px").trailing_fill(true))
         .on_hover_text(label);
 }

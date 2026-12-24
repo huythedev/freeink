@@ -428,13 +428,22 @@ fn docx_paragraphs_do_not_overlap_or_leave_the_page() {
                 w,
                 size,
                 weight,
+                font: family,
                 ..
             } = &**item
             else {
                 panic!("only text");
             };
             assert!(*y >= below, "{text:.20} overlaps");
-            below = y + engine.height(text, *w, *size, *weight);
+            below = y + engine.height(
+                text,
+                *w,
+                *size,
+                Face {
+                    family,
+                    weight: *weight,
+                },
+            );
             assert!(below < 1000.0, "{text:.20} leaves the page");
             texts.push(text.clone());
         }

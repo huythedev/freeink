@@ -184,6 +184,7 @@ fn text_is_formatted_and_saved() {
         Change::Underline(true),
         Change::Size(13.5),
         Change::Color("#ff0000".into()),
+        Change::Font("Georgia".into()),
         Change::Align("center"),
     ];
     for change in &changes {
@@ -195,7 +196,10 @@ fn text_is_formatted_and_saved() {
         (style.size, style.color.as_deref()),
         (Some(13.5), Some("#ff0000"))
     );
-    assert_eq!(style.align, "center");
+    assert_eq!(
+        (style.align, style.font.as_deref()),
+        ("center", Some("Georgia"))
+    );
     let saved = session.save().unwrap();
     let again = Session::open(saved).unwrap();
     let (from, _) = again.ends("body").unwrap();

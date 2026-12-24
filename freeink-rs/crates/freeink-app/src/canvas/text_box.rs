@@ -3,8 +3,9 @@
 
 use super::selection::SELECTED;
 use crate::state::{handles, new_id, ActiveTool, FreeInkApp, TextEditSession};
+use egui::text::LayoutJob;
 use egui::text_edit::TextEditState;
-use egui::{Color32, Event, Id, ImeEvent, Key, Pos2, Rect, TextEdit, Vec2};
+use egui::{Color32, Event, Id, ImeEvent, Key, Margin, Pos2, Rect, TextEdit, Vec2};
 use freeink_core::{parse_rgba8, BoxRect, Item, PageTemplate, ResizeHandle, PAGE_W};
 use std::sync::Arc;
 
@@ -59,6 +60,7 @@ impl FreeInkApp {
                     w,
                     size,
                     weight,
+                    font,
                     color,
                     text,
                     ..
@@ -69,6 +71,7 @@ impl FreeInkApp {
                     w: *w,
                     size: *size,
                     weight: *weight,
+                    font: font.clone(),
                     color: color.clone(),
                     text: text.clone(),
                     rect: Rect::NOTHING,
@@ -82,6 +85,7 @@ impl FreeInkApp {
         if let Some(sess) = existing {
             self.set_color(&sess.color);
             self.width = sess.size;
+            self.font.clone_from(&sess.font);
             self.text_edit = Some(sess);
             self.rebuild_page(); // without the text that is being changed
             return;
@@ -100,6 +104,7 @@ impl FreeInkApp {
             w: 280.0_f64.min(PAGE_W - x),
             size: self.width,
             weight: 400,
+            font: self.font.clone(),
             color: self.color.clone(),
             text: String::new(),
             rect: Rect::NOTHING,
@@ -156,9 +161,13 @@ impl FreeInkApp {
         self.commit_text_edit();
         self.selection = [id].into();
         // The toolbar shows and changes the color and size of this text.
-        if let Some(Item::Text { color, size, .. }) = self.selected_text_item().as_deref() {
+        if let Some(Item::Text {
+            color, size, font, ..
+        }) = self.selected_text_item().as_deref()
+        {
             self.set_color(color);
             self.width = *size;
+            self.font.clone_from(font);
         }
         self.take_hold(handle, p);
         true
@@ -223,9 +232,10 @@ impl FreeInkApp {
         };
         let mut changed = false;
         // The color and size controls change the text being typed.
-        let same = sess.color == self.color && sess.size == self.width;
+        let same = sess.color == self.color && sess.size == self.width && sess.font == self.font;
         if self.tool == ActiveTool::Text && !same {
             sess.color.clone_from(&self.color);
+            sess.font.clone_from(&self.font);
             sess.size = self.width;
             changed = !sess.text.is_empty();
         }
@@ -250,12 +260,26 @@ impl FreeInkApp {
             ui.visuals_mut().selection.stroke = egui::Stroke::NONE;
         }
         let before = sess.text.clone();
+        let family = crate::ui::fonts::in_window(ui.ctx(), &self.resources, sess.face());
+        // Lines as high as on the page.
+        let font = egui::FontId::new(sess.size as f32 * self.zoom, family);
+        let line_height = font.size * 1.44;
+        let color = Color32::from_rgb(r, g, b);
+        let mut layouter = |ui: &egui::Ui, text: &str, width: f32| {
+            let mut job = LayoutJob::simple(text.into(), font.clone(), color, width);
+            job.sections[0].format.line_height = Some(line_height);
+            ui.fonts(|fonts| fonts.layout_job(job))
+        };
+        // egui has the letters at the top of their line, the page in the middle.
+        let above = (line_height - ui.fonts(|fonts| fonts.row_height(&font))) / 2.;
+        let mut margin = Margin::from(MARGIN);
+        margin.top = (MARGIN.y + above).round().max(0.) as i8;
+        let above = f32::from(margin.top) - MARGIN.y;
         let edit = TextEdit::multiline(&mut sess.text)
             .id(id())
-            .margin(MARGIN)
+            .margin(margin)
             .desired_width(width)
-            .font(egui::FontId::proportional(sess.size as f32 * self.zoom))
-            .text_color(Color32::from_rgb(r, g, b))
+            .layouter(&mut layouter)
             .background_color(paper)
             .frame(!bare)
             .desired_rows(1)
@@ -284,7 +308,8 @@ impl FreeInkApp {
 
         // Before its next frame the box is not yet as high as the new text.
         let text = Rect::from_min_size(edit.galley_pos, edit.galley.size());
-        sess.rect = field.rect.union(text).expand2(MARGIN);
+        let all = field.rect.union(text).expand2(MARGIN);
+        sess.rect = all.translate(Vec2::new(0., -above));
         // Typing and the arrow keys keep the cursor in view. The wheel may leave it.
         let key = |e: &Event| matches!(e, Event::Key { pressed: true, .. });
         let moved = std::mem::take(&mut sess.follow);

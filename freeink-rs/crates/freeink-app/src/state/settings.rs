@@ -17,6 +17,7 @@ pub struct Settings {
     pencil: (String, f64),
     highlighter: (String, f64),
     text: (String, f64),
+    font: String,
     eraser_width: f64,
     pixel_eraser: bool,
     smoothing: SmoothingLevel,
@@ -34,6 +35,7 @@ impl Default for Settings {
             pencil: (PALETTE[0].into(), 2.0),
             highlighter: (PALETTE[2].into(), 4.0),
             text: (PALETTE[0].into(), 22.0),
+            font: String::new(),
             eraser_width: 20.0,
             pixel_eraser: false,
             smoothing: SmoothingLevel::Natural,
@@ -86,7 +88,7 @@ impl FreeInkApp {
         let (size, limits) = self.tool_size();
         let step = (*size * 0.2).round().max(1.0);
         *size = (*size + direction * step).clamp(*limits.start(), *limits.end());
-        self.restyle.1 = true;
+        self.restyle.size = true;
     }
 
     fn settings(&self) -> Settings {
@@ -100,6 +102,7 @@ impl FreeInkApp {
             pencil,
             highlighter,
             text,
+            font: self.font.clone(),
             eraser_width: self.eraser_width,
             pixel_eraser: self.last_eraser == ActiveTool::PixelEraser,
             smoothing: self.smoothing,
@@ -129,6 +132,7 @@ impl FreeInkApp {
         let text = (s.text.0, s.text.1.clamp(1.0, 200.0));
         self.inks = [pen, ink(s.pencil), ink(s.highlighter), text];
         self.ink = 0;
+        self.font = s.font;
         self.eraser_width = s.eraser_width.clamp(2.0, 100.0);
         if s.pixel_eraser {
             self.last_eraser = ActiveTool::PixelEraser;
@@ -220,12 +224,14 @@ mod tests {
         app.lang = Language::Vi;
         app.set_color("#db464c");
         app.width = 7.0;
+        app.font = "Georgia".into();
         app.pressure = false;
         app.dark = Some(false);
         app.last_eraser = ActiveTool::PixelEraser;
         app.save_settings();
         let app = FreeInkApp::with_store(app.store.map_err(IoError::Invalid), Vec::new());
         assert_eq!((app.lang, app.width), (Language::Vi, 7.0));
+        assert_eq!(app.font, "Georgia");
         assert_eq!(app.color, "#db464c");
         assert!(!app.pressure && app.last_eraser == ActiveTool::PixelEraser);
         assert_eq!(app.dark, Some(false));

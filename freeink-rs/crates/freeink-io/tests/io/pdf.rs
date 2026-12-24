@@ -92,6 +92,7 @@ fn pdf_text_keeps_vietnamese_letters() {
             w: 420.0,
             size: 26.0,
             weight: 400,
+            font: String::new(),
             color: "#205090".into(),
             erasures: Vec::new(),
         }
@@ -107,7 +108,7 @@ fn pdf_text_keeps_vietnamese_letters() {
     assert!(pdf.contains("/Subtype/Type3") && pdf.contains("<1EBF> endbfchar"));
     // Every letter is there, and none is an empty drawing (machines without fonts have none).
     if engine.font_system.db().faces().next().is_some() {
-        let clusters = engine.outlines("Tiếng Việt đường", 700.0, 26.0, 400);
+        let clusters = engine.outlines("Tiếng Việt đường", 700.0, 26.0, Face::default());
         assert_eq!(clusters.len(), 16);
         assert!(clusters
             .iter()
@@ -483,6 +484,7 @@ fn everything_drawn_on_a_turned_pdf_page_looks_the_same_after_export() {
             w: 400.0,
             size: 40.0,
             weight: 400,
+            font: String::new(),
             color: "#802020".into(),
             erasures: Vec::new(),
         }

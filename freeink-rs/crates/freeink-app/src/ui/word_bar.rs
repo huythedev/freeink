@@ -78,6 +78,10 @@ pub fn word_controls(app: &mut FreeInkApp, ui: &mut Ui) {
         }
     }
     divider(ui);
+    let font = crate::ui::fonts::font_menu(app, ui, style.font.as_deref(), false, 120.);
+    if let Some(font) = font {
+        change = Some(Change::Font(font));
+    }
     let mut size = style.size.unwrap_or(0.0);
     let field = egui::DragValue::new(&mut size)
         .range(1.0..=400.0)

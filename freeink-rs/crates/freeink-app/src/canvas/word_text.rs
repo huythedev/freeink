@@ -41,6 +41,7 @@ fn set(style: &mut Style, change: &Change) {
         Change::Underline(on) => style.underline = *on,
         Change::Size(size) => style.size = Some(*size),
         Change::Color(color) => style.color = Some(color.clone()),
+        Change::Font(font) => style.font = Some(font.clone()),
         Change::Align(side) => style.align = side,
     }
 }
@@ -49,12 +50,14 @@ fn set(style: &mut Style, change: &Change) {
 fn changes(from: &Style, to: &Style) -> Vec<Change> {
     let size = to.size.filter(|_| from.size != to.size);
     let color = to.color.clone().filter(|_| from.color != to.color);
+    let font = to.font.clone().filter(|_| from.font != to.font);
     let all = [
         (from.bold != to.bold).then_some(Change::Bold(to.bold)),
         (from.italic != to.italic).then_some(Change::Italic(to.italic)),
         (from.underline != to.underline).then_some(Change::Underline(to.underline)),
         size.map(Change::Size),
         color.map(Change::Color),
+        font.map(Change::Font),
     ];
     all.into_iter().flatten().collect()
 }

@@ -17,6 +17,7 @@ fn text(x: f64, y: f64, text: &str) -> Arc<Item> {
         w: 600.0,
         size: 20.0,
         weight: 400,
+        font: String::new(),
         color: "#000000".into(),
         erasures: Vec::new(),
     })

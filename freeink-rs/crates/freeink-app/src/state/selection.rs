@@ -8,6 +8,15 @@ use std::sync::Arc;
 use super::settings::TEXT_SIZES;
 use super::{ActiveTool, FreeInkApp};
 
+/// What the toolbar changes in the selection.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Restyle {
+    pub color: bool,
+    /// The size of letters or the width of lines.
+    pub size: bool,
+    pub font: bool,
+}
+
 /// The selection being moved or resized. The page changes once, when the drag ends; until
 /// then the items are hidden on it and shown as a picture above it.
 pub struct Drag {
@@ -297,8 +306,8 @@ impl FreeInkApp {
 
     /// Gives what is selected the color or width that was chosen in the toolbar.
     pub fn restyle_selection(&mut self) {
-        let (recolor, resize) = std::mem::take(&mut self.restyle);
-        if self.word.is_some() || !(recolor || resize) {
+        let restyle = std::mem::take(&mut self.restyle);
+        if self.word.is_some() || restyle == Restyle::default() {
             return;
         }
         let mut items = self.current_page().items.clone();
@@ -307,18 +316,23 @@ impl FreeInkApp {
             .filter(|it| is_selected(&self.selection, it))
         {
             // The Text tool has sizes of letters, the others have widths of lines.
-            let resize = resize && is_text(it) == (self.tool == ActiveTool::Text);
+            let resize = restyle.size && is_text(it) == (self.tool == ActiveTool::Text);
             if let Item::Stroke { color, width, .. }
             | Item::Shape { color, width, .. }
             | Item::Text {
                 color, size: width, ..
             } = Arc::make_mut(it)
             {
-                if recolor {
+                if restyle.color {
                     color.clone_from(&self.color);
                 }
                 if resize {
                     *width = self.width;
+                }
+            }
+            if let Item::Text { font, .. } = Arc::make_mut(it) {
+                if restyle.font {
+                    font.clone_from(&self.font);
                 }
             }
         }
@@ -516,6 +530,7 @@ mod tests {
             w: 280.0,
             size: 22.0,
             weight: 400,
+            font: String::new(),
             color: "#000000".into(),
             erasures: Vec::new(),
         };

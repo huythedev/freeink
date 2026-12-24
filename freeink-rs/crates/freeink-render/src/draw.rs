@@ -4,7 +4,8 @@ use crate::pdf_rows::arrange;
 use crate::resources::RenderResources;
 use crate::surface::{stroke_rect, DirtyRect};
 use freeink_core::{
-    item_bounds, parse_rgba8, ErasureMask, Item, Page, PageTemplate, ShapeKind, PAGE_H, PAGE_W,
+    item_bounds, parse_rgba8, ErasureMask, Face, Item, Page, PageTemplate, ShapeKind, PAGE_H,
+    PAGE_W,
 };
 use freeink_ink::{outline, InkTool, RawSample, Ribbon, StrokeStyle};
 use std::f64::consts::PI;
@@ -422,10 +423,8 @@ pub(crate) fn item_rect(
     pixmap: &Pixmap,
     resources: Option<&RenderResources>,
 ) -> Option<DirtyRect> {
-    let mut b = item_bounds(item, &|text, width, size, weight| {
-        resources.map_or(0.0, |r| {
-            r.text.borrow_mut().height(text, width, size, weight)
-        })
+    let mut b = item_bounds(item, &|text, width, size, face| {
+        resources.map_or(0.0, |r| r.text.borrow_mut().height(text, width, size, face))
     });
     if let Item::Text { size, .. } = item {
         b.w += size * 2.0; // a letter may be wider than its line
@@ -492,13 +491,16 @@ pub fn draw_item_with_resources(
                 w,
                 size,
                 weight,
+                font: family,
                 color,
                 ..
             } => {
                 if let Some(r) = res {
-                    r.text.get_mut().draw_text(
-                        target, text, *x, *y, *w, *size, *weight, color, scale, corner,
-                    );
+                    let weight = *weight;
+                    let face = Face { family, weight };
+                    r.text
+                        .get_mut()
+                        .draw_text(target, text, *x, *y, *w, *size, face, color, scale, corner);
                 }
             }
             Item::Image {

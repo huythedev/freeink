@@ -147,6 +147,9 @@ pub enum Item {
         size: f64,
         #[serde(default = "default_text_weight")]
         weight: u16,
+        /// The name of its font, or nothing for the usual one.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        font: String,
         #[serde(default = "default_color")]
         color: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -387,6 +390,7 @@ impl Note {
                 w: 620.0,
                 size: 28.0,
                 weight: 600,
+                font: String::new(),
                 color: "#233751".into(),
                 erasures: Vec::new(),
             }
@@ -417,6 +421,7 @@ impl Note {
                 w: 600.0,
                 size: 22.0,
                 weight: 400,
+                font: String::new(),
                 color: "#60738b".into(),
                 erasures: Vec::new(),
             }
