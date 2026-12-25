@@ -83,7 +83,7 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 To set it up once:
 
 1. In the Cloudflare dashboard, open **Email Service → Email Sending** and onboard `huythedev.com`. Do not onboard **Email Routing**: it would take the mail of the domain away from its present provider.
-2. Under **Destination addresses**, add the address that gets the reports and open the link in the mail from Cloudflare.
+2. Under **Destination addresses**, add the address that gets the reports and open the link in the mail from Cloudflare. It can take a few minutes until mail to it is allowed.
 3. In `report-server/`, run `npx wrangler login`, `npx wrangler deploy` and `npx wrangler secret put REPORT_TO`, and type that address. It is a secret so that it is not in this repository.
 
 After a change, `npx wrangler deploy` is enough. Released apps keep sending to this address, so keep it working, and do not remove or rename a field. `npx wrangler tail` shows why a mail was not sent.
