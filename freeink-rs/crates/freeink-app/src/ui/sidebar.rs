@@ -73,18 +73,12 @@ fn contents(app: &mut FreeInkApp, ctx: &egui::Context, ui: &mut egui::Ui) {
 
 fn foot(app: &mut FreeInkApp, ui: &mut egui::Ui) {
     ui.horizontal_centered(|ui| {
-        if ui.button(app.t("Shortcuts")).clicked() {
-            app.show_shortcuts = true;
+        let help = ui.button(format!("?   {}", app.t("Help")));
+        crate::ui::tour::mark(ui, "Help", help.rect);
+        if help.clicked() {
+            app.show_help = true;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let tour = icon_button(ui, true, app.t("Feature tour"), |p, c, stroke| {
-                p.circle_stroke(c, 8.5, stroke);
-                let middle = egui::Align2::CENTER_CENTER;
-                p.text(c, middle, "?", bold(13.), stroke.color);
-            });
-            if tour.clicked() {
-                app.tour = Some(0);
-            }
             let dark = ui.visuals().dark_mode;
             let name = app.t(if dark { "Light mode" } else { "Dark mode" });
             let theme = icon_button(ui, true, name, |p, c, stroke| {

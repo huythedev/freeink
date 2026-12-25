@@ -2,6 +2,13 @@
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [How to update](https://huythedev.com/freeink/upgrade.html)
 
+## Easier for everyone, with help you can see
+
+- **A Help button** at the lower left, or press **F1**. It shows you around, opens the step-by-step guide, tells you what to do when something does not work, and lets you write to the developer.
+- **Plain words.** Buttons and messages now say what happens. For printing on both sides, choose **Like a book** or **Like a calendar**.
+- **The first note speaks Vietnamese** on a Vietnamese computer.
+- **The website is simpler, too.** The [guide](https://huythedev.com/freeink/guide.html) goes step by step, and the new [Support page](https://huythedev.com/freeink/report.html) helps with installing, the pen, lost notes and printing.
+
 ## Print Word files, and a new print window on the Mac
 
 - **Word files print from FreeInk**, on Windows and on the Mac. Press **Ctrl + P** (**Cmd + P** on the Mac) or choose **Save → Print…**. The text stays sharp, and your ink is where you wrote it. You no longer need Word for that.
@@ -23,9 +30,16 @@ Good to know: FreeInk 1.10.0 and older show texts in the usual font. Highlights 
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
-The files are unsigned, so you may see a first-launch warning. FreeInk cannot open PDFs over 300 MB. PDF text export does not support emoji.
+Your computer may warn you the first time: [this is what to click](https://huythedev.com/freeink/guide.html#install). FreeInk cannot open PDFs over 300 MB. PDF text export does not support emoji.
 
 ## Tiếng Việt
+
+**Dễ dùng hơn cho mọi người, trợ giúp ở ngay trước mắt**
+
+- **Nút Trợ giúp** ở góc dưới bên trái, hoặc nhấn **F1**. Ở đó có phần chỉ cách dùng, hướng dẫn từng bước, cách xử lý khi có gì đó không chạy, và chỗ nhắn cho người làm app.
+- **Lời lẽ dễ hiểu.** Nút bấm và thông báo nói rõ điều sẽ xảy ra. Khi in hai mặt, chọn **Lật như sách** hoặc **Lật như lịch**.
+- **Ghi chú chào mừng có tiếng Việt** trên máy dùng tiếng Việt.
+- **Trang web cũng đơn giản hơn.** Phần [Hướng dẫn](https://huythedev.com/freeink/guide.html?lang=vi) chỉ từng bước, và trang [Hỗ trợ](https://huythedev.com/freeink/report.html?lang=vi) mới giúp khi cài đặt, dùng bút, mất ghi chú hoặc in.
 
 **In tệp Word, và cửa sổ in mới trên Mac**
 
@@ -38,4 +52,4 @@ Cần biết: FreeInk 1.10.0 trở về trước hiện chữ bằng phông thư
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Cách cập nhật](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
-Các tệp hiện chưa ký số. FreeInk chưa mở được PDF lớn hơn 300 MB. Xuất chữ sang PDF chưa hỗ trợ emoji.
+Lần đầu mở, máy tính có thể cảnh báo: [cần bấm vào đâu](https://huythedev.com/freeink/guide.html?lang=vi#install). FreeInk chưa mở được PDF lớn hơn 300 MB. Xuất chữ sang PDF chưa hỗ trợ emoji.

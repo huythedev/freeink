@@ -7,6 +7,7 @@ use freeink_render::fontdb;
 
 pub mod backup;
 pub mod fonts;
+pub mod help;
 pub mod modals;
 pub mod motion;
 pub mod print;

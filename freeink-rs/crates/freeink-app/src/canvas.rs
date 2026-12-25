@@ -103,12 +103,6 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     paper_menu(app, ui);
                 }
 
-                if ui.available_width() > 400. {
-                    ui.colored_label(
-                        crate::ui::muted(ui),
-                        format!("{}  {}", app.t("Items"), app.current_page().items.len()),
-                    );
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     fit = ui.button(app.t("Fit")).clicked();
                     if sign_button(ui, true, true, app.t("Zoom in")) {

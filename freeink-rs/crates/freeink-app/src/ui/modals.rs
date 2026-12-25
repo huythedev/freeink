@@ -94,10 +94,11 @@ const SHORTCUTS: &[(&str, Keys)] = &[
         &[
             ("Ctrl + N", "New note"),
             ("Ctrl + O", "Open .freeink / PDF / DOCX / Image"),
-            ("Ctrl + S", "Save / sync linked .freeink"),
+            ("Ctrl + S", "Save"),
             ("Ctrl + Shift + S", "Save as .freeink"),
             ("Ctrl + E", "Export dialog"),
             ("Ctrl + P", "Print"),
+            ("F1", "Help"),
         ],
     ),
 ];
@@ -426,6 +427,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     }
 
     crate::ui::backup::draw_backup(app, ctx);
+    crate::ui::help::draw_help(app, ctx);
     crate::ui::report::draw_report(app, ctx);
     crate::ui::print::draw_print(app, ctx);
     crate::ui::print::draw_print_backs(app, ctx);

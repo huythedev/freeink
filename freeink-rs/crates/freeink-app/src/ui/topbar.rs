@@ -195,6 +195,9 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             p.circle_filled(c + vec2(x, 0.), 1.8, stroke.color);
         }
     });
+    if !app.sidebar_open {
+        mark(ui, "Help", options.rect);
+    }
     right_menu(ui, &options, |ui| {
         ui.set_width(272.);
         let setting = |ui: &mut egui::Ui, name: String| {
@@ -234,21 +237,13 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         };
         toggle(ui, &mut app.pressure, tr(lang, "Pen pressure"))
             .on_hover_text(tr(lang, "Off draws every stroke at one width"));
-        toggle(ui, &mut app.show_hud, tr(lang, "Performance HUD"));
+        toggle(ui, &mut app.show_hud, tr(lang, "Show drawing speed"));
         ui.separator();
         if app.word.is_none() {
             page_actions(app, ui);
         }
-        if ui.button(app.t("Keyboard shortcuts")).clicked() {
-            app.show_shortcuts = true;
-            ui.memory_mut(|m| m.close_popup());
-        }
-        if ui.button(app.t("Feature tour")).clicked() {
-            app.tour = Some(0);
-            ui.memory_mut(|m| m.close_popup());
-        }
-        if ui.button(app.t("Report a problem…")).clicked() {
-            app.report.open = true;
+        if ui.button(app.t("Help")).clicked() {
+            app.show_help = true;
             ui.memory_mut(|m| m.close_popup());
         }
         update_entry(app, ui);
@@ -323,13 +318,13 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 let _ = opener::reveal(&link.path);
                 ui.memory_mut(|m| m.close_popup());
             }
-            if entry(ui, app.t("Unlink file"), "") {
+            if entry(ui, app.t("Stop saving to this file"), "") {
                 if let Some(id) = app.current_note().id.clone() {
                     app.linked_files.remove(&id);
                     app.persist_current_note();
                 }
                 app.show_toast(
-                    app.t("File unlinked · note remains saved in FreeInk"),
+                    app.t("That file will not change any more. The note stays in FreeInk"),
                     None,
                     None,
                 );

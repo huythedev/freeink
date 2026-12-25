@@ -66,11 +66,11 @@ impl FreeInkApp {
         let mut seen: HashMap<String, i64> = meta("old_notes")
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default();
+        let untouched_welcome = matches!(self.notes.as_slice(),
+            [n] if n.title == self.t("Welcome to FreeInk") && n.created == n.modified);
         if meta("settings").is_none() {
             self.lang = Language::from_code(library.lang.as_deref().unwrap_or("en"));
         }
-        let untouched_welcome = matches!(self.notes.as_slice(),
-            [n] if n.title == "Welcome to FreeInk" && n.created == n.modified);
         let open = self.current_note().id.clone();
         let mut current = None;
         let mut moved = 0;

@@ -11,12 +11,12 @@ pub fn draw_report(app: &mut FreeInkApp, ctx: &egui::Context) {
     }
     let log = app.crash_log();
     let mut done = false;
-    let close = dialog(ctx, app.t("Report a problem"), 480., |ui| {
+    let close = dialog(ctx, app.t("Write to the developer"), 480., |ui| {
         let sending = app.report.is_sending();
         ui.add_enabled_ui(!sending, |ui| {
-            ui.label(app.t("What went wrong? Ideas are welcome, too."));
+            ui.label(app.t("Ask a question, report a problem or share an idea."));
             let example =
-                app.t("What you did, and what happened. For the pen: which tablet you use.");
+                app.t("For a problem: what you did, and what happened. For the pen: which tablet you use.");
             let example = hint(ui, example);
             let message = TextEdit::multiline(&mut app.report.message)
                 .hint_text(example)

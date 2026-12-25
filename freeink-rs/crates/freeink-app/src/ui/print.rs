@@ -341,10 +341,16 @@ fn printer_choices(
         ui.vertical_centered_justified(|ui| choices(ui, &mut printer.color, colors));
     }
     title(ui, "Print on both sides");
+    // The way to turn the pages: the long edge is at the side of a page, but on top of a wide one.
+    let (long, short) = if printer.wide {
+        ("Like a calendar", "Like a book")
+    } else {
+        ("Like a book", "Like a calendar")
+    };
     let sides = [
         (Sides::One, tr(lang, "No")),
-        (Sides::Long, tr(lang, "Long edge")),
-        (Sides::Short, tr(lang, "Short edge")),
+        (Sides::Long, tr(lang, long)),
+        (Sides::Short, tr(lang, short)),
     ];
     ui.vertical_centered_justified(|ui| choices(ui, &mut printer.sides, sides));
     if printer.sides != Sides::One && !printer.can_duplex {

@@ -42,7 +42,6 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Page" => "Trang",
         "Previous page" => "Trang trước",
         "Next page" => "Trang sau",
-        "Items" => "Đối tượng",
         "Zoom in" => "Phóng to",
         "Zoom out" => "Thu nhỏ",
         "Eraser" => "Tẩy",
@@ -55,7 +54,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Save a copy as…" => "Lưu bản sao mới…",
         "Show in folder" => "Mở thư mục",
         "Open" => "Mở tệp",
-        "Unlink file" => "Hủy liên kết tệp",
+        "Stop saving to this file" => "Ngừng lưu vào tệp này",
         "Open .freeink file…" => "Mở tệp .freeink…",
         "Back up all notes…" => "Sao lưu tất cả ghi chú…",
         "Automatic backup…" => "Sao lưu tự động…",
@@ -160,7 +159,6 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Eraser / Pixel eraser" => "Tẩy / Tẩy từng phần",
         "Lasso / Shapes / Text / Pan" => "Khoanh chọn / Hình dạng / Văn bản / Di chuyển",
         "Pan canvas" => "Di chuyển trang",
-        "Save / sync linked .freeink" => "Lưu / đồng bộ tệp .freeink",
         "Save as .freeink" => "Lưu thành tệp .freeink",
         "Open .freeink / PDF / DOCX / Image" => "Mở tệp .freeink / PDF / DOCX / Ảnh",
         "PDF opened, the original file stays as it is" => "Đã mở PDF, tệp gốc được giữ nguyên",
@@ -209,8 +207,8 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Black and white" => "Đen trắng",
         "Print on both sides" => "In hai mặt",
         "No" => "Không",
-        "Long edge" => "Cạnh dài",
-        "Short edge" => "Cạnh ngắn",
+        "Like a book" => "Lật như sách",
+        "Like a calendar" => "Lật như lịch",
         "This printer prints one side at a time. FreeInk prints the front sides, then shows how to put the sheets back for the others." => {
             "Máy in này mỗi lần chỉ in một mặt. FreeInk in các mặt trước, rồi chỉ cách đặt giấy lại để in mặt sau."
         }
@@ -233,7 +231,23 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Undo / Redo" => "Hoàn tác / Làm lại",
         "Delete selection" => "Xóa phần đã chọn",
         "Image (PNG/JPG)" => "Ảnh (PNG/JPG)",
-        "Keyboard shortcuts" | "Shortcuts" => "Phím tắt",
+        "Keyboard shortcuts" => "Phím tắt",
+        "Help" => "Trợ giúp",
+        "Show me around" => "Chỉ tôi cách dùng",
+        "FreeInk points at each button and says what it does." => "FreeInk chỉ từng nút và nói nút đó để làm gì.",
+        "How do I…?" => "Tôi muốn làm một việc",
+        "Writing, printing, space for answers: step by step, in your browser." => "Viết, in, chừa chỗ giải bài: hướng dẫn từng bước, mở trong trình duyệt.",
+        "Something does not work" => "Có gì đó không chạy",
+        "The pen, a lost note, the printer: what to do, in your browser." => "Bút, máy in, mất ghi chú: cách xử lý, mở trong trình duyệt.",
+        "Write to the developer" => "Nhắn cho người làm app",
+        "Ask a question, report a problem or share an idea." => "Hỏi cách dùng, báo lỗi hay góp ý đều được.",
+        "Faster ways for those who like keys." => "Làm nhanh hơn bằng bàn phím.",
+        "Open {page} in your browser" => "Hãy mở {page} trong trình duyệt",
+        "Stuck? Click Help" => "Gặp khó? Bấm Trợ giúp",
+        "Steps for everything, answers to common problems, and a way to write to the developer. You can also see this tour again." => "Có hướng dẫn từng bước, cách xử lý sự cố thường gặp và chỗ nhắn cho người làm app. Bạn cũng xem lại được phần giới thiệu này.",
+        "Welcome to FreeInk" => "Chào mừng đến với FreeInk",
+        "Your ideas, in your own handwriting." => "Ý tưởng của bạn, bằng nét chữ của bạn.",
+        "Write here with the pen. FreeInk saves by itself.\nClick “+ New note” on the left for fresh paper.\nStuck? Click “Help” at the lower left." => "Dùng bút viết thử vào đây. FreeInk tự lưu.\nBấm “+ Ghi chú mới” ở bên trái để có giấy mới.\nGặp khó? Bấm “Trợ giúp” ở góc dưới bên trái.",
         "Tools" => "Công cụ",
         "Edit" => "Chỉnh sửa",
         "Text tool" => "Công cụ Văn bản",
@@ -241,7 +255,6 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Deselect" => "Bỏ chọn",
         "Leave room in a PDF / Take it back" => "Chừa chỗ trống trong PDF / Bớt lại",
         "Bold / Italic / Underline (Word)" => "Đậm / Nghiêng / Gạch chân (Word)",
-        "Feature tour" => "Giới thiệu tính năng",
         "Skip" => "Bỏ qua",
         "Next" => "Tiếp",
         "Back" => "Quay lại",
@@ -268,19 +281,19 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Turn and add pages, choose lined, graph, dotted or music paper, and zoom." => "Lật và thêm trang, chọn giấy kẻ dòng, ô vuông, chấm hoặc khuông nhạc, và phóng to thu nhỏ.",
         "All your notes" => "Tất cả ghi chú",
         "New notes, search and the list are here. The button at the top hides and shows it." => "Tạo ghi chú mới, tìm kiếm và danh sách ghi chú nằm ở đây. Nút phía trên dùng để ẩn hoặc hiện.",
-        "Performance HUD" => "Hiển thị hiệu năng",
+        "Show drawing speed" => "Hiện tốc độ vẽ",
         "Custom color" => "Màu tùy chỉnh",
         "Hex color" => "Mã màu hex",
         "Hue" => "Sắc màu",
         "Saturation" => "Độ bão hòa",
         "Brightness" => "Độ sáng",
-        "Page copied to clipboard" => "Đã sao chép ảnh trang vào bộ nhớ tạm",
+        "Page copied to clipboard" => "Đã sao chép ảnh của trang, giờ bạn có thể dán",
         "Note deleted" => "Đã xóa ghi chú",
         "New note created" => "Đã tạo ghi chú mới",
         "Note duplicated" => "Đã nhân bản ghi chú",
         "Editable note imported" => "Đã nhập ghi chú có thể chỉnh sửa",
-        "File unlinked · note remains saved in FreeInk" => {
-            "Đã hủy liên kết · ghi chú vẫn lưu trong FreeInk"
+        "That file will not change any more. The note stays in FreeInk" => {
+            "Tệp đó sẽ không thay đổi nữa. Ghi chú vẫn còn trong FreeInk"
         }
         "Undo" => "Hoàn tác",
         "Redo" => "Làm lại",
@@ -305,11 +318,8 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
             "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."
         }
-        "Report a problem…" => "Báo lỗi, góp ý…",
-        "Report a problem" => "Báo lỗi, góp ý",
-        "What went wrong? Ideas are welcome, too." => "Có lỗi gì, hay bạn muốn góp ý?",
-        "What you did, and what happened. For the pen: which tablet you use." => {
-            "Bạn đã làm gì, và điều gì xảy ra. Nếu là lỗi bút: bạn dùng bảng vẽ nào."
+        "For a problem: what you did, and what happened. For the pen: which tablet you use." => {
+            "Nếu là lỗi: bạn vừa làm gì, và điều gì xảy ra. Lỗi bút thì ghi thêm tên bảng vẽ."
         }
         "Your email, if you want an answer" => "Email của bạn, nếu muốn nhận trả lời",
         "Add the last crashes" => "Gửi kèm nhật ký các lần app bị tắt đột ngột",
@@ -345,7 +355,7 @@ pub fn tr(lang: Language, key: &str) -> String {
             "FreeInk đã tự đóng khi mở \"{title}\". Giờ một ghi chú khác đang mở."
         }
         "{count} damaged notes could not be opened. They were left untouched in the database." => {
-            "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trong cơ sở dữ liệu."
+            "Không thể mở {count} ghi chú bị hỏng. Chúng vẫn được giữ nguyên trên máy."
         }
         "This note is damaged. It stays untouched in the library." => {
             "Ghi chú này bị hỏng. Nó vẫn được giữ nguyên trong thư viện."
@@ -400,15 +410,15 @@ pub fn tr(lang: Language, key: &str) -> String {
         "a link was copied" => "một liên kết đã bị sao chép",
         "it is not a normal Word file" => "đây không phải tệp Word thông thường",
         "there is a table in front" => "có một bảng ở phía trước",
-        "DOCX imported" => "Đã nhập DOCX",
+        "DOCX imported" => "Đã mở tệp Word",
         "DOCX imported without {count} pictures that FreeInk cannot read" => {
-            "Đã nhập DOCX, thiếu {count} hình mà FreeInk không đọc được"
+            "Đã mở tệp Word, thiếu {count} hình mà FreeInk không đọc được"
         }
         "Supported: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF" => "Hỗ trợ: .freeink, .pdf, .docx, PNG, JPG, WebP, GIF",
         "Exported \"{file}\"" => "Đã xuất \"{file}\"",
         "Exported {count} images" => "Đã xuất {count} ảnh",
         "Could not draw the page" => "Không thể vẽ trang này",
-        "Clipboard copy failed" => "Không thể sao chép vào bộ nhớ tạm",
+        "Clipboard copy failed" => "Không sao chép được",
         "FreeInk {version} did not start here. Your previous version is back." => {
             "FreeInk {version} không khởi động được trên máy này. Đã quay về bản trước đó."
         }
@@ -437,7 +447,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Select all / Duplicate" => "Chọn tất cả / Nhân bản",
         "Finish typing" => "Nhập xong văn bản",
         "I/O error" => "Lỗi đọc hoặc ghi tệp",
-        "JSON error" => "Lỗi dữ liệu JSON",
+        "JSON error" => "Lỗi đọc dữ liệu",
         "SQLite error" => "Lỗi cơ sở dữ liệu",
         "Image error" => "Lỗi ảnh",
         "Invalid file" => "Tệp không hợp lệ",
@@ -459,13 +469,13 @@ pub fn tr(lang: Language, key: &str) -> String {
         "The Word file of a note is missing" => "Thiếu tệp Word của một ghi chú",
         "The PDF behind a page is missing" => "Thiếu tệp PDF gốc của một trang",
         "Backup contains no notes" => "Bản sao lưu không có ghi chú nào",
-        "DOCX exceeds the 25 MB import limit" => "DOCX vượt quá giới hạn 25 MB",
-        "DOCX archive has too many entries" => "DOCX chứa quá nhiều tệp bên trong",
-        "DOCX expands beyond the 100 MB import limit" => "DOCX vượt quá giới hạn 100 MB sau khi giải nén",
+        "DOCX exceeds the 25 MB import limit" => "Tệp Word lớn hơn 25 MB",
+        "DOCX archive has too many entries" => "Tệp Word này quá phức tạp",
+        "DOCX expands beyond the 100 MB import limit" => "Tệp Word này quá lớn",
         "This is not a Word document" => "Đây không phải là tài liệu Word",
-        "Malformed DOCX XML" => "Nội dung DOCX bị lỗi",
-        "DOCX text exceeds import limit" => "DOCX có quá nhiều chữ",
-        "DOCX exceeds the 2,000-page import limit" => "DOCX vượt quá giới hạn 2.000 trang",
+        "Malformed DOCX XML" => "Tệp Word bị lỗi",
+        "DOCX text exceeds import limit" => "Tệp Word có quá nhiều chữ",
+        "DOCX exceeds the 2,000-page import limit" => "Tệp Word dài hơn 2.000 trang",
         "Unsupported embedded image" => "Ảnh nhúng không được hỗ trợ",
         "No pages to export" => "Không có trang nào để xuất",
         "FreeInk files must be smaller than 1 GB" => "Tệp FreeInk phải nhỏ hơn 1 GB",

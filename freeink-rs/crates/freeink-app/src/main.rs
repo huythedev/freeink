@@ -128,6 +128,10 @@ impl FreeInkApp {
 
     fn shortcuts(&mut self, i: &egui::InputState, typing: bool) {
         let last_page = self.current_note().pages.len() - 1;
+        if i.key_pressed(egui::Key::F1) {
+            self.show_help = true;
+            return;
+        }
         if i.modifiers.command && i.key_pressed(egui::Key::S) {
             if i.modifiers.shift {
                 self.save_as_freeink(true);

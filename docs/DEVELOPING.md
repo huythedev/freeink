@@ -44,7 +44,7 @@ Inside `freeink-app/src`:
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
 | `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `report` to the developer, `old_notes`, `word` for the Word file of a note |
-| `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up. `motion.rs` has all movement: use it instead of a clock of your own, so that it stops where the computer shows no animations |
+| `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `help.rs` is the help window, with the links to the website. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up. `motion.rs` has all movement: use it instead of a clock of your own, so that it stops where the computer shows no animations |
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
 | `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
 | `print.rs`, `print_windows.rs`, `print_mac.rs` | Printing: the pages and the job, and the printers of each system. The print window is `ui/print.rs` |
@@ -77,6 +77,7 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 - Printing on the Mac goes through CUPS: `print_mac.rs` places the pages on sheets of the chosen paper with Core Graphics, so they stay sharp. On Windows each page is drawn as a picture for the driver. To see the sheets without a printer, run `FREEINK_KEEP_PRINT=<file.pdf> cargo test -p freeink-app print` and open the file.
 - Ink in a Word file is an object in a paragraph (`w14:contentPart` with an InkML part), as Word writes it. The layout engine, [BetterOffice](https://crates.io/crates/betteroffice-docx-edit), only sees a thin picture in its place that tells where the paragraph is. Saving changes only the XML of the paragraphs that were edited, and reads the result again before it is written: if the text differs, the file is not touched.
 - Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
+- Write texts for people who know little about computers: say what happens, with everyday words. No “sync”, “clipboard”, “DOCX” or “vector”.
 
 ## Reports
 

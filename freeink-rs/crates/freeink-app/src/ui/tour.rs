@@ -7,7 +7,7 @@ use egui::{vec2, Color32, Id, Key, Modifiers, Order, Pos2, Rect, RichText, Strok
 use freeink_core::tr;
 
 /// The parts that are bright, by the names given to `mark`, then the title and the text.
-const STEPS: [(&[&str], &str, &str); 11] = [
+const STEPS: [(&[&str], &str, &str); 12] = [
     (
         &["Page"],
         "Write on the page",
@@ -62,6 +62,11 @@ const STEPS: [(&[&str], &str, &str); 11] = [
         &["Notes"],
         "All your notes",
         "New notes, search and the list are here. The button at the top hides and shows it.",
+    ),
+    (
+        &["Help"],
+        "Stuck? Click Help",
+        "Steps for everything, answers to common problems, and a way to write to the developer. You can also see this tour again.",
     ),
 ];
 

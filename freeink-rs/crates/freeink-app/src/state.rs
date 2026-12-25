@@ -186,6 +186,7 @@ pub struct FreeInkApp {
     pub new_note_modal: NewNoteModalState,
     pub rename_modal: RenameModalState,
     pub password_modal: PasswordModal,
+    pub show_help: bool,
     pub show_shortcuts: bool,
     /// The step of the tour that is shown.
     pub tour: Option<usize>,
@@ -281,6 +282,7 @@ impl FreeInkApp {
             || self.rename_modal.open
             || !self.password_modal.files.is_empty()
             || self.export_modal.open
+            || self.show_help
             || self.show_shortcuts
             || self.tour.is_some()
             || self.print_dialog.is_some()
@@ -446,6 +448,7 @@ impl FreeInkApp {
                 note_id: String::new(),
                 title: String::new(),
             },
+            show_help: false,
             show_shortcuts: false,
             tour: None,
             printing: None,
@@ -480,6 +483,14 @@ impl FreeInkApp {
 
         app.load_settings();
         if is_new_library {
+            let lang = app.lang;
+            let note = &mut app.notes[0];
+            note.title = tr(lang, &note.title);
+            for item in &mut note.pages[0].items {
+                if let freeink_core::Item::Text { text, .. } = std::sync::Arc::make_mut(item) {
+                    *text = tr(lang, text);
+                }
+            }
             app.persist_current_note();
         }
         let crashed = app.pass_over_crash(&mut current_note_idx);
