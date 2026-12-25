@@ -541,8 +541,8 @@ mod tests {
         // Uneven edges, to see that none is mixed up.
         let (sheet, area) = ([21000., 29700.], [500., 1500., 19500., 27000.]);
         let pdf = Arc::new(sheets(&sides, sheet, area).unwrap());
-        if let Some(folder) = std::env::var_os("FREEINK_KEEP_PRINT") {
-            std::fs::write(std::path::Path::new(&folder).join("sheets.pdf"), &*pdf).unwrap();
+        if let Some(keep) = std::env::var_os("FREEINK_KEEP_PRINT") {
+            std::fs::write(keep, &*pdf).unwrap();
         }
         for (i, side) in sides.iter().enumerate() {
             let mut printed = Page::new(PageTemplate::Blank);

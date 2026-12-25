@@ -203,10 +203,6 @@ fn a_printed_page_looks_like_the_one_on_the_screen() {
         for (i, page) in pages.iter().enumerate() {
             let paper = ExportBackground::Paper;
             let printed = render_page(page, 1.0, paper, &mut resources).unwrap();
-            if let Some(folder) = std::env::var_os("FREEINK_KEEP_PRINT") {
-                let name = std::path::Path::new(&folder).join(format!("{id}{i}.png"));
-                printed.save_png(name).unwrap();
-            }
             session.show(i..i + 1).unwrap();
             let (width, _) = session.view().unwrap().page_size(i);
             session.paint(i, 815.9 / width as f32, &[]); // rounded up
