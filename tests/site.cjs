@@ -82,6 +82,11 @@ async function check(page) {
   await page.keyboard.press('ArrowLeft');
   assert(await page.isVisible('[data-trend] .tip'));
 
+  // Search engines are told the version that the page offers.
+  await page.goto(root);
+  const app = JSON.parse(await page.locator('[type="application/ld+json"]').textContent());
+  assert((await page.getAttribute('#download-exe', 'href')).includes(`/v${app.softwareVersion}/`));
+
   // The cards of the home page: each shows the end of its scene when motion is reduced, and leads to its feature.
   await page.goto(root + '?lang=vi');
   const scenes = await page.locator('.feature-card').evaluateAll(cards => cards.map(card =>
