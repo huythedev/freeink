@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9ff">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Tell the developer of FreeInk about a problem or an idea. No account needed.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FreeInk">
+  <meta property="og:title" content="Report a problem · FreeInk">
+  <meta property="og:description" content="Tell the developer of FreeInk about a problem or an idea. No account needed.">
+  <meta property="og:url" content="https://huythedev.com/freeink/report.html">
+  <meta property="og:image" content="https://huythedev.com/freeink/assets/freeink-editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://huythedev.com/freeink/report.html">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=7">
+  <title>Report a problem · FreeInk</title>
+  <script src="main.js?v=6" defer></script>
+  <script src="report.js" defer></script>
+</head>
+<body id="top" class="docs upgrade" data-title-vi="Báo lỗi, góp ý · FreeInk" data-description-vi="Báo lỗi hoặc góp ý cho người làm FreeInk. Không cần tài khoản.">
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+  <div class="top-glow" aria-hidden="true"></div>
+  <header class="site-header">
+    <nav class="nav-shell wrap" aria-label="Primary navigation">
+      <a class="brand" href="./" aria-label="FreeInk home">
+        <img class="brand-symbol" src="assets/favicon.svg" alt="">
+        <span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span>
+      </a>
+      <button type="button" class="menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="nav-content"><span></span><span></span><span></span></button>
+      <div class="nav-links" id="nav-content">
+        <a href="features.html" data-i18n="navFeatures">Features</a>
+        <a href="guide.html" data-i18n="footerManual">User guide</a>
+        <a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a>
+        <a href="performance.html" data-vi="Hiệu năng">Performance</a>
+        <a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a>
+        <a href="./#faq" data-i18n="navFaq">FAQ</a>
+        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
+        <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
+        <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap reading">
+    <div class="intro">
+      <h1><span data-vi="Báo lỗi, góp ý">Report a problem</span><span class="hero-dot">.</span></h1>
+      <p data-vi="Không cần tài khoản. Tin này chỉ được gửi tới người làm FreeInk.">No account needed. Only the developer of FreeInk gets this message.</p>
+    </div>
+    <form class="entries report" id="report">
+      <label for="report-message" data-vi="Có lỗi gì, hay bạn muốn góp ý?">What went wrong? Ideas are welcome, too.</label>
+      <p id="report-help" data-vi="Bạn đã làm gì, và điều gì xảy ra? Nếu là lỗi bút, hãy ghi thêm tên bảng vẽ.">What did you do, and what happened? For problems with the pen, add the name of your tablet.</p>
+      <textarea id="report-message" name="message" rows="7" maxlength="5000" aria-describedby="report-help" required></textarea>
+      <label for="report-version" data-vi="Phiên bản FreeInk, nếu bạn biết">FreeInk version, if you know it</label>
+      <input id="report-version" name="version" maxlength="40" autocomplete="off">
+      <label for="report-email" data-vi="Email của bạn, nếu muốn nhận trả lời">Your email, if you want an answer</label>
+      <input id="report-email" name="email" type="email" maxlength="254" autocomplete="email">
+      <input name="website" class="report-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p data-vi="Tên trình duyệt và hệ điều hành cũng được gửi kèm. Đừng ghi mật khẩu hay nội dung riêng tư.">The names of your browser and system are sent along. Leave out passwords and private notes.</p>
+      <button class="btn btn-primary" data-vi="Gửi">Send</button>
+      <p class="report-status" role="status"></p>
+      <p><a href="https://github.com/huythedev/freeink/issues" data-vi="Hoặc báo công khai trên GitHub ↗">Or report it in public on GitHub ↗</a></p>
+    </form>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+</body>
+</html>

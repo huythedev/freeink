@@ -296,3 +296,14 @@ i.native, i.second { background: var(--native, #2b62ea); }
   .choices button { font-size: 12.5px; padding: 8px 11px; }
 }
 @media (max-width: 380px) { .performance .facts { grid-template-columns: 1fr; } }
+
+/* Report page */
+.report { max-width: 720px; padding-block: 34px; display: grid; gap: 10px; }
+.report label { margin-top: 14px; font-weight: 700; }
+.report p { margin: 0; font-size: 14px; color: var(--muted); }
+.report :is(input, textarea) { width: 100%; padding: 11px 13px; border: 1px solid #aab6d3; border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; }
+.report textarea { resize: vertical; }
+.report button { justify-self: start; margin-top: 8px; border: 0; cursor: pointer; }
+.report button:disabled { opacity: .6; cursor: default; }
+.report .report-status { min-height: 1.6em; color: var(--ink); font-weight: 650; }
+.report .report-trap { position: absolute; left: -9999px; width: 1px; }

@@ -1,6 +1,6 @@
 # FreeInk website
 
-[Home](https://huythedev.com/freeink/) · [Feature tour](https://huythedev.com/freeink/features.html) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Performance](https://huythedev.com/freeink/performance.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
+[Home](https://huythedev.com/freeink/) · [Feature tour](https://huythedev.com/freeink/features.html) · [Guide](https://huythedev.com/freeink/guide.html) · [Upgrade](https://huythedev.com/freeink/upgrade.html) · [Performance](https://huythedev.com/freeink/performance.html) · [Report a problem](https://huythedev.com/freeink/report.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
 
 GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/docs/GITHUB-RELEASES.md) live on `main`.
 
@@ -8,9 +8,9 @@ GitHub Pages publishes the root of `gh-pages`. The app and its [release instruct
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [localhost](http://127.0.0.1:8080/). No build step is needed. Check desktop and phone widths with `?lang=en` and `?lang=vi`.
 
-Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all six pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
+Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all seven pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
-When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all six pages. For changes to `tour.js`, `home.js`, `ink.js` or `performance.js`, bump the URL in the pages that load it. Browsers can cache those files longer than the HTML.
+When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all seven pages. For changes to `tour.js`, `home.js`, `ink.js` or `performance.js`, bump the URL in the pages that load it. Browsers can cache those files longer than the HTML.
 
 ## Feature tour
 
@@ -21,6 +21,10 @@ The scroll position of `features.html` plays a film. `tour.js` draws any moment 
 `ink.js` holds that handwriting and the exported page. The home page uses it too: `home.js` plays one scene in the window at the top and one in each feature card, from the same layers. A scene plays when it comes into view and again under the mouse. The other movement on the site is CSS at the end of the home page styles; browsers without scroll-driven animations show the page at rest.
 
 After changing the editor layout, take the layers again and look at each feature in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
+
+## Reports
+
+`report.html` sends its form to `api/report`, a Cloudflare Worker in front of this site. Its code and setup are in [report-server](https://github.com/huythedev/freeink/tree/main/report-server) on `main`. It does not run in a local preview.
 
 ## Performance
 

@@ -3,18 +3,22 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
 async function check(page) {
-  const errors = [];
+  const errors = [], reports = [];
   page.on('pageerror', error => errors.push(error.message));
   const root = 'https://local.test/freeink/';
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (!url.href.startsWith(root)) return route.abort();
+    if (url.href === root + 'api/report') {
+      reports.push(route.request().postDataJSON());
+      return route.fulfill({ status: reports.length === 1 ? 502 : 204 });
+    }
     return route.fulfill({ path: url.pathname.slice('/freeink/'.length) || 'index.html' });
   });
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({width, height: 820});
-    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'features.html']) {
+    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'report.html', 'features.html']) {
       await page.goto(root + file + '?lang=en');
       for (const lang of ['vi', 'en']) {
         if (width <= 800) await page.click('.menu-toggle');
@@ -108,6 +112,16 @@ async function check(page) {
   const stopped = await page.evaluate(() => scrollY);
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => scrollY), stopped);
+
+  await page.goto(root + 'report.html?lang=vi');
+  await page.fill('#report-message', 'Bút không vẽ');
+  await page.click('#report button');
+  await page.waitForFunction(() => document.querySelector('.report-status').textContent.startsWith('Chưa gửi được'));
+  assert.equal(await page.inputValue('#report-message'), 'Bút không vẽ');
+  await page.click('#report button');
+  await page.waitForFunction(() => document.querySelector('.report-status').textContent.startsWith('Đã gửi'));
+  assert.equal(await page.inputValue('#report-message'), '');
+  assert.deepEqual(reports[1], {source: 'website', message: 'Bút không vẽ', version: '', email: '', website: ''});
   assert.deepEqual(errors, []);
 }
 
