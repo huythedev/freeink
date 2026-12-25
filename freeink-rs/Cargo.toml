@@ -73,3 +73,10 @@ freeink-input = { path = "crates/freeink-input" }
 freeink-render = { path = "crates/freeink-render" }
 freeink-io = { path = "crates/freeink-io" }
 freeink-word = { path = "crates/freeink-word" }
+
+# Full debug information took over 40 GB. Backtraces still name the lines of this app.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
