@@ -22,6 +22,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [freeink-rs](../freeink-rs/) | The app: its code in `crates/`, the Windows installer, test scripts and the reference data in `fixtures/` |
 | [legacy-electron](../legacy-electron/) | Moves the notes of the old Electron app to this one, so that its users can update |
 | [bench](../bench/) | [Measures released versions](PERFORMANCE-AUDIT.md#measurements) for the Performance page of the website |
+| [report-server](../report-server/) | Mails the [reports](#reports) from the app and the website to the maintainer |
 | [docs](.) | Everything written for contributors. The [user guide](https://huythedev.com/freeink/guide.html) is on the website only, whose source is the branch [gh-pages](https://github.com/huythedev/freeink/tree/gh-pages) |
 | [assets](../assets/) | The logo. `app.icns` is `app.svg` with Mac corners (`rx="9"`) on 824 of 1024 dots; with other corners macOS puts it on a grey plate |
 
@@ -42,7 +43,7 @@ Inside `freeink-app/src`:
 | Place | Job |
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
-| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `old_notes`, `word` for the Word file of a note |
+| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `report` to the developer, `old_notes`, `word` for the Word file of a note |
 | `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up. `motion.rs` has all movement: use it instead of a clock of your own, so that it stops where the computer shows no animations |
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
 | `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
@@ -74,6 +75,18 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 - A Word file is a note with `Note::word`: the whole `.docx`, stored in the table of the PDFs (`pdfs`) under an id that is new after every change. Its pages in the library are blank and only tell how many there are. While it is open, `FreeInkApp::word` holds the document, and `current_note` returns a stand-in with the same id whose pages list the ink, so that the tools work as usual. `library_note` is the note itself, with the title. `keep_word` puts the document into it before every save. What a tool changes there goes into the document at once, or 0.6 s after the last line that was drawn, because a new layout takes long in a long file. The history is the one of the document.
 - Ink in a Word file is an object in a paragraph (`w14:contentPart` with an InkML part), as Word writes it. The layout engine, [BetterOffice](https://crates.io/crates/betteroffice-docx-edit), only sees a thin picture in its place that tells where the paragraph is. Saving changes only the XML of the paragraphs that were edited, and reads the result again before it is written: if the text differs, the file is not touched.
 - Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
+
+## Reports
+
+**••• → Report a problem** in the app and the [report page](https://huythedev.com/freeink/report.html) send the same JSON to `huythedev.com/freeink/api/report`, a Cloudflare Worker. It checks the report, mails it and keeps nothing. `crash.log` goes along only if the user ticks it. Test the Worker with `node --test report-server/worker.test.mjs`.
+
+To set it up once:
+
+1. In the Cloudflare dashboard, open **Email Service → Email Sending** and onboard `huythedev.com`. Do not onboard **Email Routing**: it would take the mail of the domain away from its present provider.
+2. Under **Destination addresses**, add the address that gets the reports and open the link in the mail from Cloudflare.
+3. In `report-server/`, run `npx wrangler login`, `npx wrangler deploy` and `npx wrangler secret put REPORT_TO`, and type that address. It is a secret so that it is not in this repository.
+
+After a change, `npx wrangler deploy` is enough. Released apps keep sending to this address, so keep it working, and do not remove or rename a field. `npx wrangler tail` shows why a mail was not sent.
 
 ## Electron compatibility
 

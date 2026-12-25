@@ -1,0 +1,13 @@
+{
+	"$schema": "https://unpkg.com/wrangler/config-schema.json",
+	"name": "freeink-report",
+	"main": "worker.js",
+	"compatibility_date": "2026-12-01",
+	// Beside the website, so that its form needs no permission for another address.
+	"routes": [{ "pattern": "huythedev.com/freeink/api/report", "zone_name": "huythedev.com" }],
+	"workers_dev": false,
+	"send_email": [{ "name": "EMAIL" }],
+	"vars": { "FROM": "freeink@huythedev.com" },
+	// Who gets the reports is a secret: npx wrangler secret put REPORT_TO
+	"ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }]
+}

@@ -301,6 +301,31 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Keeps every stroke, shape, text box, image, and eraser mask fully editable." => {
             "Giữ nguyên toàn bộ nét viết, hình vẽ, chữ, ảnh và vùng tẩy để mở sửa lại sau."
         }
+        "Report a problem…" => "Báo lỗi, góp ý…",
+        "Report a problem" => "Báo lỗi, góp ý",
+        "What went wrong? Ideas are welcome, too." => "Có lỗi gì, hay bạn muốn góp ý?",
+        "What you did, and what happened. For the pen: which tablet you use." => {
+            "Bạn đã làm gì, và điều gì xảy ra. Nếu là lỗi bút: bạn dùng bảng vẽ nào."
+        }
+        "Your email, if you want an answer" => "Email của bạn, nếu muốn nhận trả lời",
+        "Add the last crashes" => "Gửi kèm nhật ký các lần app bị tắt đột ngột",
+        "Can hold file names or a few words of a note" => {
+            "Có thể chứa tên tệp hoặc vài chữ trong ghi chú"
+        }
+        "Show" => "Xem",
+        "Also sent: {computer}. Your notes are not." => {
+            "Gửi kèm: {computer}. Ghi chú của bạn không được gửi."
+        }
+        "Send" => "Gửi",
+        "Report sent. Thank you!" => "Đã gửi. Cảm ơn bạn!",
+        "Check the email address." => "Hãy kiểm tra lại địa chỉ email.",
+        "Too many reports. Try again in a minute." => {
+            "Bạn gửi hơi nhiều. Hãy thử lại sau một phút."
+        }
+        "Could not send it. Check the internet connection and try again." => {
+            "Chưa gửi được. Hãy kiểm tra mạng rồi thử lại."
+        }
+        "Could not send it." => "Chưa gửi được.",
         "Checking…" => "Đang kiểm tra…",
         "Downloading…" => "Đang tải…",
         "Installing…" => "Đang cài…",

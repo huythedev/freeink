@@ -17,7 +17,7 @@ const PDF_PROGRAMS: &str = r"Software\Classes\.pdf\OpenWithProgids";
 const INSTALLED: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Uninstall\org.freeink.native_is1";
 
-fn read(root: HKEY, key: &str, name: &str) -> Option<String> {
+pub fn read(root: HKEY, key: &str, name: &str) -> Option<String> {
     let mut text = [0u16; 2048];
     let mut bytes = size_of_val(&text) as u32;
     // SAFETY: `bytes` is the size of `text`, and both outlive the call.

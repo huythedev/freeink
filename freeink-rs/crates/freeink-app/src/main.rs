@@ -106,6 +106,7 @@ impl FreeInkApp {
 
         self.poll_printing();
         self.poll_updater(ctx);
+        self.poll_report();
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;

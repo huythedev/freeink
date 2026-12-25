@@ -247,6 +247,10 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.tour = Some(0);
             ui.memory_mut(|m| m.close_popup());
         }
+        if ui.button(app.t("Report a problem…")).clicked() {
+            app.report.open = true;
+            ui.memory_mut(|m| m.close_popup());
+        }
         update_entry(app, ui);
     });
 }

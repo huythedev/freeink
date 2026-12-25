@@ -24,6 +24,7 @@ mod items;
 mod notes;
 mod old_notes;
 mod pages;
+pub mod report;
 mod room;
 #[cfg(test)]
 pub use room::tests::open as open_exam;
@@ -200,6 +201,7 @@ pub struct FreeInkApp {
     /// When the oldest unsaved change was made.
     pub unsaved_since: Option<Instant>,
     pub backup: backup::Backup,
+    pub report: report::Report,
     /// When `autosave` writes next.
     pub save_due: Option<Instant>,
     pub save_error: Option<String>,
@@ -284,6 +286,7 @@ impl FreeInkApp {
             || self.print_dialog.is_some()
             || self.asks_for_backs()
             || self.backup.dialog_open
+            || self.report.open
     }
 
     #[cfg(test)]
@@ -453,6 +456,7 @@ impl FreeInkApp {
             unsaved: HashSet::new(),
             unsaved_since: None,
             backup: backup::Backup::new(),
+            report: Default::default(),
             save_due: None,
             save_error: None,
             toast: None,
