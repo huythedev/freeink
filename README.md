@@ -31,7 +31,7 @@ After changing the editor layout, take the layers again and look at each feature
 `performance.json` holds every single result, and nothing else on the site repeats it: `performance.js` works out the middle values and draws all charts and tables of `performance.html` from it. To add a release, run this in a checkout of `main`. It takes about five minutes and opens the app a few times:
 
 ```sh
-node bench/run.mjs <work folder> <this folder>/performance.json 1.13.0
+node bench/run.mjs <work folder> <this folder>/performance.json 1.14.0
 ```
 
 The version then appears in every chart, and the numbers at the top compare it with the last Electron version. Compare new results only with ones from the same computer. Read the texts under [What made the difference and What got slower](https://huythedev.com/freeink/performance.html#why) again: these are written by hand. [How the measurements work](https://github.com/huythedev/freeink/blob/main/docs/PERFORMANCE-AUDIT.md) is described on `main`.
