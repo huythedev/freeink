@@ -52,31 +52,34 @@ pub fn width_at(points: &[RawSample], index: usize, style: &StrokeStyle) -> f64 
     clamp(base * p_factor * tilt_factor, base * 0.16, base * 2.2)
 }
 
-fn catmull_rom(p0: Point2, p1: Point2, p2: Point2, p3: Point2, u: f64) -> Point2 {
+/// The curve from `p1` to `p2`, by the way from 0 to 1.
+fn catmull_rom(p0: Point2, p1: Point2, p2: Point2, p3: Point2) -> impl Fn(f64) -> Point2 {
     let d01 = (p1.x - p0.x).hypot(p1.y - p0.y).max(1e-4).sqrt();
     let d12 = (p2.x - p1.x).hypot(p2.y - p1.y).max(1e-4).sqrt();
     let d23 = (p3.x - p2.x).hypot(p3.y - p2.y).max(1e-4).sqrt();
     let t1 = d01;
     let t2 = t1 + d12;
     let t3 = t2 + d23;
-    let t = t1 + u * d12;
-    let lerp = |a: Point2, b: Point2, ta: f64, tb: f64| -> Point2 {
-        let s = tb - ta;
-        if s < 1e-6 {
-            return a;
-        }
-        let f = (t - ta) / s;
-        Point2 {
-            x: a.x + (b.x - a.x) * f,
-            y: a.y + (b.y - a.y) * f,
-        }
-    };
-    let a1 = lerp(p0, p1, 0.0, t1);
-    let a2 = lerp(p1, p2, t1, t2);
-    let a3 = lerp(p2, p3, t2, t3);
-    let b1 = lerp(a1, a2, 0.0, t2);
-    let b2 = lerp(a2, a3, t1, t3);
-    lerp(b1, b2, t1, t2)
+    move |u| {
+        let t = t1 + u * d12;
+        let lerp = |a: Point2, b: Point2, ta: f64, tb: f64| -> Point2 {
+            let s = tb - ta;
+            if s < 1e-6 {
+                return a;
+            }
+            let f = (t - ta) / s;
+            Point2 {
+                x: a.x + (b.x - a.x) * f,
+                y: a.y + (b.y - a.y) * f,
+            }
+        };
+        let a1 = lerp(p0, p1, 0.0, t1);
+        let a2 = lerp(p1, p2, t1, t2);
+        let a3 = lerp(p2, p3, t2, t3);
+        let b1 = lerp(a1, a2, 0.0, t2);
+        let b2 = lerp(a2, a3, t1, t3);
+        lerp(b1, b2, t1, t2)
+    }
 }
 
 pub(crate) fn subdivide_spline(
@@ -135,7 +138,8 @@ pub(crate) fn subdivide_spline(
                 y: points[i + 2].y,
             }
         };
-        let mid = catmull_rom(p0, p1, p2, p3, 0.5);
+        let curve = catmull_rom(p0, p1, p2, p3);
+        let mid = curve(0.5);
         let dev = (mid.x - (p1.x + p2.x) * 0.5).hypot(mid.y - (p1.y + p2.y) * 0.5);
         let dr = (r2 - r1).abs();
         let steps = if dev < 0.08 && dr < 0.15 {
@@ -148,11 +152,7 @@ pub(crate) fn subdivide_spline(
         };
         for s in 1..=steps {
             let u = s as f64 / steps as f64;
-            let pt = if s == steps {
-                p2
-            } else {
-                catmull_rom(p0, p1, p2, p3, u)
-            };
+            let pt = if s == steps { p2 } else { curve(u) };
             out.push(SplinePoint {
                 x: pt.x,
                 y: pt.y,

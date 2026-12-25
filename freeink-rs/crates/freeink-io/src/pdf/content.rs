@@ -6,18 +6,34 @@ use freeink_ink::{outline, Point2, RawSample, Ribbon, StrokeStyle, PATH_BATCH_SI
 use freeink_render::{OutlineCommand, TextCluster, TEXT_EM};
 use std::collections::HashMap;
 use std::f64::consts::PI;
-use std::fmt::Write as _;
+use std::fmt::{Display, Formatter, Write as _};
 
-pub(super) fn fmt(x: f64) -> String {
-    if !x.is_finite() {
-        return "0".into();
-    }
-    let s = format!("{x:.3}");
-    let trimmed = s.trim_end_matches('0').trim_end_matches('.');
-    if trimmed == "-0" || trimmed.is_empty() {
-        "0".into()
-    } else {
-        trimmed.into()
+/// A number in thousandths, written without zeros at its end. A page of ink has 100,000 of them.
+pub(super) struct Thousandths(i64);
+
+pub(super) fn fmt(x: f64) -> Thousandths {
+    let finite = if x.is_finite() { x } else { 0.0 };
+    Thousandths((finite * 1000.0).round() as i64)
+}
+
+/// A place in ink: a hundredth of a dot is finer than any printer.
+fn ink(x: f64) -> Thousandths {
+    fmt((x * 100.0).round() / 100.0)
+}
+
+impl Display for Thousandths {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        if self.0 < 0 {
+            f.write_char('-')?;
+        }
+        let (whole, rest) = (self.0.unsigned_abs() / 1000, self.0.unsigned_abs() % 1000);
+        write!(f, "{whole}")?;
+        match (rest / 100, rest / 10 % 10, rest % 10) {
+            (0, 0, 0) => Ok(()),
+            (a, 0, 0) => write!(f, ".{a}"),
+            (a, b, 0) => write!(f, ".{a}{b}"),
+            (a, b, c) => write!(f, ".{a}{b}{c}"),
+        }
     }
 }
 
@@ -62,12 +78,12 @@ fn arc_bezier(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> String {
         let _ = writeln!(
             s,
             "{} {} {} {} {} {} c",
-            fmt(c1x),
-            fmt(c1y),
-            fmt(c2x),
-            fmt(c2y),
-            fmt(x3),
-            fmt(y3)
+            ink(c1x),
+            ink(c1y),
+            ink(c2x),
+            ink(c2y),
+            ink(x3),
+            ink(y3)
         );
     }
     s
@@ -81,7 +97,7 @@ fn trace_quad_edge(pts: &[Point2], reverse: bool) -> String {
     let at = |i: usize| if reverse { pts[n - 1 - i] } else { pts[i] };
     if n == 2 {
         let p = at(1);
-        return format!("{} {} l\n", fmt(p.x), fmt(p.y));
+        return format!("{} {} l\n", ink(p.x), ink(p.y));
     }
     let mut s = String::new();
     let mut prev = at(0);
@@ -99,23 +115,23 @@ fn trace_quad_edge(pts: &[Point2], reverse: bool) -> String {
         let _ = writeln!(
             s,
             "{} {} {} {} {} {} c",
-            fmt(c1x),
-            fmt(c1y),
-            fmt(c2x),
-            fmt(c2y),
-            fmt(end.x),
-            fmt(end.y)
+            ink(c1x),
+            ink(c1y),
+            ink(c2x),
+            ink(c2y),
+            ink(end.x),
+            ink(end.y)
         );
         prev = end;
     }
     let last = at(n - 1);
-    let _ = writeln!(s, "{} {} l", fmt(last.x), fmt(last.y));
+    let _ = writeln!(s, "{} {} l", ink(last.x), ink(last.y));
     s
 }
 
 fn filled_circle(cx: f64, cy: f64, r: f64) -> String {
     let k = 0.552_284_749_8;
-    let mut s = format!("{} {} m\n", fmt(cx + r), fmt(cy));
+    let mut s = format!("{} {} m\n", ink(cx + r), ink(cy));
     for c in [
         [cx + r, cy + k * r, cx + k * r, cy + r, cx, cy + r],
         [cx - k * r, cy + r, cx - r, cy + k * r, cx - r, cy],
@@ -125,12 +141,12 @@ fn filled_circle(cx: f64, cy: f64, r: f64) -> String {
         let _ = writeln!(
             s,
             "{} {} {} {} {} {} c",
-            fmt(c[0]),
-            fmt(c[1]),
-            fmt(c[2]),
-            fmt(c[3]),
-            fmt(c[4]),
-            fmt(c[5])
+            ink(c[0]),
+            ink(c[1]),
+            ink(c[2]),
+            ink(c[3]),
+            ink(c[4]),
+            ink(c[5])
         );
     }
     s.push_str("h\n");
@@ -161,7 +177,7 @@ pub(super) fn pressure_stroke_stream(
                 start_left_angle,
                 ..
             } => {
-                let _ = writeln!(s, "{} {} m", fmt(left[0].x), fmt(left[0].y));
+                let _ = writeln!(s, "{} {} m", ink(left[0].x), ink(left[0].y));
                 s.push_str(&trace_quad_edge(left, false));
                 let end = points.last().unwrap();
                 s.push_str(&arc_bezier(
@@ -172,7 +188,7 @@ pub(super) fn pressure_stroke_stream(
                     *end_right_angle,
                 ));
                 let lr = right.last().unwrap();
-                let _ = writeln!(s, "{} {} l", fmt(lr.x), fmt(lr.y));
+                let _ = writeln!(s, "{} {} l", ink(lr.x), ink(lr.y));
                 s.push_str(&trace_quad_edge(right, true));
                 let start = points[0];
                 s.push_str(&arc_bezier(
@@ -453,4 +469,18 @@ fn outline_path(commands: &[OutlineCommand]) -> String {
     }
     let [x0, y0, x1, y1] = [x0, y0, x1, y1].map(|v| fmt(v as f64));
     format!("{x0} {y0} {x1} {y1} d1\n{path}f\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_short_and_never_exponents() {
+        let all = [0.0, -0.0004, 12.0, -3.5, 0.07, 816.1236, 1e6, f64::NAN];
+        let text = all.map(|x| fmt(x).to_string());
+        let expected = ["0", "0", "12", "-3.5", "0.07", "816.124", "1000000", "0"];
+        assert_eq!(text, expected);
+        assert_eq!(ink(-8.126).to_string(), "-8.13");
+    }
 }

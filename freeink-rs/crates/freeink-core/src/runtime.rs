@@ -8,6 +8,7 @@ use crate::model::{
 use crate::room::PdfPart;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
+use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -453,9 +454,9 @@ struct RawFile<'a> {
     kind: Option<Value>,
     title: Option<Value>,
     #[serde(borrow)]
-    note: Option<&'a RawValue>,
+    note: Option<Box<RawFile<'a>>>,
     #[serde(borrow)]
-    notes: Option<Vec<&'a RawValue>>,
+    notes: Option<Vec<RawFile<'a>>>,
     #[serde(borrow)]
     pages: Option<Vec<&'a RawValue>>,
     word: Option<WordFile>,
@@ -479,7 +480,7 @@ fn read_note(raw: RawFile, pdfs: &NoteFiles) -> Result<Note, RuntimeError> {
         created: 0,
         modified: 0,
         pages: raw_pages
-            .into_iter()
+            .into_par_iter()
             .map(|page| validate_page(&parse(page.get())?))
             .collect::<Result<_, _>>()?,
         word: raw.word,
@@ -523,15 +524,12 @@ pub fn parse_backup(json: &str) -> Result<ValidatedBackup, RuntimeError> {
             if notes.is_empty() {
                 return Err(RuntimeError::Invalid("Backup contains no notes".into()));
             }
-            let notes = notes.into_iter().map(|n| read_note(parse(n.get())?, &pdfs));
+            let notes = notes.into_iter().map(|note| read_note(note, &pdfs));
             return Ok(ValidatedBackup::LibraryBackup(
                 notes.collect::<Result<_, _>>()?,
             ));
         }
     }
-    let note = file.note.map(|n| parse(n.get())).transpose()?;
-    Ok(ValidatedBackup::Note(read_note(
-        note.unwrap_or(file),
-        &pdfs,
-    )?))
+    let note = file.note.take().map_or(file, |note| *note);
+    Ok(ValidatedBackup::Note(read_note(note, &pdfs)?))
 }

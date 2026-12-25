@@ -6,6 +6,7 @@ license.workspace = true
 description = "FreeInk native Rust desktop handwriting app (eframe + egui + wgpu + tiny-skia)"
 
 [dependencies]
+rayon.workspace = true
 eframe.workspace = true
 egui.workspace = true
 freeink-ink.workspace = true

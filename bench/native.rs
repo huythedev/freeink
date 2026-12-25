@@ -247,6 +247,9 @@ fn on_a_page(strokes: usize, all: bool) {
     };
     let mut picks = vec![];
     for _ in 0..4 {
+        // Or the next one would drag what this one selected.
+        b.app.selection.clear();
+        b.show(vec![]);
         picks.push(b.gesture(ActiveTool::Lasso, round).1);
         assert!(b.app.selection.len() >= strokes / 25, "the lasso caught strokes");
     }
@@ -371,8 +374,9 @@ fn files() {
     b.show(vec![]);
     tell("note_open", 50, "ms", ms(start));
     assert_eq!(b.app.current_note().pages.len(), 50);
+    let both = [big.clone(), note("c", 50, 250)];
     let start = Clock::now();
-    save_library_backup(&folder.join("all.freeink"), &[big.clone(), note("c", 50, 250)]).unwrap();
+    save_library_backup(&folder.join("all.freeink"), &both).unwrap();
     tell("backup", 100, "ms", ms(start));
     let start = Clock::now();
     b.app.import_path(&folder.join("all.freeink"));

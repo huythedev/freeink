@@ -6,6 +6,7 @@ use freeink_core::{
 };
 use freeink_ink::RawSample;
 use freeink_io::ImportedImage;
+use rayon::prelude::*;
 use std::sync::Arc;
 
 use super::room::RoomCaret;
@@ -136,14 +137,23 @@ impl FreeInkApp {
     /// Cut the `touched` lines where the pixel eraser went through them. The page looks the
     /// same, but its parts can now be taken one by one.
     pub fn part_ink(&mut self, touched: impl Fn(&Self, &Item) -> bool) {
+        let old = &self.current_page().items;
+        let erased = |it: &Arc<Item>| !it.erasures().is_empty() && touched(self, it);
+        let erased: Vec<_> = old.iter().map(erased).collect();
+        if !erased.contains(&true) {
+            return;
+        }
+        let cut = match &self.word {
+            Some(_) => super::word::cut_line,
+            None => |it: &Item| split_ink(it, new_id),
+        };
+        let parts = old.par_iter().zip(&erased);
+        let parts: Vec<_> = parts
+            .map(|(it, erased)| erased.then(|| cut(it)).flatten())
+            .collect();
         let mut items = Vec::new();
         let mut parted = false;
-        for it in &self.current_page().items {
-            let erased = !it.erasures().is_empty() && touched(self, it);
-            let parts = match &self.word {
-                Some(_) => erased.then(|| super::word::cut_line(it)).flatten(),
-                None => erased.then(|| split_ink(it, new_id)).flatten(),
-            };
+        for (it, parts) in old.iter().zip(parts) {
             match parts {
                 Some(parts) => {
                     parted = true;

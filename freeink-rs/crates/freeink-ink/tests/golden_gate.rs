@@ -84,7 +84,7 @@ fn replay_ink_engine_golden_fixtures() {
                     &format!("{label}.first.y"),
                 );
                 approx_eq(
-                    got.radii[0],
+                    got.points[0].r,
                     exp["first"]["r"].as_f64().unwrap(),
                     1e-3,
                     &format!("{label}.first.r"),
@@ -102,7 +102,7 @@ fn replay_ink_engine_golden_fixtures() {
                     &format!("{label}.last.y"),
                 );
                 approx_eq(
-                    *got.radii.last().unwrap(),
+                    got.points.last().unwrap().r,
                     exp["last"]["r"].as_f64().unwrap(),
                     1e-3,
                     &format!("{label}.last.r"),

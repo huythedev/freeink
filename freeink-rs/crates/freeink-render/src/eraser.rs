@@ -5,10 +5,14 @@ use crate::draw::build_ribbon_path;
 use crate::surface::DirtyRect;
 use freeink_core::ErasureMask;
 use freeink_ink::outline;
+use std::sync::{Arc, Mutex};
 use tiny_skia::{FillRule, Mask, Path, Pixmap, Transform};
 
 /// Pictures of more pixels than this together are drawn anew: about 60 whole pages.
 const MOST_PIXELS: usize = 50_000_000;
+
+/// Where a mark is on the page, and how much it takes away there.
+type Picture = Arc<(DirtyRect, Mask)>;
 
 /// Pictures of eraser marks on pages of one size.
 #[derive(Default)]
@@ -16,20 +20,12 @@ pub(crate) struct EraserMarks {
     scale: f32,
     page: (u32, u32),
     /// Nothing for a mark beside the page.
-    all: Vec<(ErasureMask, Option<(DirtyRect, Mask)>)>,
+    all: Vec<(ErasureMask, Option<Picture>)>,
     pixels: usize,
 }
 
 impl EraserMarks {
-    /// Erase from `layer`, which is this part of a page.
-    pub fn erase(
-        &mut self,
-        layer: &mut Pixmap,
-        part: DirtyRect,
-        erasures: &[ErasureMask],
-        scale: f32,
-        page: (u32, u32),
-    ) {
+    fn picture(&mut self, mark: &ErasureMask, scale: f32, page: (u32, u32)) -> Option<Picture> {
         if (self.scale, self.page) != (scale, page) {
             *self = Self {
                 scale,
@@ -37,27 +33,39 @@ impl EraserMarks {
                 ..Self::default()
             };
         }
-        for mark in erasures {
-            if let Some((area, mask)) = self.picture(mark) {
-                take_away(layer, part, *area, mask);
-            }
-        }
-    }
-
-    fn picture(&mut self, mark: &ErasureMask) -> Option<&(DirtyRect, Mask)> {
         let known = self.all.iter().rposition(|(known, _)| known == mark);
         let at = known.unwrap_or_else(|| {
             if self.pixels > MOST_PIXELS {
                 self.all.clear();
                 self.pixels = 0;
             }
-            let picture = draw(mark, self.scale, self.page);
-            let pixels = picture.as_ref().map(|(_, mask)| mask.data().len());
+            let picture = draw(mark, scale, page).map(Arc::new);
+            let pixels = picture.as_ref().map(|p| p.1.data().len());
             self.pixels += pixels.unwrap_or(0);
             self.all.push((mark.clone(), picture));
             self.all.len() - 1
         });
-        self.all[at].1.as_ref()
+        self.all[at].1.clone()
+    }
+}
+
+/// Erase from `layer`, which is this part of a page.
+pub(crate) fn erase(
+    marks: &Mutex<&mut EraserMarks>,
+    layer: &mut Pixmap,
+    part: DirtyRect,
+    erasures: &[ErasureMask],
+    scale: f32,
+    page: (u32, u32),
+) {
+    for mark in erasures {
+        let picture = marks
+            .lock()
+            .expect("eraser marks")
+            .picture(mark, scale, page);
+        if let Some((area, mask)) = picture.as_deref() {
+            take_away(layer, part, *area, mask);
+        }
     }
 }
 
@@ -134,7 +142,8 @@ mod tests {
             };
             let mut layer = Pixmap::new(part.w, part.h).unwrap();
             layer.fill(tiny_skia::Color::BLACK);
-            known.erase(&mut layer, part, &marks, scale, (120, 110));
+            let known = &Mutex::new(known);
+            erase(known, &mut layer, part, &marks, scale, (120, 110));
             layer
         };
         let mut kept = EraserMarks::default();

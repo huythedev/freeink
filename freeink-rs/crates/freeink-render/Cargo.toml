@@ -6,6 +6,7 @@ license.workspace = true
 description = "Headless tiny-skia Wet/Dry renderer with cosmic-text, image LRU cache, pixel-eraser masks and PNG/JPEG export"
 
 [dependencies]
+rayon.workspace = true
 tiny-skia.workspace = true
 freeink-ink.workspace = true
 freeink-core.workspace = true

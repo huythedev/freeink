@@ -9,6 +9,7 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{ColorType, ImageDecoder, ImageFormat, ImageReader};
+use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -101,10 +102,10 @@ fn files_as_text(notes: &[Note]) -> BTreeMap<String, String> {
 /// Whether the note would open again from a file.
 fn check_note(note: &Note) -> Result<(), IoError> {
     check_files(note)?;
-    for page in &note.pages {
+    note.pages.par_iter().try_for_each(|page| {
         validate_page(&serde_json::to_value(page)?)?;
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// The notes that would open again from a file, and how many would not: one of those must not stop

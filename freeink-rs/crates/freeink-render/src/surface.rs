@@ -1,8 +1,7 @@
 //! A page on screen: finished items below, the stroke being drawn above.
 
-use crate::bands::{draw_strokes, plain_strokes};
 use crate::draw::{
-    draw_item, draw_item_with_resources, draw_page_background, draw_stroke_on_pixmap, item_rect,
+    draw_first, draw_item, draw_items, draw_page_background, draw_stroke_on_pixmap, item_rect,
     stroke_blend,
 };
 use crate::page_pixels;
@@ -84,7 +83,7 @@ pub(crate) fn stroke_rect(
     width: f64,
     tool: InkTool,
     scale: f32,
-    pixmap: &Pixmap,
+    (page_w, page_h): (u32, u32),
 ) -> Option<DirtyRect> {
     let b = stroke_bounds(points, width, tool);
     let pad = (width * 3.0).max(12.0);
@@ -94,8 +93,8 @@ pub(crate) fn stroke_rect(
         b.w + pad * 2.0,
         b.h + pad * 2.0,
         scale,
-        pixmap.width(),
-        pixmap.height(),
+        page_w,
+        page_h,
     )
 }
 
@@ -110,6 +109,9 @@ pub struct WetDrySurface {
     /// What is in `dry`, unless a better picture of the PDF is on its way.
     shown: Option<Page>,
 }
+
+/// So many items are drawn before the next look at the clock.
+const AT_ONCE: usize = 32;
 
 /// What a picture of a page still needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,23 +136,6 @@ fn changed_items<'a>(old: &'a [Arc<Item>], new: &'a [Arc<Item>]) -> Vec<&'a Arc<
     let same_order = order(old).eq(order(new));
     let all = old.iter().chain(new);
     all.filter(|it| !same_order || !kept(it)).collect()
-}
-
-/// Draws the first of these items, or many pen strokes at once. Returns how many it were.
-fn draw_first(
-    pixmap: &mut Pixmap,
-    items: &[&Arc<Item>],
-    page: &Page,
-    scale: f32,
-    resources: &mut RenderResources,
-) -> usize {
-    let strokes = plain_strokes(items);
-    if strokes > 0 {
-        draw_strokes(pixmap, &items[..strokes], scale);
-        return strokes;
-    }
-    draw_item_with_resources(pixmap, items[0], page.template, scale, Some(resources));
-    1
 }
 
 impl WetDrySurface {
@@ -228,10 +213,14 @@ impl WetDrySurface {
                 drawn = old.items.len(); // the rest comes on top
             } else {
                 let changed = changed_items(&old.items, &page.items);
+                // Another note, for example. There is no time to draw all of it now.
+                let too_many = until.is_some() && changed.len() > AT_ONCE;
                 let rect = |it: &Arc<Item>| item_rect(it, self.scale, &self.dry, Some(resources));
                 let rects: Vec<_> = changed.into_iter().filter_map(rect).collect();
                 let changed = rects.into_iter().reduce(DirtyRect::union);
-                if changed.is_none_or(|part| self.rebuild_part(page, part, resources, wait)) {
+                if !too_many
+                    && changed.is_none_or(|part| self.rebuild_part(page, part, resources, wait))
+                {
                     self.shown = Some(page.clone());
                     return (union(part, changed), missing);
                 }
@@ -243,15 +232,23 @@ impl WetDrySurface {
             missing = self.draw_background(page, resources, wait);
         }
         let items: Vec<_> = page.items.iter().collect();
+        let high = self.dry.height();
         while drawn < items.len() {
             if missing == Missing::Nothing && until.is_some_and(|until| Instant::now() > until) {
                 missing = Missing::Items;
                 break;
             }
             // With a time limit, only a few before the next look at the clock.
-            let end = until.map_or(items.len(), |_| items.len().min(drawn + 32));
+            let end = until.map_or(items.len(), |_| items.len().min(drawn + AT_ONCE));
             let now = &items[drawn..end];
-            let count = draw_first(&mut self.dry, now, page, self.scale, resources);
+            let count = draw_first(
+                &mut self.dry,
+                now,
+                page.template,
+                self.scale,
+                resources,
+                0..high,
+            );
             let rect = |it: &&Arc<Item>| item_rect(it, self.scale, &self.dry, Some(resources));
             let rects = items[drawn..drawn + count].iter().map(rect);
             part = rects.fold(part, union);
@@ -296,10 +293,15 @@ impl WetDrySurface {
             rect.is_some_and(|r| r.meets(part))
         };
         let near: Vec<_> = page.items.iter().filter(near).collect();
-        let mut drawn = 0;
-        while drawn < near.len() {
-            drawn += draw_first(&mut fresh, &near[drawn..], page, self.scale, resources);
-        }
+        let rows = part.y..part.y + part.h;
+        draw_items(
+            &mut fresh,
+            &near,
+            page.template,
+            self.scale,
+            resources,
+            rows,
+        );
         let stride = w as usize * 4;
         for y in part.y..part.y + part.h {
             let start = y as usize * stride + part.x as usize * 4;
@@ -389,7 +391,7 @@ impl WetDrySurface {
                 PageTemplate::Dark,
                 self.scale,
             );
-            stroke_rect(points, style.width, style.tool, self.scale, wet)
+            stroke_rect(points, style.width, style.tool, self.scale, (w, h))
         };
         self.last_wet_dirty = next;
         union(prev, next)
@@ -408,7 +410,10 @@ impl WetDrySurface {
                 width,
                 tool,
                 ..
-            } => stroke_rect(points, *width, *tool, self.scale, &self.dry),
+            } => {
+                let page = (self.dry.width(), self.dry.height());
+                stroke_rect(points, *width, *tool, self.scale, page)
+            }
             _ => item_rect(item, self.scale, &self.dry, None),
         };
         union(wet_dirty, item_dirty)

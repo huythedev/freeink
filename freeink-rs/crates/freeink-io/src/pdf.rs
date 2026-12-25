@@ -11,6 +11,7 @@ use flate2::{write::ZlibEncoder, Compression};
 use freeink_core::{ErasureMask, Face, Item, Page, PageTemplate};
 use freeink_ink::{InkTool, StrokeStyle};
 use freeink_render::TextEngine;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -65,28 +66,19 @@ impl PdfWriter {
     }
     /// Pack the drawings, which are text and take most of the file. Nothing is lost.
     fn pack_streams(&mut self) {
-        let objects = &mut self.objects[..];
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let share = objects.len().div_ceil(threads);
-        std::thread::scope(|scope| {
-            for objects in objects.chunks_mut(share) {
-                scope.spawn(move || {
-                    for obj in objects.iter_mut().flatten() {
-                        let Some(bytes) = obj.bytes.as_mut() else {
-                            continue;
-                        };
-                        if obj.dict.contains("/Filter ") {
-                            continue;
-                        }
-                        let packed = pack(bytes);
-                        obj.dict = obj.dict.replace(
-                            &format!("/Length {}", bytes.len()),
-                            &format!("/Filter /FlateDecode /Length {}", packed.len()),
-                        );
-                        *bytes = packed;
-                    }
-                });
+        self.objects.par_iter_mut().flatten().for_each(|obj| {
+            let Some(bytes) = obj.bytes.as_mut() else {
+                return;
+            };
+            if obj.dict.contains("/Filter ") {
+                return;
             }
+            let packed = pack(bytes);
+            obj.dict = obj.dict.replace(
+                &format!("/Length {}", bytes.len()),
+                &format!("/Filter /FlateDecode /Length {}", packed.len()),
+            );
+            *bytes = packed;
         });
     }
     fn finish(mut self) -> Vec<u8> {
@@ -257,6 +249,29 @@ fn wrap_masked(
     format!("q /{gs_name} gs /{item_name} Do Q\n")
 }
 
+/// Empty for anything that is no ink.
+fn ink_stream(item: &Item) -> String {
+    let Item::Stroke {
+        tool,
+        color,
+        width,
+        smoothing,
+        points,
+        cut,
+        ..
+    } = item
+    else {
+        return String::new();
+    };
+    let style = StrokeStyle {
+        tool: *tool,
+        width: *width,
+        smoothing: smoothing.unwrap_or_default(),
+        cut: *cut,
+    };
+    pressure_stroke_stream(points, style, color)
+}
+
 pub fn create_vector_pdf(
     pages: &[Page],
     engine: &mut TextEngine,
@@ -286,7 +301,11 @@ pub fn create_vector_pdf(
     let mut texts = PdfText::default();
     let mut image_objects: HashMap<Arc<str>, usize> = HashMap::new();
 
-    for page in pages {
+    let inks = pages.par_iter();
+    let inks: Vec<Vec<String>> = inks
+        .map(|page| page.items.par_iter().map(|it| ink_stream(it)).collect())
+        .collect();
+    for (page, ink) in pages.iter().zip(inks) {
         let page_id = w.alloc();
         let content_id = w.alloc();
         let mut xrefs: Vec<(String, usize)> = Vec::new();
@@ -301,28 +320,9 @@ pub fn create_vector_pdf(
             ),
         };
 
-        for item in &page.items {
+        for (item, s) in page.items.iter().zip(ink) {
             match &**item {
-                Item::Stroke {
-                    tool,
-                    color,
-                    width,
-                    smoothing,
-                    points,
-                    cut,
-                    erasures,
-                    ..
-                } => {
-                    let s = pressure_stroke_stream(
-                        points,
-                        StrokeStyle {
-                            tool: *tool,
-                            width: *width,
-                            smoothing: smoothing.unwrap_or_default(),
-                            cut: *cut,
-                        },
-                        color,
-                    );
+                Item::Stroke { tool, erasures, .. } => {
                     if s.is_empty() {
                         continue;
                     }

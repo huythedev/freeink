@@ -381,8 +381,9 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                 spread: 1,
                 color: Color32::from_black_alpha(30),
             };
+            let mut drawn = false;
             for idx in first..=last {
-                app.prepare_page(ctx, idx);
+                drawn |= app.prepare_page(ctx, idx);
                 let rect = rect_of(app, idx);
                 painter.add(shadow.as_shape(rect, 2.));
                 let view = &app.views[&idx];
@@ -397,9 +398,10 @@ pub fn draw_canvas_and_status(app: &mut FreeInkApp, ctx: &egui::Context) {
                     );
                 }
             }
-            // One spare page per frame, and never while the pen is down.
+            // One spare page per frame, but not in one that had to draw a page in view, and never while
+            // the pen is down.
             if !resp.is_pointer_button_down_on()
-                && near.into_iter().any(|i| app.prepare_spare_page(ctx, i))
+                && (drawn || near.into_iter().any(|i| app.prepare_spare_page(ctx, i)))
             {
                 ctx.request_repaint();
             }

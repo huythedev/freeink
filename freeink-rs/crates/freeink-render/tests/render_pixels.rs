@@ -518,16 +518,24 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
 #[test]
 fn many_strokes_at_once_look_like_one_after_the_other() {
     let mut page = Page::new(PageTemplate::Graph);
+    let mark = ErasureMask {
+        width: 24.0,
+        points: [(0.0, 200.0), (800.0, 700.0)]
+            .map(|(x, y)| MaskPoint { x, y })
+            .into(),
+        aspect: None,
+        even: true,
+    };
     for i in 0..230 {
         let (at, up) = (f64::from(i), f64::from(i % 60) * 17.0);
         let stroke = Item::Stroke {
             id: None,
             ink_version: 2,
-            // One of another tool, in the middle and on top of the others.
-            tool: if i == 110 {
-                InkTool::Highlighter
-            } else {
-                InkTool::Pen
+            // Other tools and erased ink lie between the others, and blend with what is below.
+            tool: match i % 20 {
+                7 => InkTool::Highlighter,
+                13 => InkTool::Pencil,
+                _ => InkTool::Pen,
             },
             color: ["#c02040", "#2040c0", "#208040"][i as usize % 3].into(),
             width: 1.0 + at % 9.0,
@@ -539,7 +547,11 @@ fn many_strokes_at_once_look_like_one_after_the_other() {
                 })
                 .collect(),
             cut: [0.0; 2],
-            erasures: Vec::new(),
+            erasures: if i % 9 == 4 {
+                vec![mark.clone()]
+            } else {
+                Vec::new()
+            },
         };
         page.items.push(std::sync::Arc::new(stroke));
     }
@@ -567,5 +579,13 @@ fn many_strokes_at_once_look_like_one_after_the_other() {
             off.iter().all(|d| *d < 80),
             "a seam or a lost stroke at {scale}"
         );
+        // Another note with as much ink is not drawn at once when there is no time.
+        let mut other = page.clone();
+        for item in &mut other.items {
+            *item = std::sync::Arc::new((**item).clone());
+        }
+        let past = Some(std::time::Instant::now());
+        let (_, missing) = together.update(&other, &mut resources, true, past);
+        assert_eq!(missing, Missing::Items);
     }
 }

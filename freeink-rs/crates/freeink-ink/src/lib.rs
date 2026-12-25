@@ -203,9 +203,6 @@ pub enum Ribbon {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StrokeOutline {
     pub points: Vec<SplinePoint>,
-    pub left: Vec<Point2>,
-    pub right: Vec<Point2>,
-    pub radii: Vec<f64>,
     pub ribbons: Vec<Ribbon>,
 }
 
@@ -264,33 +261,8 @@ pub fn outline(raw: &[RawSample], style: &StrokeStyle) -> StrokeOutline {
         *end_right_angle = *end_left_angle;
     }
 
-    let mut left = Vec::with_capacity(spline.len());
-    let mut right = Vec::with_capacity(spline.len());
-    let mut radii = Vec::with_capacity(spline.len());
-    for i in 0..spline.len() {
-        let pt = spline[i];
-        let prev = spline[i.saturating_sub(1)];
-        let next = spline[(i + 1).min(spline.len() - 1)];
-        let dx = next.x - prev.x;
-        let dy = next.y - prev.y;
-        let len = dx.hypot(dy).max(1e-12);
-        let (nx, ny) = (-dy / len, dx / len);
-        left.push(Point2 {
-            x: pt.x + nx * pt.r,
-            y: pt.y + ny * pt.r,
-        });
-        right.push(Point2 {
-            x: pt.x - nx * pt.r,
-            y: pt.y - ny * pt.r,
-        });
-        radii.push(pt.r);
-    }
-
     StrokeOutline {
         points: spline,
-        left,
-        right,
-        radii,
         ribbons,
     }
 }

@@ -1600,7 +1600,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-app"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "arboard",
  "eframe",
@@ -1616,6 +1616,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "opener",
+ "rayon",
  "rfd",
  "rusqlite",
  "serde",
@@ -1632,10 +1633,11 @@ dependencies = [
 
 [[package]]
 name = "freeink-core"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "base64 0.22.1",
  "freeink-ink",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1643,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-ink"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1651,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-input"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "freeink-ink",
  "windows",
@@ -1659,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-io"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -1681,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-render"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "base64 0.22.1",
  "cosmic-text",
@@ -1689,13 +1691,14 @@ dependencies = [
  "freeink-ink",
  "hayro",
  "image",
+ "rayon",
  "serde_json",
  "tiny-skia 0.11.4",
 ]
 
 [[package]]
 name = "freeink-word"
-version = "1.12.1"
+version = "1.12.2"
 dependencies = [
  "betteroffice-docx-edit",
  "betteroffice-docx-layout",

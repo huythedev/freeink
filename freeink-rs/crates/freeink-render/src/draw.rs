@@ -1,6 +1,7 @@
 //! Draws paper, ink, shapes, text and pictures into a pixmap.
 
-use crate::eraser::EraserMarks;
+use crate::bands::{draw_strokes, strokes_together};
+use crate::eraser::{erase, EraserMarks};
 use crate::pdf_rows::arrange;
 use crate::resources::RenderResources;
 use crate::surface::{stroke_rect, DirtyRect};
@@ -10,9 +11,11 @@ use freeink_core::{
 };
 use freeink_ink::{outline, InkTool, RawSample, Ribbon, StrokeStyle};
 use std::f64::consts::PI;
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap,
-    PixmapPaint, Rect, Stroke, Transform,
+    PixmapMut, PixmapPaint, Rect, Stroke, Transform,
 };
 
 pub fn color_from_hex(hex: &str, alpha: f32) -> Color {
@@ -258,79 +261,133 @@ pub fn draw_stroke_on_pixmap(
     template: PageTemplate,
     scale: f32,
 ) {
-    let marks = &mut EraserMarks::default();
-    draw_stroke(
-        pixmap,
-        points,
-        style,
-        color_hex,
-        template,
-        scale,
-        &[],
-        marks,
-    );
+    let mut marks = EraserMarks::default();
+    let marks = &Mutex::new(&mut marks);
+    let page = (pixmap.width(), pixmap.height());
+    let ink = (points, style, color_hex);
+    if let Some(shape) = StrokeShape::of(ink, &[], template, scale, page, marks) {
+        shape.draw(&mut pixmap.as_mut(), 0);
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_stroke(
-    pixmap: &mut Pixmap,
-    points: &[RawSample],
-    style: StrokeStyle,
-    color_hex: &str,
-    template: PageTemplate,
-    scale: f32,
-    erasures: &[ErasureMask],
-    marks: &mut EraserMarks,
-) {
-    let o = outline(points, &style);
-    if o.ribbons.is_empty() {
-        return;
-    }
-    let alpha = opacity(style.tool);
-    let tf = Transform::from_scale(scale, scale);
+/// Points, looks and color of a stroke.
+type Ink<'a> = (&'a [RawSample], StrokeStyle, &'a str);
 
-    if alpha == 1.0 && erasures.is_empty() {
+pub(crate) fn stroke_style(item: &Item) -> Option<Ink<'_>> {
+    let Item::Stroke {
+        tool,
+        color,
+        width,
+        smoothing,
+        points,
+        cut,
+        ..
+    } = item
+    else {
+        return None;
+    };
+    let style = StrokeStyle {
+        tool: *tool,
+        width: *width,
+        smoothing: smoothing.unwrap_or_default(),
+        cut: *cut,
+    };
+    Some((points, style, color))
+}
+
+/// A stroke, ready to be put on a page or on a band of it.
+pub(crate) struct StrokeShape {
+    /// The first row of the page with ink, and the one after the last.
+    pub rows: (u32, u32),
+    ink: ShapeInk,
+}
+
+enum ShapeInk {
+    Paths(Vec<Path>, Paint<'static>, Transform),
+    /// It blends with what is below it, or parts of it are gone.
+    Layer(DirtyRect, Pixmap, PixmapPaint),
+}
+
+impl StrokeShape {
+    /// Whether it needs no layer.
+    pub fn is_plain(style: &StrokeStyle, erasures: &[ErasureMask]) -> bool {
+        opacity(style.tool) == 1.0 && erasures.is_empty()
+    }
+
+    /// `page` is the size of the page in pixels.
+    pub fn new(
+        item: &Item,
+        template: PageTemplate,
+        scale: f32,
+        page: (u32, u32),
+        marks: &Mutex<&mut EraserMarks>,
+    ) -> Option<Self> {
+        let ink = stroke_style(item)?;
+        Self::of(ink, item.erasures(), template, scale, page, marks)
+    }
+
+    fn of(
+        (points, style, color): Ink,
+        erasures: &[ErasureMask],
+        template: PageTemplate,
+        scale: f32,
+        page: (u32, u32),
+        marks: &Mutex<&mut EraserMarks>,
+    ) -> Option<Self> {
+        let outline = outline(points, &style);
+        let paths = outline.ribbons.iter().filter_map(build_ribbon_path);
+        let paths: Vec<Path> = paths.collect();
         let mut paint = Paint::default();
-        paint.set_color(color_from_hex(color_hex, 1.0));
+        paint.set_color(color_from_hex(color, 1.0));
         paint.anti_alias = true;
-        for path in o.ribbons.iter().filter_map(build_ribbon_path) {
-            pixmap.fill_path(&path, &paint, FillRule::Winding, tf, None);
+        let place = Transform::from_scale(scale, scale);
+        if Self::is_plain(&style, erasures) {
+            let bounds = paths.iter().map(|path| path.bounds());
+            let rows = |b: Rect| {
+                let (top, bottom) = (b.top() * scale - 1.0, b.bottom() * scale + 2.0);
+                (top.max(0.0) as u32, bottom.max(0.0) as u32)
+            };
+            let rows = bounds.map(rows);
+            return Some(Self {
+                rows: rows.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?,
+                ink: ShapeInk::Paths(paths, paint, place),
+            });
         }
-        return;
+        // The layer covers only the stroke: a full-page one made pages of pencil take seconds.
+        let rect = stroke_rect(points, style.width, style.tool, scale, page)?;
+        let mut layer = Pixmap::new(rect.w, rect.h)?;
+        let place = place.post_translate(-(rect.x as f32), -(rect.y as f32));
+        for path in &paths {
+            layer.fill_path(path, &paint, FillRule::Winding, place, None);
+        }
+        erase(marks, &mut layer, rect, erasures, scale, page);
+        let blend = PixmapPaint {
+            opacity: opacity(style.tool),
+            blend_mode: stroke_blend(style.tool, template),
+            quality: FilterQuality::Nearest,
+        };
+        Some(Self {
+            rows: (rect.y, rect.y + rect.h),
+            ink: ShapeInk::Layer(rect, layer, blend),
+        })
     }
 
-    // The layer covers only the stroke: a full-page one made pages of pencil take seconds.
-    let Some(rect) = stroke_rect(points, style.width, style.tool, scale, pixmap) else {
-        return;
-    };
-    let Some(mut scratch) = Pixmap::new(rect.w, rect.h) else {
-        return;
-    };
-    let (x, y) = (rect.x as f32, rect.y as f32);
-    let tf = tf.post_translate(-x, -y);
-    let mut opaque = Paint::default();
-    opaque.set_color(color_from_hex(color_hex, 1.0));
-    opaque.anti_alias = true;
-    for ribbon in &o.ribbons {
-        if let Some(path) = build_ribbon_path(ribbon) {
-            scratch.fill_path(&path, &opaque, FillRule::Winding, tf, None);
+    /// Onto the rows of the page from `top` on.
+    pub fn draw(&self, band: &mut PixmapMut, top: u32) {
+        match &self.ink {
+            ShapeInk::Paths(paths, paint, place) => {
+                let place = place.post_translate(0.0, -(top as f32));
+                for path in paths {
+                    band.fill_path(path, paint, FillRule::Winding, place, None);
+                }
+            }
+            ShapeInk::Layer(rect, layer, blend) => {
+                let y = rect.y as i32 - top as i32;
+                let place = Transform::identity();
+                band.draw_pixmap(rect.x as i32, y, layer.as_ref(), blend, place, None);
+            }
         }
     }
-    let page = (pixmap.width(), pixmap.height());
-    marks.erase(&mut scratch, rect, erasures, scale, page);
-    let comp = PixmapPaint {
-        opacity: alpha,
-        blend_mode: stroke_blend(style.tool, template),
-        quality: FilterQuality::Nearest,
-    };
-    pixmap.draw_pixmap(
-        rect.x as i32,
-        rect.y as i32,
-        scratch.as_ref(),
-        &comp,
-        Transform::identity(),
-        None,
-    );
 }
 
 pub(crate) fn stroke_blend(tool: InkTool, template: PageTemplate) -> BlendMode {
@@ -426,6 +483,10 @@ pub(crate) fn item_rect(
     pixmap: &Pixmap,
     resources: Option<&RenderResources>,
 ) -> Option<DirtyRect> {
+    if let Some((points, style, _)) = stroke_style(item) {
+        let page = (pixmap.width(), pixmap.height());
+        return stroke_rect(points, style.width, style.tool, scale, page);
+    }
     let mut b = item_bounds(item, &|text, width, size, face| {
         resources.map_or(0.0, |r| r.text.borrow_mut().height(text, width, size, face))
     });
@@ -445,31 +506,11 @@ pub fn draw_item_with_resources(
     let erasures = item.erasures();
     let page = (pixmap.width(), pixmap.height());
     let mut own = EraserMarks::default();
-    if let Item::Stroke {
-        tool,
-        color,
-        width,
-        smoothing,
-        points,
-        cut,
-        ..
-    } = item
-    {
-        draw_stroke(
-            pixmap,
-            points,
-            StrokeStyle {
-                tool: *tool,
-                width: *width,
-                smoothing: smoothing.unwrap_or_default(),
-                cut: *cut,
-            },
-            color,
-            template,
-            scale,
-            erasures,
-            resources.map_or(&mut own, |r| &mut r.marks),
-        );
+    if matches!(item, Item::Stroke { .. }) {
+        let marks = &Mutex::new(resources.map_or(&mut own, |r| &mut r.marks));
+        if let Some(shape) = StrokeShape::new(item, template, scale, page, marks) {
+            shape.draw(&mut pixmap.as_mut(), 0);
+        }
         return;
     }
 
@@ -540,8 +581,8 @@ pub fn draw_item_with_resources(
     let layer = part.and_then(|part| Some((part, Pixmap::new(part.w, part.h)?)));
     if let Some((part, mut scratch)) = layer {
         draw_unmasked(&mut scratch, resources.as_deref_mut(), (part.x, part.y));
-        let marks = resources.map_or(&mut own, |r| &mut r.marks);
-        marks.erase(&mut scratch, part, erasures, scale, page);
+        let marks = &Mutex::new(resources.map_or(&mut own, |r| &mut r.marks));
+        erase(marks, &mut scratch, part, erasures, scale, page);
         pixmap.draw_pixmap(
             part.x as i32,
             part.y as i32,
@@ -549,6 +590,48 @@ pub fn draw_item_with_resources(
             &PixmapPaint::default(),
             Transform::identity(),
             None,
+        );
+    }
+}
+
+/// Draws the first of these items, or many strokes at once. Returns how many it were. Only `rows` of the
+/// page are needed.
+pub(crate) fn draw_first(
+    pixmap: &mut Pixmap,
+    items: &[&Arc<Item>],
+    template: PageTemplate,
+    scale: f32,
+    resources: &mut RenderResources,
+    rows: Range<u32>,
+) -> usize {
+    let page = (pixmap.width(), pixmap.height());
+    let strokes = strokes_together(items, scale, page);
+    if strokes > 0 {
+        let marks = &mut resources.marks;
+        draw_strokes(pixmap, &items[..strokes], template, scale, marks, rows);
+        return strokes;
+    }
+    draw_item_with_resources(pixmap, items[0], template, scale, Some(resources));
+    1
+}
+
+pub(crate) fn draw_items(
+    pixmap: &mut Pixmap,
+    items: &[&Arc<Item>],
+    template: PageTemplate,
+    scale: f32,
+    resources: &mut RenderResources,
+    rows: Range<u32>,
+) {
+    let mut drawn = 0;
+    while drawn < items.len() {
+        drawn += draw_first(
+            pixmap,
+            &items[drawn..],
+            template,
+            scale,
+            resources,
+            rows.clone(),
         );
     }
 }

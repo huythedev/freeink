@@ -55,7 +55,8 @@ impl<'a> Mark<'a> {
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let len_sq = (dx * dx + dy * dy).max(1e-12);
             let t = (((x - a.x) * dx + (y - a.y) * dy) / len_sq).clamp(0.0, 1.0);
-            (x - a.x - t * dx).hypot(y - a.y - t * dy) < a.r + (b.r - a.r) * t
+            let (dx, dy, r) = (x - a.x - t * dx, y - a.y - t * dy, a.r + (b.r - a.r) * t);
+            dx * dx + dy * dy < r * r
         })
     }
 }

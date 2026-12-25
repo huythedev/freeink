@@ -30,7 +30,7 @@ use image::{ColorType, ImageFormat};
 use std::io::Cursor;
 use tiny_skia::{Color, Pixmap};
 
-use draw::draw_page_background;
+use draw::{draw_items, draw_page_background};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportBackground {
@@ -61,9 +61,8 @@ pub fn render_items(
 ) -> Option<Pixmap> {
     let (w, h) = page_pixels(size, scale);
     let mut pixmap = Pixmap::new(w, h)?;
-    for item in items {
-        draw_item_with_resources(&mut pixmap, item, template, scale, Some(resources));
-    }
+    let items: Vec<_> = items.iter().collect();
+    draw_items(&mut pixmap, &items, template, scale, resources, 0..h);
     Some(pixmap)
 }
 
@@ -87,9 +86,8 @@ pub fn render_page(
         ExportBackground::White => pixmap.fill(Color::WHITE),
         ExportBackground::Transparent => pixmap.fill(Color::TRANSPARENT),
     }
-    for item in &page.items {
-        draw_item_with_resources(&mut pixmap, item, page.template, s, Some(resources));
-    }
+    let items: Vec<_> = page.items.iter().collect();
+    draw_items(&mut pixmap, &items, page.template, s, resources, 0..h);
     Ok(pixmap)
 }
 
