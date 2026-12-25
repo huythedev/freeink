@@ -4,15 +4,15 @@
 use std::path::Path;
 use windows::core::{Result, HSTRING};
 use windows::Win32::System::Registry::{
-    RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_SZ,
-    RRF_RT_REG_SZ,
+    RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+    REG_SZ, RRF_RT_REG_SZ,
 };
 use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
 /// Under our own key, which the uninstaller deletes.
 const ICONS_OF: &str = r"Software\Classes\FreeInk.Native";
 const KIND: &str = "FreeInk.Native";
-const PDF_PROGRAMS: &str = r"Software\Classes\.pdf\OpenWithProgids";
+const PDF_PROGRAMS: &str = r".pdf\OpenWithProgids";
 /// Written by `installer/windows.iss`.
 const INSTALLED: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Uninstall\org.freeink.native_is1";
@@ -62,6 +62,11 @@ fn write_class(key: &str, value: &str) -> Result<()> {
     write(&format!(r"Software\Classes\{key}"), "", value)
 }
 
+pub fn is_for_everybody(program: &Path) -> bool {
+    read(HKEY_LOCAL_MACHINE, INSTALLED, "InstallLocation")
+        .is_some_and(|place| program.parent() == Some(Path::new(&place)))
+}
+
 /// The settings of Windows list the installed app. Without this they would keep the version of
 /// the installer after the app updated itself.
 pub fn show_version(program: &Path) -> Result<()> {
@@ -84,7 +89,7 @@ pub fn register(program: &Path) -> Result<()> {
     let command_key = format!(r"{KIND}\shell\open\command");
     let command = format!("\"{}\" \"%1\"", program.display());
     let kind = class(".freeink").unwrap_or_default();
-    let listed = read(HKEY_CURRENT_USER, PDF_PROGRAMS, KIND).is_some();
+    let listed = read(HKEY_CLASSES_ROOT, PDF_PROGRAMS, KIND).is_some();
     if kind == KIND && class(&command_key).as_deref() == Some(&command) && listed {
         return Ok(());
     }
@@ -105,7 +110,7 @@ pub fn register(program: &Path) -> Result<()> {
     )?;
     write_class(&command_key, &command)?;
     write_class(".freeink", KIND)?;
-    write(PDF_PROGRAMS, KIND, "")?;
+    write(&format!(r"Software\Classes\{PDF_PROGRAMS}"), KIND, "")?;
     tell_explorer();
     Ok(())
 }

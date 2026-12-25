@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::FreeInkApp;
 use crate::updater;
+use freeink_core::tr_message;
 
 impl FreeInkApp {
     /// The newer version did not work, and this one is back.
@@ -35,7 +36,11 @@ impl FreeInkApp {
                     }
                 }
                 updater::UpdaterNotification::Ready(offer) => {
-                    let text = "FreeInk {version} is ready. It installs when you close the app.";
+                    let text = if self.updater.for_everybody {
+                        "FreeInk {version} is ready. Windows asks for an administrator to install it."
+                    } else {
+                        "FreeInk {version} is ready. It installs when you close the app."
+                    };
                     self.show_toast(self.tf(text, "version", offer.version), None, None);
                     if let Some(toast) = &mut self.toast {
                         toast.update = true;
@@ -45,7 +50,7 @@ impl FreeInkApp {
                 updater::UpdaterNotification::Error { message, quiet } => {
                     if !quiet {
                         self.show_toast(
-                            format!("{}: {message}", self.t("Update failed")),
+                            tr_message(self.lang, &format!("Update failed: {message}")),
                             None,
                             None,
                         );
@@ -78,6 +83,7 @@ impl FreeInkApp {
                     Ok(updater::ApplyOutcome::Restarting) => {
                         self.should_close_for_update = true;
                     }
+                    Ok(updater::ApplyOutcome::Asking) => {}
                     Ok(updater::ApplyOutcome::OpenedExternally(path)) => {
                         let reveal = if path.exists() { Some(path) } else { None };
                         self.show_toast(self.t("Update ready to install"), reveal, None);

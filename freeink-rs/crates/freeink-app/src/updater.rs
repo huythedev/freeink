@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +32,8 @@ const FILE: &str = if cfg!(windows) {
 };
 const WINDOWS_FILE: &str = "-rust-windows-x64.exe";
 const MAC_FILE: &str = "-rust-macos-arm64.zip";
+/// What replaces a Windows app that is there for everybody.
+const SETUP_FILE: &str = "-setup.exe";
 const AUTO_CHECK_DELAY: Duration = Duration::from_secs(15);
 const AUTO_CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 
@@ -147,6 +150,8 @@ pub enum UpdaterNotification {
 #[derive(Debug, Clone)]
 pub enum ApplyOutcome {
     Restarting,
+    /// The installer runs, and closes this app if an administrator agrees.
+    Asking,
     OpenedExternally(PathBuf),
 }
 
@@ -169,6 +174,10 @@ pub struct UpdaterController {
     quiet: bool,
     /// The user asked, or a download has begun: the top bar shows how it goes.
     pub shown: bool,
+    /// The app is there for everybody who uses this computer.
+    pub for_everybody: bool,
+    /// The running installer, and the stage to go back to if it changes nothing.
+    setup: Option<(Child, UpdateStage)>,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -180,6 +189,8 @@ impl UpdaterController {
             next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
             quiet: false,
             shown: false,
+            for_everybody: install::for_everybody(),
+            setup: None,
             rx: None,
         }
     }
@@ -187,7 +198,7 @@ impl UpdaterController {
     pub fn is_busy(&self) -> bool {
         matches!(
             self.stage,
-            UpdateStage::Checking | UpdateStage::Downloading { .. }
+            UpdateStage::Checking | UpdateStage::Downloading { .. } | UpdateStage::Installing
         )
     }
 
@@ -197,7 +208,7 @@ impl UpdaterController {
     }
 
     pub fn start_check(&mut self, quiet: bool) {
-        if self.is_busy() || matches!(self.stage, UpdateStage::Installing) {
+        if self.is_busy() {
             return;
         }
         self.quiet = quiet;
@@ -205,6 +216,7 @@ impl UpdaterController {
         self.stage = UpdateStage::Checking;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        let file = if self.for_everybody { SETUP_FILE } else { FILE };
         let failed = quiet.then(|| rollback::failed_version(&self.data));
         thread::spawn(move || {
             let url = format!("{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page=15");
@@ -222,7 +234,7 @@ impl UpdaterController {
                 Ok(pick_best_release(
                     &releases,
                     CURRENT_VERSION,
-                    FILE,
+                    file,
                     &failed.unwrap_or_default(),
                 ))
             })();
@@ -238,6 +250,7 @@ impl UpdaterController {
         };
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        let for_everybody = self.for_everybody;
         thread::spawn(move || {
             let result = (|| -> Result<PathBuf, String> {
                 let dir = download_folder(&offer.version);
@@ -303,6 +316,9 @@ impl UpdaterController {
                     return Err("The download does not match the release".into());
                 }
                 drop(out); // Windows does not run a file that is open for writing
+                if for_everybody {
+                    return Ok(dest);
+                }
                 install::prepare(&dest)
             })();
             let _ = tx.send(WorkerEvent::DownloadDone(result));
@@ -318,6 +334,18 @@ impl UpdaterController {
                 UpdateStage::Idle | UpdateStage::UpToDate | UpdateStage::Error(_)
             ) {
                 self.start_check(true);
+            }
+        }
+
+        if let Some((setup, ready)) = &mut self.setup {
+            // One that works closes this app before it ends.
+            if !matches!(setup.try_wait(), Ok(None)) {
+                self.stage = ready.clone();
+                self.setup = None;
+                notices.push(UpdaterNotification::Error {
+                    message: "Nothing was installed. An administrator has to agree".into(),
+                    quiet: false,
+                });
             }
         }
 
@@ -385,6 +413,9 @@ impl UpdaterController {
 
     /// Put a downloaded update in place while the app closes, if that needs no question.
     pub fn apply_on_exit(&mut self) {
+        if self.for_everybody {
+            return;
+        }
         if let UpdateStage::ReadyToInstall { offer, new } = &self.stage {
             if let Some(installed) = install::installed().filter(|i| install::can_swap(i)) {
                 let _ = self.swap(&installed, offer, new, false);
@@ -396,6 +427,13 @@ impl UpdaterController {
         let UpdateStage::ReadyToInstall { offer, new } = &self.stage else {
             return Err("No downloaded update ready to install".into());
         };
+        if self.for_everybody {
+            let setup = install::run_setup(new)
+                .map_err(|e| format!("Failed to launch update helper: {e}"))?;
+            let ready = std::mem::replace(&mut self.stage, UpdateStage::Installing);
+            self.setup = Some((setup, ready));
+            return Ok(ApplyOutcome::Asking);
+        }
         // A Mac asks for the password of an administrator when that is needed.
         let can_swap = |i: &PathBuf| cfg!(target_os = "macos") || install::can_swap(i);
         let Some(installed) = install::installed().filter(can_swap) else {
@@ -492,9 +530,42 @@ mod tests {
         assert_eq!(mac.unwrap(), "FreeInk-1.0.2-rust-macos-arm64.zip");
         let windows = pick("1.0.0", WINDOWS_FILE, "");
         assert_eq!(windows.unwrap(), "FreeInk-1.0.3-rust-windows-x64.exe");
+        let setup = pick("1.0.0", SETUP_FILE, "");
+        assert_eq!(setup.unwrap(), "FreeInk-1.2.0-setup.exe");
         assert!(pick("1.0.3", WINDOWS_FILE, "").is_none());
         // A version that did not start here is not tried again.
         assert!(pick("1.0.2", WINDOWS_FILE, "1.0.3").is_none());
         assert!(pick("1.0.0", WINDOWS_FILE, "1.0.3").is_some());
+    }
+
+    #[test]
+    fn a_refused_installer_can_be_started_again() {
+        let mut updater = UpdaterController::new();
+        updater.for_everybody = true;
+        updater.stage = UpdateStage::ReadyToInstall {
+            offer: UpdateOffer {
+                version: "9.9.9".into(),
+                asset_name: String::new(),
+                download_url: String::new(),
+                size: 0,
+                digest: None,
+            },
+            // The tests themselves, which do not know these arguments and end at once.
+            new: std::env::current_exe().unwrap(),
+        };
+        // Closing the app does not ask.
+        updater.apply_on_exit();
+        assert!(matches!(updater.stage, UpdateStage::ReadyToInstall { .. }));
+        let outcome = updater.apply_and_restart().unwrap();
+        assert!(matches!(outcome, ApplyOutcome::Asking) && updater.is_busy());
+        let notices = (0..600)
+            .map(|_| {
+                thread::sleep(Duration::from_millis(50));
+                updater.poll()
+            })
+            .find(|notices| !notices.is_empty())
+            .unwrap();
+        assert!(matches!(notices[0], UpdaterNotification::Error { .. }));
+        assert!(matches!(updater.stage, UpdateStage::ReadyToInstall { .. }));
     }
 }

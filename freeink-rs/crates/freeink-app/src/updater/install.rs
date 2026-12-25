@@ -28,6 +28,25 @@ pub(super) fn program(installed: &Path) -> PathBuf {
     }
 }
 
+/// Whether the installer put this app there for everybody. Then only an administrator may replace
+/// it, and what the user can write to must never get there without a new check: the installer does
+/// all of that.
+pub(super) fn for_everybody() -> bool {
+    #[cfg(all(windows, not(debug_assertions)))]
+    return installed().is_some_and(|program| crate::file_type::is_for_everybody(&program));
+    #[cfg(not(all(windows, not(debug_assertions))))]
+    false
+}
+
+/// Windows asks for an administrator. Then the installer closes this app, replaces and opens it.
+pub(super) fn run_setup(setup: &Path) -> std::io::Result<Child> {
+    let quiet = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
+    Command::new(setup)
+        .args(["/ALLUSERS", "/UPDATE=1"])
+        .args(quiet)
+        .spawn()
+}
+
 fn dir_is_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".freeink-write-test-{}", std::process::id()));
     let writable = File::create(&probe).is_ok();

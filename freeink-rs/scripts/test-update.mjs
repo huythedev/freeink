@@ -2,7 +2,7 @@
  *
  *   node freeink-rs/scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
  *   node freeink-rs/scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
- *   node freeink-rs/scripts/test-update.mjs setup <setup.exe of the native app>
+ *   node freeink-rs/scripts/test-update.mjs setup <setup.exe of the native app> <older FreeInk.exe>
  *   node freeink-rs/scripts/test-update.mjs bridge <native program>      (any system, only the move)
  *
  * "windows" and "setup" install programs and write to the profile: use a disposable computer.
@@ -174,21 +174,26 @@ async function windows([oldSetup,feed]){
   server.close();
 }
 
+const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+/** A release 99.0.0 with this file, for a test build of the app, which asks port 8124. */
+async function release(ending,file){
+  const version='99.0.0',name=`FreeInk-${version}${ending}`,state={downloaded:false};
+  state.server=await serve(8124,(req,res)=>{
+    if(req.url.startsWith('/repos/')){
+      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify([{tag_name:'v'+version,assets:[{name,browser_download_url:'http://127.0.0.1:8124/file',size:fs.statSync(file).size,digest:'sha256:'+sha(file)}]}]));
+    }else{console.log('Served',name);res.writeHead(200,{'Content-Length':fs.statSync(file).size});fs.createReadStream(file).pipe(res).on('finish',()=>state.downloaded=true)}
+  });
+  return state;
+}
+
 /** The native app finds, downloads and installs a newer one by itself. Its test build asks port 8124. */
 async function native([older,newer]){
-  const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cập nhật ễ & '));const program=path.join(dir,'FreeInk.exe');
   fs.copyFileSync(older,program);
-  const version='99.0.0',name=`FreeInk-${version}-rust-windows-x64.exe`;
-  const server=await serve(8124,(req,res)=>{
-    if(req.url.startsWith('/repos/')){
-      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify([{tag_name:'v'+version,assets:[{name,browser_download_url:'http://127.0.0.1:8124/file',size:fs.statSync(newer).size,digest:'sha256:'+sha(newer)}]}]));
-    }else{console.log('Served the newer app');res.writeHead(200,{'Content-Length':fs.statSync(newer).size});fs.createReadStream(newer).pipe(res).on('finish',()=>downloaded=true)}
-  });
-  let downloaded=false;
+  const update=await release('-rust-windows-x64.exe',newer);
   const env={...process.env,FREEINK_FROM_OLD_APP:'1'}; // no message box when it fails
   const app=spawn(program,[],{stdio:'inherit',env});let ended=false;app.once('exit',()=>ended=true);
-  await until('the app downloads the update by itself',()=>downloaded||assert(!ended,'the app ended'),90);
+  await until('the app downloads the update by itself',()=>update.downloaded||assert(!ended,'the app ended'),90);
   await wait(4000);picture('7-native-update');
   assert.equal(sha(program),sha(older),'not replaced while it is open');
   // It opens .freeink files without having been installed.
@@ -212,14 +217,14 @@ async function native([older,newer]){
   fs.copyFileSync(older,kept);
   spawnSync(program,[],{env:{...env,WGPU_BACKEND:'none'},timeout:60000});
   await until('the older app comes back',()=>sha(program)===sha(older)&&!fs.existsSync(kept),90);
-  console.log('The native app updated itself.');server.close();
+  console.log('The native app updated itself.');update.server.close();
 }
 
 const forPdfs=()=>powershell("(Get-Item 'HKCU:\\Software\\Classes\\.pdf\\OpenWithProgids').Property").stdout.includes('FreeInk.Native');
-const install=file=>spawnSync(path.resolve(file),['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status;
+const install=(file,...how)=>spawnSync(path.resolve(file),['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',...how]).status;
 
 /** Install the native app, use it, install it again while it is open, and uninstall it. */
-async function setup([file]){
+async function setup([file,older]){
   const program=path.join(process.env.LOCALAPPDATA,'FreeInk Native','FreeInk.exe');
   const database=path.join(process.env.LOCALAPPDATA,'freeink','FreeInk','data','freeink.db');
   const shortcut=path.join(process.env.APPDATA,'Microsoft/Windows/Start Menu/Programs/FreeInk.lnk');
@@ -254,6 +259,49 @@ async function setup([file]){
   await until('nothing is left of the app',()=>!fs.existsSync(path.dirname(program))&&!fs.existsSync(shortcut)&&!listed()&&!running(),60);
   assert(!forPdfs(),'PDFs are no longer offered to it');
   assert(await arrived(),'uninstalling keeps the notes');
+  await everybody(file,older,database);
+}
+
+/** Clicks the green button of the app that installs the update. */
+function pressUpdate(){
+  const done=powershell(`Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Threading;
+public class Screen { [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);
+  public static bool Press(){ using(var b=new Bitmap(1024,768)){ Graphics.FromImage(b).CopyFromScreen(0,0,0,0,b.Size);
+    for(int y=0;y<740;y+=3) for(int x=0;x<1000;x+=3){ var c=b.GetPixel(x,y);
+      if(Math.Abs(c.R-19)<4&&Math.Abs(c.G-127)<4&&Math.Abs(c.B-96)<4){ SetCursorPos(x+6,y+8); Thread.Sleep(300); mouse_event(2,0,0,0,UIntPtr.Zero); Thread.Sleep(100); mouse_event(4,0,0,0,UIntPtr.Zero); return true; } } } return false; } }
+'@
+    [Screen]::Press()`);
+  return done.stdout.includes('True');
+}
+
+/** Install the app for all users, let it update itself with the installer, and uninstall it. */
+async function everybody(file,older,database){
+  const program=path.join(process.env.ProgramFiles,'FreeInk','FreeInk.exe');
+  const shortcut=path.join(process.env.ProgramData,'Microsoft/Windows/Start Menu/Programs/FreeInk.lnk');
+  const machine=(key,name)=>powershell(`(Get-ItemProperty 'HKLM:\\Software\\${key}' -ErrorAction SilentlyContinue).'${name}'`).stdout.trim();
+  const listed=()=>machine('Microsoft\\Windows\\CurrentVersion\\Uninstall\\org.freeink.native_is1','DisplayVersion');
+  const count=async()=>(await savedNotes(database)).notes.length,notes=await count();
+  assert.equal(install(file,'/ALLUSERS'),0);
+  assert(fs.existsSync(program)&&fs.existsSync(shortcut)&&listed());
+  assert(!fs.existsSync(path.join(process.env.LOCALAPPDATA,'FreeInk Native')),'one copy only');
+  assert.equal(machine('Classes\\.freeink','(default)'),'FreeInk.Native');
+
+  const newer=sha(program);fs.copyFileSync(older,program);
+  const update=await release('-setup.exe',file);
+  spawn(program,[],{detached:true,stdio:'ignore'}).unref();
+  await until('the app downloads the installer',()=>update.downloaded,90);
+  await until('the update can be installed',()=>pressUpdate(),30);await wait(1500);picture('3-everybody-update');
+  await until('the installer replaces the app and opens it',()=>sha(program)===newer&&processes('FreeInk').includes(program),90);
+  await wait(4000);picture('4-everybody-updated');
+  const own=powershell("Test-Path 'HKCU:\\Software\\Classes\\FreeInk.Native\\shell'").stdout;
+  assert(own.includes('False'),'the keys for everybody are enough');
+  update.server.close();
+  const uninstall=path.join(path.dirname(program),'unins000.exe');
+  assert.equal(spawnSync(uninstall,['/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART']).status,0);
+  await until('nothing is left of the app for everybody',()=>!fs.existsSync(path.dirname(program))&&!fs.existsSync(shortcut)&&!listed(),60);
+  assert.equal(machine('Classes\\.freeink','(default)'),'');
+  assert.equal(await count(),notes,'the notes stay');
 }
 
 async function bridge([program]){

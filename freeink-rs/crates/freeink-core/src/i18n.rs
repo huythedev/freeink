@@ -494,6 +494,12 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Downloaded archive is corrupted" => "Tệp tải về bị hỏng",
         "Downloaded file is not a valid Windows executable" => "Tệp tải về không phải là ứng dụng Windows hợp lệ",
         "{count} notes moved from the old FreeInk" => "Đã chuyển {count} ghi chú từ FreeInk cũ",
+        "FreeInk {version} is ready. Windows asks for an administrator to install it." => {
+            "FreeInk {version} đã sẵn sàng. Windows sẽ hỏi quyền quản trị viên để cài."
+        }
+        "Nothing was installed. An administrator has to agree" => {
+            "Chưa cài gì cả. Cần quản trị viên đồng ý"
+        }
         "FreeInk {version} is ready. It installs when you close the app." => {
             "FreeInk {version} đã sẵn sàng. Bản mới sẽ được cài khi bạn đóng ứng dụng."
         }

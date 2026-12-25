@@ -14,7 +14,7 @@ Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workf
 Open **Run workflow**, select the branch and enter the version without a leading `v`. Clear **Publish** for a test run. The form enables publishing by default.
 
 - Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
-- Two Windows jobs test native self-update and the native installer.
+- Two Windows jobs test native self-update and the native installer, for one user and for all users. The runner has no question for an administrator: try that by hand after changing it.
 - The installer for old Electron users comes from the last release, unchanged. The app inside it then updates itself. After changing anything in [legacy-electron](../legacy-electron/), enable **bridge**: this rebuilds it and tests the released 1.0.1 with its own Update button.
 - Inspect the `update-test-pictures-*` artifacts if a job fails.
 - The final job checks all seven files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
@@ -25,7 +25,7 @@ Replace `V` with the version number, without `v`. `B` is the version whose relea
 
 | File | Used by |
 | --- | --- |
-| `FreeInk-V-setup.exe` | New Windows installations |
+| `FreeInk-V-setup.exe` | New Windows installations, and updates of those for all users |
 | `FreeInk-V-rust-windows-x64.exe` | The native updater, and Windows users who do not want to install |
 | `FreeInk-V-rust-macos-arm64.dmg` | New Apple silicon installations |
 | `FreeInk-V-rust-macos-arm64.zip` | Native Mac updater |

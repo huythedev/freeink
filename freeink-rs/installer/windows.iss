@@ -1,7 +1,8 @@
 ; The installer of FreeInk for Windows, made with Inno Setup 6:
 ;   iscc /DVersion=1.2.0 /DProgram=<freeink-app.exe> windows.iss
-; It installs for one user: without administrator rights the app can still update itself, and the
-; print window of Windows accepts it.
+; It asks whether to install for this user or for everybody. For one user no administrator is
+; needed, now or for updates. For everybody the app is in Program Files, and a new version comes
+; as this installer again: `updater/install.rs` starts it with /UPDATE=1.
 ; The file name must not contain "rust-windows": the app replaces itself with such a file.
 
 [Setup]
@@ -12,10 +13,13 @@ AppPublisher=FreeInk
 AppPublisherURL=https://huythedev.com/freeink/
 AppSupportURL=https://github.com/huythedev/freeink/issues
 VersionInfoVersion={#Version}
-; Where the old Electron app puts this one too, so that there is only one.
-DefaultDirName={localappdata}\FreeInk Native
+DefaultDirName={code:Folder}
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+; The keys under HKCU below are cleaned up for whoever uninstalls.
+UsedUserAreasWarning=no
 ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -49,17 +53,36 @@ Name: "{autoprograms}\FreeInk"; Filename: "{app}\FreeInk.exe"
 Name: "{autodesktop}\FreeInk"; Filename: "{app}\FreeInk.exe"; Tasks: desktopicon
 
 [Registry]
-; The app writes these when it starts, too, for those who did not install it.
+; The app writes these for its user when it starts and they are not there, see `file_type.rs`.
 Root: HKCU; Subkey: "Software\Classes\FreeInk.Native"; Flags: dontcreatekey uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "FreeInk.Native"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "FreeInk.Native"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.freeink"; ValueType: string; ValueData: "FreeInk.Native"; Flags: uninsdeletevalue uninsdeletekeyifempty; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\FreeInk.Native"; ValueType: string; ValueData: "FreeInk note"; Flags: uninsdeletekey; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\FreeInk.Native\DefaultIcon"; ValueType: string; ValueData: """{app}\FreeInk.exe"",0"; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\FreeInk.Native\shell\open\command"; ValueType: string; ValueData: """{app}\FreeInk.exe"" ""%1"""; Check: IsAdminInstallMode
 
 [Run]
 Filename: "{app}\FreeInk.exe"; Description: "{cm:LaunchProgram,FreeInk}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\FreeInk.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [UninstallDelete]
 Type: files; Name: "{app}\FreeInk.exe.bak"
 
 [Code]
+function Folder(Param: String): String;
+begin
+  if IsAdminInstallMode then
+    Result := ExpandConstant('{autopf}\FreeInk')
+  else
+    { Where the old Electron app puts this one too, so that there is only one. }
+    Result := ExpandConstant('{localappdata}\FreeInk Native');
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 { Notes that the old app has not copied to this one yet. Its Updates button does that. }
 function OldNotesWait: Boolean;
 var
@@ -75,7 +98,7 @@ var
   Answer, Code: Integer;
 begin
   Result := True;
-  if OldNotesWait then
+  if not IsUpdate and OldNotesWait then
   begin
     Answer := SuppressibleMsgBox(CustomMessage('OldNotes'), mbConfirmation, MB_YESNOCANCEL, IDCANCEL);
     if Answer = IDYES then
