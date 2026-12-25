@@ -1,6 +1,6 @@
 # FreeInk 1.13.0
 
-[Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [Upgrade guide](https://huythedev.com/freeink/upgrade.html)
+[Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [How to update](https://huythedev.com/freeink/upgrade.html)
 
 ## Report a problem from the app
 
@@ -36,6 +36,6 @@ The files are unsigned, so you may see a first-launch warning. FreeInk cannot op
 
 Cần biết: FreeInk 1.10.0 trở về trước hiện chữ bằng phông thường. Phần đánh dấu thì vẫn hiện đúng. Nếu bạn đang dùng 1.7.0 trở về trước, hãy cài 1.13.0 trên mọi máy bạn dùng: các bản trước 1.8.0 hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm.
 
-[Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Chuyển ghi chú từ bản cũ](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
+[Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Cách cập nhật](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
 Các tệp hiện chưa ký số. FreeInk chưa mở được PDF lớn hơn 300 MB. Xuất chữ sang PDF chưa hỗ trợ emoji.

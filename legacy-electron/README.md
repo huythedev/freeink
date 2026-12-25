@@ -1,6 +1,6 @@
 # Moving notes from the old Electron app
 
-FreeInk up to 1.0.1 was an Electron app. Its users on Windows update to the package built here. It contains the native app, copies the old notes to it and opens it. After that, it only starts the native app. For users, see the [upgrade guide](https://huythedev.com/freeink/upgrade.html).
+FreeInk up to 1.0.1 was an Electron app. Its users on Windows update to the package built here. It contains the native app, copies the old notes to it and opens it. After that, it only starts the native app. For users, see the [update guide](https://huythedev.com/freeink/upgrade.html).
 
 | File | Job |
 | --- | --- |
