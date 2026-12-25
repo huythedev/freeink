@@ -65,8 +65,8 @@ UninstallAppRunningError=%1 đã được phát hiện đang chạy.%n%nVui lòn
 ; *** Các câu hỏi khởi động
 PrivilegesRequiredOverrideTitle=Chọn chế độ cài đặt
 PrivilegesRequiredOverrideInstruction=Chọn chế độ cài đặt
-PrivilegesRequiredOverrideText1=%1 có thể được cài đặt cho tất cả người dùng (yêu cầu quyền quản trị viên), hoặc chỉ cho bạn.
-PrivilegesRequiredOverrideText2=%1 chỉ có thể được cài đặt cho bạn, hoặc cho tất cả người dùng (yêu cầu quyền quản trị viên).
+PrivilegesRequiredOverrideText1=Cài %1 cho tất cả người dùng máy này (cần quản trị viên), hay chỉ cho bạn?
+PrivilegesRequiredOverrideText2=Cài %1 chỉ cho bạn, hay cho tất cả người dùng máy này (cần quản trị viên)?
 PrivilegesRequiredOverrideAllUsers=Cài đặt cho &tất cả người dùng
 PrivilegesRequiredOverrideAllUsersRecommended=Cài đặt cho &tất cả người dùng (khuyên dùng)
 PrivilegesRequiredOverrideCurrentUser=Chỉ cài đặt cho tôi
