@@ -71,7 +71,7 @@ async function check(page) {
   await page.waitForSelector('.bars');
   assert.equal(await page.locator('.chart:empty, [data-machine]:empty').count(), 0);
   assert.equal(await page.locator('.race').count(), 6);
-  assert(await page.locator('.race .bar i').evaluateAll(bars => bars.every(bar => bar.getBoundingClientRect().width >= 4)));
+  assert(await page.locator('.race .tiles').evaluateAll(all => all.every(tiles => tiles.childElementCount)));
   await page.click('.all-numbers > summary');
   assert(!/undefined|NaN/.test(await page.innerText('main')));
   await page.locator('[data-compare] select').first().selectOption('1.1.0');

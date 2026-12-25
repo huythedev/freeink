@@ -331,7 +331,8 @@ document.querySelectorAll('[data-trend]').forEach(node => {
   document.addEventListener('languagechange', render);
 });
 
-/* The races at the top: the last Electron version against the latest one, both bars at the same speed. */
+/* The races at the top: the last Electron version against the latest one, side by side for the same time. */
+const RACE = 2.4;
 const races = document.querySelector('[data-races]');
 const seen = new IntersectionObserver(entries => entries.forEach(({isIntersecting, target}) => {
   if (isIntersecting) { target.classList.add('go'); seen.unobserve(target); }
@@ -342,14 +343,18 @@ const race = () => {
     const much = Math.max(...times) / Math.min(...times), less = times[1] < times[0];
     const [en, viet] = unit === 'MB' ? less ? ['less', 'Ít hơn'] : ['more', 'Nhiều hơn'] : less ? ['faster', 'Nhanh hơn'] : ['slower', 'Chậm hơn'];
     const many = number(much, much < 10 ? 1 : 0);
+    /* A tile is one time that the work gets done while the slower version does it once, or 100 MB. */
+    const tiles = times.map(n => Math.round(unit === 'MB' ? n / 100 : most / n));
     return make('article', {className: 'race'},
       make('h2', {}, say(...EASY[id]), make('small', {textContent: say(EASY[id][2], EASY[id][3])})),
       make('p', {className: 'win'}, ...vi() ? [`${viet} `, make('strong', {textContent: `${many} lần`})] : [make('strong', {textContent: `${many}×`}), ` ${en}`]),
-      make('dl', {}, ...times.map((n, i) => {
-        const bar = make('i');
-        bar.style.cssText = `width:${n / most * 100}%;animation-duration:${n / most * 1.8}s`;
-        return make('div', {className: i ? 'native' : 'web'}, make('dt', {textContent: eras()[i]}), make('dd', {}, make('span', {className: 'bar'}, bar), make('b', {textContent: easy(n, unit)})));
-      })));
+      make('dl', {}, ...times.map((n, i) => make('div', {className: i ? 'native' : 'web'},
+        make('dt', {}, eras()[i], make('b', {textContent: easy(n, unit)})),
+        make('dd', {}, make('span', {className: 'tiles', ariaHidden: 'true'}, ...Array.from({length: tiles[i]}, (_, at) => {
+          const tile = make('i');
+          tile.style.cssText = `animation-duration:${RACE / tiles[i]}s;animation-delay:${RACE / tiles[i] * at}s`;
+          return tile;
+        })), make('span', {textContent: unit === 'MB' ? say('one tile is 100 MB', 'mỗi ô là 100 MB') : tiles[i] === 1 ? say('done once', 'xong 1 lần') : say(`done ${tiles[i]} times`, `xong ${tiles[i]} lần`)}))))));
   }));
   for (const card of races.children) seen.observe(card);
   document.querySelector('[data-versions]').textContent = say(`Before is version ${lastWeb}, now is ${latest}.`, `Trước đây là bản ${lastWeb}, bây giờ là bản ${latest}.`);

@@ -323,11 +323,13 @@ i.native, i.second { background: var(--native, #2b62ea); }
 .race small { display: block; margin-top: 2px; color: #5f6c87; font-size: 13px; font-weight: 500; letter-spacing: 0; }
 .race .win { margin: 18px 0 20px; color: #475775; font-size: 15px; font-weight: 650; }
 .race .win strong { color: var(--ink); font-size: clamp(30px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -.035em; }
-.race dl { display: grid; gap: 12px; margin: 0; }
-.race dt { font-size: 13px; font-weight: 650; color: #475775; }
-.race dd { display: grid; grid-template-columns: 1fr 84px; align-items: center; margin: 4px 0 0; }
-.race b { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
-.race .bar i { min-width: 4px; transition: none; }
+.race dl { display: grid; gap: 16px; margin: 0; }
+.race dt { display: flex; justify-content: space-between; font-size: 13px; font-weight: 650; color: #475775; }
+.race dd { margin: 7px 0 0; color: #5f6c87; font-size: 13px; }
+.race b { font-variant-numeric: tabular-nums; }
+.tiles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.tiles i { width: 16px; height: 16px; border-radius: 4px; background: var(--native); }
+.web .tiles i { background: var(--web); }
 .races-note { margin: 22px 0 56px; color: #5f6c87; font-size: 14px; }
 .all-numbers { margin-top: 18px; box-shadow: none; }
 .all-numbers .lesson::before { display: none; }
@@ -341,7 +343,7 @@ i.native, i.second { background: var(--native, #2b62ea); }
   .all-numbers { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .race .bar i { transform: scaleX(0); transform-origin: left; animation: race linear forwards paused; }
-  .race.go .bar i { animation-play-state: running; }
+  .tiles i { clip-path: inset(0 100% 0 0); animation: race linear forwards paused; }
+  .race.go .tiles i { animation-play-state: running; }
 }
-@keyframes race { to { transform: none; } }
+@keyframes race { to { clip-path: inset(0); } }
