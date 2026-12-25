@@ -1,5 +1,7 @@
 # <img src="assets/app.svg" width="36" height="36" alt=""> FreeInk
 
+**Website: https://huythedev.com/freeink/**
+
 Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-source notebook for Windows and Mac. It saves your work locally and works offline without an account.
 
 **[Download FreeInk](https://huythedev.com/freeink/#download)** for Windows 10/11 x64 or a Mac with Apple silicon
