@@ -342,7 +342,7 @@ const seen = new IntersectionObserver(entries => entries.forEach(({isIntersectin
   if (isIntersecting) { target.classList.add('go'); seen.unobserve(target); }
 }), {threshold: .4});
 const race = () => {
-  races.replaceChildren(...races.dataset.races.split(' ').map(entry => {
+  races.replaceChildren(...races.dataset.races.split(' ').filter(entry => [lastWeb, latest].every(v => rounds(v, ...entry.split(':')))).map(entry => {
     /* Like in the table, a time below 1 ms counts as 1 ms: the Electron versions could not be measured finer. */
     const [id, x] = entry.split(':'), times = [lastWeb, latest].map(v => Math.max(1, value(v, id, x))), least = Math.min(...times);
     const much = Math.max(...times) / least, many = number(much, much < 10 ? 1 : 0);

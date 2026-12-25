@@ -36,7 +36,7 @@ Write the home page, the guide and the support page for people who know little a
 node bench/run.mjs <work folder> <this folder>/performance.json 1.14.0
 ```
 
-The version then appears in every chart, and the races at the top compare it with the last Electron version. Keep that part for everybody: the six tasks that people do the most, on an ordinary page. All details belong into “All measurements”, which starts closed. Compare new results only with ones from the same computer. Read the texts under [Why it is faster](https://huythedev.com/freeink/performance.html#why), What is still slow, and the lists in All measurements again: these are written by hand. [How the measurements work](https://github.com/huythedev/freeink/blob/main/docs/PERFORMANCE-AUDIT.md) is described on `main`.
+Measure with the same screen as before (60 Hz): on another one, start, memory and pictures a second are different. If a number looks odd, run both versions in turns before you publish it. The version then appears in every chart, and the races at the top compare it with the last Electron version. Keep that part for everybody: the six tasks that people do the most, on an ordinary page. All details belong into “All measurements”, which starts closed. Compare new results only with ones from the same computer. Read the texts under [Why it is faster](https://huythedev.com/freeink/performance.html#why), What is still slow, and the lists in All measurements again: these are written by hand. [How the measurements work](https://github.com/huythedev/freeink/blob/main/docs/PERFORMANCE-AUDIT.md) is described on `main`.
 
 ## After a release
 
