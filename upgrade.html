@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f9ff">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="Moving from an older FreeInk? Back up first, then follow the steps for your original installer.">
+  <meta name="description" content="Click Updates in the app. That’s all, and your notes stay with you.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FreeInk">
-  <meta property="og:title" content="Keep your notes · FreeInk">
-  <meta property="og:description" content="Moving from an older FreeInk? Back up first, then follow the steps for your original installer.">
+  <meta property="og:title" content="How to update · FreeInk">
+  <meta property="og:description" content="Click Updates in the app. That’s all, and your notes stay with you.">
   <meta property="og:url" content="https://huythedev.com/freeink/upgrade.html">
   <meta property="og:image" content="https://huythedev.com/freeink/assets/freeink-editor.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -17,10 +17,10 @@
   <link rel="canonical" href="https://huythedev.com/freeink/upgrade.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=7">
-  <title>Keep your notes · FreeInk</title>
-  <script src="main.js?v=6" defer></script>
+  <title>How to update · FreeInk</title>
+  <script src="main.js?v=7" defer></script>
 </head>
-<body id="top" class="docs upgrade" data-title-vi="Chuyển ghi chú · FreeInk" data-description-vi="Bạn đang dùng FreeInk cũ? Hãy sao lưu trước rồi làm theo hướng dẫn cho bộ cài đã dùng.">
+<body id="top" class="docs upgrade" data-title-vi="Cách cập nhật · FreeInk" data-description-vi="Chỉ cần bấm Cập nhật trong app. Ghi chú của bạn vẫn còn nguyên.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
   <div class="top-glow" aria-hidden="true"></div>
   <header class="site-header">
@@ -33,7 +33,7 @@
       <div class="nav-links" id="nav-content">
         <a href="features.html" data-i18n="navFeatures">Features</a>
         <a href="guide.html" data-i18n="footerManual">User guide</a>
-        <a href="upgrade.html" aria-current="page" data-vi="Nâng cấp">Upgrade</a>
+        <a href="upgrade.html" aria-current="page" data-vi="Cập nhật">Update</a>
         <a href="performance.html" data-vi="Hiệu năng">Performance</a>
         <a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a>
         <a href="./#faq" data-i18n="navFaq">FAQ</a>
@@ -46,64 +46,52 @@
 
   <main id="main" class="wrap reading">
     <div class="intro">
-      <h1><span data-vi="Chuyển ghi chú">Keep your notes</span><span class="hero-dot">.</span></h1>
-      <p data-vi="Bạn đang dùng FreeInk cũ? Hãy sao lưu trước rồi làm theo hướng dẫn cho bộ cài đã dùng.">Moving from an older FreeInk? Back up first, then follow the steps for your original installer.</p>
+      <h1><span data-vi="Cập nhật FreeInk">Update FreeInk</span><span class="hero-dot">.</span></h1>
+      <p data-vi="Chỉ cần bấm Cập nhật trong app. Ghi chú của bạn vẫn còn nguyên.">Click Updates in the app. That’s all, and your notes stay with you.</p>
     </div>
     <div class="columns">
       <nav class="contents" aria-label="On this page">
         <strong data-vi="Trong trang này">On this page</strong>
-        <a data-vi="Sao lưu ghi chú" href="#backup">Back up your notes</a>
-        <a data-vi="Windows · EXE" href="#windows">Windows · EXE</a>
-        <a data-vi="Windows · MSI" href="#msi">Windows · MSI</a>
-        <a data-vi="Mac" href="#mac">Mac</a>
-        <a data-vi="Đã dùng bản Rust?" href="#native">Already using Rust?</a>
-        <a data-vi="Kiểm tra thư viện" href="#check">Check your library</a>
+        <a data-vi="Cập nhật trong app" href="#app">Update in the app</a>
+        <a data-vi="Từ bản 1.0.1 trở về trước" href="#old">From 1.0.1 or older</a>
+        <a data-vi="Khi phải tự cài" href="#manual">When you install it yourself</a>
+        <a data-vi="Thiếu ghi chú?" href="#check">Notes missing?</a>
       </nav>
       <div class="entries">
-        <section id="backup" class="lesson">
+        <section id="app" class="lesson">
           <div class="number">01</div>
-          <h2><span data-vi="Sao lưu ghi chú">Back up your notes</span></h2>
-          <p data-vi="Trong ứng dụng cũ, chọn Lưu → Sao lưu tất cả ghi chú. Giữ tệp .freeink ở nơi bạn dễ tìm bên ngoài ứng dụng. Nếu dùng bản HTML độc lập, hãy xuất ghi chú trong đúng trình duyệt và hồ sơ bạn từng dùng.">In the old app, choose Save → Back up all notes. Keep the .freeink file somewhere you can find it outside the app. If you use the standalone HTML editor, export your notes from the same browser and profile.</p>
-          <p data-vi="Nếu chưa có ghi chú, bạn có thể bỏ qua các bước chuyển dữ liệu. Trên Windows 10/11 x64, chạy bộ cài có đuôi -setup.exe. Trên Mac dùng chip Apple, chọn tệp PKG.">If you’re starting with an empty library, skip the migration steps. On Windows 10/11 x64, run the installer ending in -setup.exe. On Apple silicon, use the PKG.</p><a data-vi="Chọn bản tải →" href="./#download">Choose a download →</a>
+          <h2><span data-vi="Cập nhật trong app">Update in the app</span></h2>
+          <p data-vi="FreeInk tự tải bản mới và cài khi bạn đóng app. Muốn cập nhật ngay, chọn ••• → Kiểm tra cập nhật, rồi bấm Khởi động lại để cập nhật. Trên Mac, bạn có thể cần xác nhận.">FreeInk downloads new versions by itself and installs them when you close it. To update now, choose ••• → Check for updates, then Restart to update. A Mac may ask you to confirm.</p>
+          <p data-vi="Nếu dùng FreeInk trên nhiều máy, hãy cập nhật tất cả. Bản cũ có thể không hiện đủ ghi chú tạo bằng bản mới.">If you use FreeInk on several computers, update all of them. An older version may not show everything in a note from a newer one.</p>
         </section>
-        <section id="windows" class="lesson">
+        <section id="old" class="lesson">
           <div class="number">02</div>
-          <h2><span data-vi="Windows · EXE">Windows · EXE</span></h2>
-          <ol>
-            <li data-vi="Nếu cài bằng EXE phiên bản 1.0.1 trở về trước, hãy mở ứng dụng cũ và bấm Cập nhật.">For an installed EXE version up to 1.0.1, open the old app and click Updates.</li>
-            <li data-vi="Chọn Tải bản cập nhật rồi Khởi động lại để cập nhật. Hoàn tất cài đặt và đợi FreeInk sao chép ghi chú.">Choose Download update, then Restart to update. Finish the installer and let FreeInk copy your notes.</li>
-            <li data-vi="Mở ứng dụng bằng lối tắt cũ. Ứng dụng mới dùng bản sao thư viện và vẫn giữ các ghi chú gốc.">Open your usual shortcut. The new app uses its own copy of the library. The old notes stay in place.</li>
-          </ol>
+          <h2><span data-vi="Từ bản 1.0.1 trở về trước">From 1.0.1 or older</span></h2>
+          <p data-vi="Trên Windows, mở app cũ và bấm Cập nhật. Vẫn ở nút đó, bấm tiếp Tải bản cập nhật, rồi Khởi động lại để cập nhật.">On Windows, open the old app and click Updates. The same button then says Download update, and after that Restart to update.</p>
+          <p data-vi="FreeInk mới tự chép ghi chú sang. Ghi chú cũ vẫn nằm nguyên chỗ cũ.">The new FreeInk copies your notes by itself. The old ones stay where they are.</p>
         </section>
-        <section id="msi" class="lesson">
+        <section id="manual" class="lesson">
           <div class="number">03</div>
-          <h2><span data-vi="Windows · MSI">Windows · MSI</span></h2>
-          <p data-vi="Nếu cài bản cũ bằng MSI, hãy đóng ứng dụng. Tải tệp MSI mới bằng liên kết dưới nút tải bộ cài cho Windows. Cài xong, mở FreeInk để sao chép thư viện.">If you installed the old app from an MSI, close it first. Download the new MSI using the link below the Windows installer button. Install it, then open FreeInk to copy your library.</p><a data-vi="Tìm liên kết MSI →" href="./#download">Find the MSI link →</a>
-        </section>
-        <section id="mac" class="lesson">
-          <div class="number">04</div>
-          <h2><span data-vi="Mac">Mac</span></h2>
-          <p data-vi="Mở Giới thiệu về máy Mac này. Nếu máy dùng chip Apple, hãy cài tệp PKG rồi nhấn Cmd + O để mở bản sao .freeink. Bản Mac cũ cần chuyển dữ liệu thủ công.">Check About This Mac. If it lists an Apple chip, install the PKG and open your .freeink backup with Cmd + O. The old Mac app needs a manual transfer.</p>
-          <p data-vi="Với Mac Intel, hãy dùng bản FreeInk 1.0.1 Universal. Gói cài đặt Mac mới dành cho máy dùng chip Apple.">On Intel Macs, stay on the universal build of FreeInk 1.0.1. The native Mac package runs on Apple silicon.</p><a data-vi="FreeInk 1.0.1 cho Mac Intel ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.0.1">FreeInk 1.0.1 for Intel Macs ↗</a>
-        </section>
-        <section id="native" class="lesson">
-          <div class="number">05</div>
-          <h2><span data-vi="Đã dùng bản Rust?">Already using Rust?</span></h2>
-          <p data-vi="Từ bản Rust 1.0.2, mở ••• → Cập nhật. Khi bản mới sẵn sàng, đóng FreeInk hoặc bấm Khởi động lại để cập nhật. Trên Mac, bạn có thể cần xác nhận.">From native 1.0.2 onward, look under ••• → Updates. When an update is ready, close FreeInk or choose Restart to update. On Mac, you may need to confirm the update.</p>
-          <p data-vi="Cài FreeInk 1.8.0 trở lên trên mọi máy trước khi sửa ghi chú Word hoặc PDF đã chèn dòng. Bản cũ có thể hiện trang Word trống hoặc bỏ mất khoảng trống trong PDF.">Use FreeInk 1.8.0 or newer on every computer before editing Word notes or PDFs with extra lines. Earlier versions may show blank Word pages or omit the extra space in PDFs.</p>
-          <p data-vi="Các tệp tải hiện chưa được ký số. Windows hoặc macOS có thể hiện cảnh báo. Nếu chưa rõ nguồn gốc của tệp, hãy dừng lại và kiểm tra trang phát hành.">The current downloads are unsigned. Windows or macOS may show a warning. If you are unsure where a file came from, stop and check the release page.</p><a data-vi="Kiểm tra bản mới nhất ↗" href="https://github.com/huythedev/freeink/releases/latest">Check the latest release ↗</a>
+          <h2><span data-vi="Khi phải tự cài">When you install it yourself</span></h2>
+          <p data-vi="Nút Cập nhật trong bản 1.0.1 trở về trước không dùng được cho các trường hợp này:">The Updates button of 1.0.1 or older cannot do it for these:</p>
+          <ul>
+            <li data-vi="Nút trong app cũ ghi “Cập nhật MSI”: đóng app, rồi cài tệp MSI mới ở trang tải. Ghi chú được tự chép sang khi bạn mở FreeInk.">The button in the old app says “MSI updates”: close the app and install the new MSI from the download page. Your notes are copied when you open FreeInk.</li>
+            <li data-vi="App cũ trên Mac hoặc bản HTML mở trong trình duyệt: chọn Lưu → Sao lưu tất cả ghi chú, cài FreeInk mới, rồi mở tệp .freeink đó bằng Ctrl + O (Mac: Cmd + O).">The old Mac app, or the HTML version in a browser: choose Save → Back up all notes, install the new FreeInk and open that .freeink file with Ctrl + O (Mac: Cmd + O).</li>
+            <li data-vi="Mac dùng chip Intel: dùng tiếp bản 1.0.1, vì bản mới cần chip Apple.">A Mac with an Intel chip: stay on 1.0.1, because the new app needs Apple silicon.</li>
+          </ul>
+          <a data-vi="Đến trang tải →" href="./#download">Go to the downloads →</a>
         </section>
         <section id="check" class="lesson">
-          <div class="number">06</div>
-          <h2><span data-vi="Kiểm tra thư viện">Check your library</span></h2>
-          <p data-vi="Đối chiếu số ghi chú với thư viện cũ. Mở một ghi chú gần đây và một ghi chú cũ có ảnh hoặc trang PDF. Giữ bản sao cho đến khi kiểm tra xong.">Compare the note count with your old library. Open a recent note and an older one with pictures or PDF pages. Keep your backup until you’ve checked the contents.</p>
-          <p data-vi="Nếu thư viện trống, dùng Nhập tệp để mở bản sao .freeink. Nếu chỉ thiếu một số ghi chú, hãy giữ bản gốc và báo lỗi kèm phiên bản, hệ điều hành và thông báo lỗi. Đừng đăng ghi chú riêng tư lên trang báo lỗi công khai.">If the library is empty, open your .freeink backup with Import. If only some notes are missing, keep the originals and report the version, operating system and error message. Leave private notes out of public reports.</p><a data-vi="Báo lỗi →" href="report.html">Report a problem →</a>
+          <div class="number">04</div>
+          <h2><span data-vi="Thiếu ghi chú?">Notes missing?</span></h2>
+          <p data-vi="Đừng xóa dữ liệu của app cũ: ghi chú gốc vẫn còn trong đó. Nếu có bản sao lưu .freeink, hãy mở bằng Ctrl + O. Nếu vẫn thiếu, hãy báo lỗi kèm phiên bản và thông báo lỗi bạn thấy.">Do not delete the data of the old app: your original notes are still in it. If you have a .freeink backup, open it with Ctrl + O. If notes are still missing, report your version and the message you saw.</p>
+          <a data-vi="Báo lỗi →" href="report.html">Report a problem →</a>
         </section>
 
         <div class="next-links"><a data-vi="Xem thay đổi →" href="changelog.html">What changed →</a><a data-vi="Lên đầu trang ↑" href="#top">Back to top ↑</a></div>
       </div>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Nâng cấp">Upgrade</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
 </body>
 </html>
