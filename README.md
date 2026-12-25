@@ -33,7 +33,7 @@ Write the home page, the guide and the support page for people who know little a
 `performance.json` holds every single result, and nothing else on the site repeats it: `performance.js` works out the middle values and draws all charts and tables of `performance.html` from it. To add a release, run this in a checkout of `main`. It takes about five minutes and opens the app a few times:
 
 ```sh
-node bench/run.mjs <work folder> <this folder>/performance.json 1.14.0
+node bench/run.mjs <work folder> <this folder>/performance.json 1.15.0
 ```
 
 Measure with the same screen as before (60 Hz): on another one, start, memory and pictures a second are different. If a number looks odd, run both versions in turns before you publish it. The version then appears in every chart, and the races at the top compare it with the last Electron version. Keep that part for everybody: the six tasks that people do the most, on an ordinary page. All details belong into “All measurements”, which starts closed. Compare new results only with ones from the same computer. Read the texts under [Why it is faster](https://huythedev.com/freeink/performance.html#why), What is still slow, and the lists in All measurements again: these are written by hand. [How the measurements work](https://github.com/huythedev/freeink/blob/main/docs/PERFORMANCE-AUDIT.md) is described on `main`.
