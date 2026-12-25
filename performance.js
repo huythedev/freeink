@@ -336,7 +336,7 @@ document.querySelectorAll('[data-trend]').forEach(node => {
 });
 
 /* The races at the top: the last Electron version against the latest one, side by side for the same time. */
-const RACE = 2.4;
+const RACE = 1;
 const races = document.querySelector('[data-races]');
 const seen = new IntersectionObserver(entries => entries.forEach(({isIntersecting, target}) => {
   if (isIntersecting) { target.classList.add('go'); seen.unobserve(target); }
