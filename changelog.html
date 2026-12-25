@@ -52,7 +52,7 @@
     <div class="columns">
       <nav class="contents" aria-label="On this page">
         <strong data-vi="Trong trang này">On this page</strong>
-        <a data-vi="1.12  ·  Cuộn để thêm trang" href="#v1.12.1">1.12  ·  Scroll to add a page</a>
+        <a data-vi="1.12  ·  Cuộn để thêm trang" href="#v1.12.2">1.12  ·  Scroll to add a page</a>
         <a data-vi="1.11  ·  Đánh dấu theo chữ" href="#v1.11.0">1.11  ·  Highlight along the text</a>
         <a data-vi="1.10  ·  Cửa sổ in mới" href="#v1.10.0">1.10  ·  New print window</a>
         <a data-vi="1.9  ·  Giới thiệu tính năng" href="#v1.9.0">1.9  ·  Feature tour</a>
@@ -69,8 +69,18 @@
         <a data-vi="Bản đầu tiên ↓" href="#v0.2.0">First release ↓</a>
       </nav>
       <div class="entries">
+        <article class="release" id="v1.12.2">
+          <div class="version"><a href="#v1.12.2">v1.12.2</a><span data-vi="Mới nhất" class="badge">Latest</span><time data-vi="25/12/2026" datetime="2026-12-25">25 Dec 2026</time></div>
+          <h2><span data-vi="Tẩy, hoàn tác và xuất PDF nhanh hơn">Faster eraser, undo and PDF export</span></h2>
+          <ul>
+            <li data-vi="Với 1.600 nét trên trang, nhấc tẩy từng phần mất 11 ms thay vì 45 ms, chuyển sang ghi chú đó 34 ms thay vì 70 ms, hoàn tác 4 ms thay vì 9 ms.">With 1,600 strokes on the page, lifting the pixel eraser takes 11 ms instead of 45 ms, switching to the note 34 ms instead of 70 ms, and undo 4 ms instead of 9 ms.</li>
+            <li data-vi="Xuất 50 trang nét viết ra PDF mất 0,2 giây thay vì 1,2 giây, và tệp nhẹ hơn 17%.">50 pages of ink become a PDF in 0.2 seconds instead of 1.2, and the file is 17% smaller.</li>
+            <li data-vi="Mở, lưu và khôi phục tệp .freeink nhanh hơn, vì mọi nhân của CPU cùng làm.">Opening, saving and restoring .freeink files is faster, as all cores of the processor share the work.</li>
+          </ul>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.12.2">GitHub release ↗</a><a href="performance.html" data-vi="Số đo →">Measurements →</a></div>
+        </article>
         <article class="release" id="v1.12.1">
-          <div class="version"><a href="#v1.12.1">v1.12.1</a><span data-vi="Mới nhất" class="badge">Latest</span><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
+          <div class="version"><a href="#v1.12.1">v1.12.1</a><time data-vi="24/12/2026" datetime="2026-12-24">24 Dec 2026</time></div>
           <h2><span data-vi="Nhanh hơn trên trang dày nét">Faster on pages full of ink</span></h2>
           <ul>
             <li data-vi="Mọi nhân của CPU cùng vẽ trang. Với 1.600 nét trên trang, chuyển sang ghi chú đó mất 70 ms thay vì 212 ms, thả phần đã chọn 13,9 ms thay vì 38 ms.">All cores of the processor draw a page. With 1,600 strokes on it, switching to the note takes 70 ms instead of 212 ms, and letting a selection go 13.9 ms instead of 38 ms.</li>
