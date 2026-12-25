@@ -27,7 +27,7 @@ Replace `V` with the version number, without `v`. `B` is the version whose relea
 | --- | --- |
 | `FreeInk-V-setup.exe` | New Windows installations |
 | `FreeInk-V-rust-windows-x64.exe` | The native updater, and Windows users who do not want to install |
-| `FreeInk-V-rust-macos-arm64.pkg` | New Apple silicon installations |
+| `FreeInk-V-rust-macos-arm64.dmg` | New Apple silicon installations |
 | `FreeInk-V-rust-macos-arm64.zip` | Native Mac updater |
 | `FreeInk-B-x64.exe` | Installed Electron EXE users migrating through Updates |
 | `FreeInk-B-x64.exe.blockmap` | Electron installer updates |

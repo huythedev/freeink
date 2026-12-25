@@ -110,7 +110,7 @@ jobs:
           name: release-windows-setup
           if-no-files-found: error
           path: freeink-rs/dist/*-setup.exe
-      - name: Package macOS .app, PKG installer, and auto-update ZIP
+      - name: Package macOS .app, DMG and auto-update ZIP
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -170,19 +170,20 @@ jobs:
           </dict>
           </plist>
           PLIST
-          pkgbuild \
-            --component dist/FreeInk.app \
-            --install-location /Applications \
-            --identifier org.freeink.native \
-            --version "${VERSION}" \
-            "dist/FreeInk-${VERSION}-rust-macos-arm64.pkg"
+          # Not a Developer ID. Without it, macOS calls a downloaded app damaged and offers no way to open it.
+          codesign --force --sign - dist/FreeInk.app
+          codesign --verify --deep --strict dist/FreeInk.app
           ditto -c -k --sequesterRsrc --keepParent dist/FreeInk.app "dist/FreeInk-${VERSION}-rust-macos-arm64.zip"
+          mkdir disk
+          mv dist/FreeInk.app disk/
+          ln -s /Applications disk/Applications
+          hdiutil create -volname FreeInk -srcfolder disk -format ULMO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.label }}
           path: |
             freeink-rs/dist/*-rust-windows-x64.exe
-            freeink-rs/dist/*.pkg
+            freeink-rs/dist/*.dmg
             freeink-rs/dist/*.zip
 
   # What the Update button of the old Electron app downloads.
@@ -298,7 +299,7 @@ jobs:
           tr -d '\r' < latest.yml > yml
           OLD=$(sed -n 's/^version: //p' yml)
           for file in "FreeInk-$OLD-x64.exe" "FreeInk-$OLD-x64.exe.blockmap" \
-            "FreeInk-$VERSION-setup.exe" "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.pkg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
+            "FreeInk-$VERSION-setup.exe" "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.dmg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
             test -s "$file" || { echo "::error::Missing $file"; exit 1; }
           done
           grep -qx "path: FreeInk-$OLD-x64.exe" yml

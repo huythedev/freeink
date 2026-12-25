@@ -478,7 +478,7 @@ mod tests {
                 false,
                 &[
                     "-setup.exe",
-                    "-rust-macos-arm64.pkg",
+                    "-rust-macos-arm64.dmg",
                     MAC_FILE,
                     WINDOWS_FILE,
                 ],

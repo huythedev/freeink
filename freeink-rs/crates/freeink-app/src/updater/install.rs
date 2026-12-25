@@ -37,7 +37,7 @@ fn dir_is_writable(dir: &Path) -> bool {
 
 /// Whether the app can be replaced without a question to the user.
 pub(super) fn can_swap(installed: &Path) -> bool {
-    // An app from the .pkg belongs to root, even inside a writable folder.
+    // An app from the .pkg of 1.13.0 or older belongs to root, even inside a writable folder.
     installed.parent().is_some_and(dir_is_writable)
         && (installed.is_file() || dir_is_writable(installed))
 }
