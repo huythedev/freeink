@@ -67,10 +67,14 @@ const METRICS = {
 };
 /* The same for everybody, for the simple charts at the top. */
 const EASY = {
+  pen_move: ['Writing', 'Viết', 'the line follows your pen', 'nét hiện ra theo đầu bút'],
+  erase_strokes: ['Erasing whole strokes', 'Tẩy cả nét', 'on a written page', 'trên trang đã viết đầy'],
+  scroll_p95: ['Scrolling', 'Cuộn trang', 'through a written note', 'trong ghi chú đã viết đầy'],
+  open_page: ['Changing to another note', 'Chuyển sang ghi chú khác', 'with a written page', 'với trang đã viết đầy'],
   start: ['Starting the app', 'Mở app', 'with a note of 200 pages', 'với ghi chú 200 trang'],
   pdf_open: ['Opening a PDF', 'Mở tệp PDF', 'with 15 pages', '15 trang'],
   pages_save: ['Saving what you wrote', 'Lưu nét vừa viết', 'in a note of 200 pages', 'trong ghi chú 200 trang'],
-  undo: ['Undo', 'Hoàn tác', 'on a page full of ink', 'trên trang kín nét viết'],
+  undo: ['Undo', 'Hoàn tác', 'on a written page', 'trên trang đã viết đầy'],
   ink_export: ['Making a PDF', 'Tạo tệp PDF', 'from 50 pages of ink', 'từ 50 trang viết tay'],
   memory: ['Memory it takes', 'Bộ nhớ bị chiếm', 'with a note of 200 pages', 'với ghi chú 200 trang'],
   notes_open: ['Opening all your notes', 'Mở toàn bộ ghi chú'],
@@ -339,22 +343,22 @@ const seen = new IntersectionObserver(entries => entries.forEach(({isIntersectin
 }), {threshold: .4});
 const race = () => {
   races.replaceChildren(...races.dataset.races.split(' ').map(entry => {
-    const [id, x] = entry.split(':'), unit = data.units[id], times = [lastWeb, latest].map(v => value(v, id, x)), most = Math.max(...times);
-    const much = Math.max(...times) / Math.min(...times), less = times[1] < times[0];
-    const [en, viet] = unit === 'MB' ? less ? ['less', 'Ít hơn'] : ['more', 'Nhiều hơn'] : less ? ['faster', 'Nhanh hơn'] : ['slower', 'Chậm hơn'];
-    const many = number(much, much < 10 ? 1 : 0);
-    /* A tile is one time that the work gets done while the slower version does it once, or 100 MB. */
-    const tiles = times.map(n => Math.round(unit === 'MB' ? n / 100 : most / n));
+    /* Like in the table, a time below 1 ms counts as 1 ms: the Electron versions could not be measured finer. */
+    const [id, x] = entry.split(':'), times = [lastWeb, latest].map(v => Math.max(1, value(v, id, x))), least = Math.min(...times);
+    const much = Math.max(...times) / least, many = number(much, much < 10 ? 1 : 0);
+    const [en, viet] = times[1] < times[0] ? ['faster', 'Nhanh hơn'] : ['slower', 'Chậm hơn'];
+    /* A tile is the time that the faster version needs: fewer tiles are better. */
+    const tiles = times.map(n => Math.round(n / least)), step = RACE / Math.max(...tiles);
     return make('article', {className: 'race'},
       make('h2', {}, say(...EASY[id]), make('small', {textContent: say(EASY[id][2], EASY[id][3])})),
       make('p', {className: 'win'}, ...vi() ? [`${viet} `, make('strong', {textContent: `${many} lần`})] : [make('strong', {textContent: `${many}×`}), ` ${en}`]),
       make('dl', {}, ...times.map((n, i) => make('div', {className: i ? 'native' : 'web'},
-        make('dt', {}, eras()[i], make('b', {textContent: easy(n, unit)})),
+        make('dt', {}, eras()[i], make('b', {textContent: (n === 1 ? '< ' : '') + easy(n, 'ms')})),
         make('dd', {}, make('span', {className: 'tiles', ariaHidden: 'true'}, ...Array.from({length: tiles[i]}, (_, at) => {
           const tile = make('i');
-          tile.style.cssText = `animation-duration:${RACE / tiles[i]}s;animation-delay:${RACE / tiles[i] * at}s`;
+          tile.style.cssText = `animation-duration:${step}s;animation-delay:${step * at}s`;
           return tile;
-        })), make('span', {textContent: unit === 'MB' ? say('one tile is 100 MB', 'mỗi ô là 100 MB') : tiles[i] === 1 ? say('done once', 'xong 1 lần') : say(`done ${tiles[i]} times`, `xong ${tiles[i]} lần`)}))))));
+        })))))));
   }));
   for (const card of races.children) seen.observe(card);
   document.querySelector('[data-versions]').textContent = say(`Before is version ${lastWeb}, now is ${latest}.`, `Trước đây là bản ${lastWeb}, bây giờ là bản ${latest}.`);

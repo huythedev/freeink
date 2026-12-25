@@ -325,9 +325,9 @@ i.native, i.second { background: var(--native, #2b62ea); }
 .race .win strong { color: var(--ink); font-size: clamp(30px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -.035em; }
 .race dl { display: grid; gap: 16px; margin: 0; }
 .race dt { display: flex; justify-content: space-between; font-size: 13px; font-weight: 650; color: #475775; }
-.race dd { margin: 7px 0 0; color: #5f6c87; font-size: 13px; }
+.race dd { margin: 7px 0 0; }
 .race b { font-variant-numeric: tabular-nums; }
-.tiles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 4px; }
 .tiles i { width: 16px; height: 16px; border-radius: 4px; background: var(--native); }
 .web .tiles i { background: var(--web); }
 .races-note { margin: 22px 0 56px; color: #5f6c87; font-size: 14px; }
