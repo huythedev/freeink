@@ -34,7 +34,7 @@ The version then appears in every chart, and the numbers at the top compare it w
 
 ## After a release
 
-1. Compare the tags and the published release notes. Add a bilingual article to `changelog.html`, newest first, with a stable ID such as `v1.1.1`. Use the GitHub publication date in UTC. Label source-only tags separately. Move the latest badge and update the homepage announcement and versioned download links in the main branch README.
-2. Check the guide and upgrade instructions against the app. Update the download fallbacks in `index.html` and test with the API blocked. Keep the unsigned build warning until the release files are signed.
+1. Compare the tags and the published release notes. Add a bilingual article to `changelog.html`, newest first, with a stable ID such as `v1.1.1`. Use the GitHub publication date in UTC. Label source-only tags separately. Move the latest badge and update the homepage announcement. The README of `main` links here without version numbers.
+2. Check the guide and upgrade instructions against the app. `guide.html` is the only user guide there is. Update the download fallbacks in `index.html` and test with the API blocked. Keep the unsigned build warning until the release files are signed.
 3. Test the latest release with the API enabled. The homepage chooses the Windows installer (`-setup.exe`), the portable EXE (`-rust-windows-x64.exe`), the Apple silicon PKG and the migration MSI by filename. `FreeInk-V-x64.exe` serves the old updater. Missing assets should link to GitHub Releases.
 4. Check internal links, `sitemap.xml`, the mobile menu and the deployed site after pushing. Keep local links relative so the site works under `/freeink/`.
