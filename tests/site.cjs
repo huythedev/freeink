@@ -20,14 +20,18 @@ async function check(page) {
     await page.setViewportSize({width, height: 820});
     for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'report.html', 'features.html']) {
       await page.goto(root + file + '?lang=en');
+      const texts = [];
       for (const lang of ['vi', 'en']) {
         if (width <= 800) await page.click('.menu-toggle');
         await page.click('[data-lang="' + lang + '"]');
         assert.equal(await page.getAttribute('html', 'lang'), lang);
+        texts.push(await page.locator('[data-i18n], [data-vi]').allTextContents());
         assert.equal(await page.getAttribute('.menu-toggle', 'aria-expanded'), 'false');
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
           [...document.querySelectorAll('h2')].every(el => el.scrollWidth <= el.clientWidth + 1)), file + width);
       }
+      const same = texts[0].filter((text, i) => text === texts[1][i]);
+      assert.deepEqual(same, [], 'not translated: ' + file);
       if (!file) {
         const hero = await page.locator('#preview-image').boundingBox();
         assert(hero.x >= 0 && hero.x + hero.width <= width);
@@ -118,7 +122,9 @@ async function check(page) {
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => scrollY), stopped);
 
-  await page.goto(root + 'report.html?lang=vi');
+  // A link to one answer opens it.
+  await page.goto(root + 'report.html?lang=vi#deleted');
+  await page.waitForSelector('details[open] #deleted', {state: 'visible'});
   await page.fill('#report-message', 'Bút không vẽ');
   await page.click('#report button');
   await page.waitForFunction(() => document.querySelector('.report-status').textContent.startsWith('Chưa gửi được'));

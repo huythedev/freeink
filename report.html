@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f9ff">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="Tell the developer of FreeInk about a problem or an idea. No account needed.">
+  <meta name="description" content="Quick help with FreeInk: installing, the pen, lost notes, printing and Word files. Or write to the developer, without an account.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FreeInk">
-  <meta property="og:title" content="Report a problem · FreeInk">
-  <meta property="og:description" content="Tell the developer of FreeInk about a problem or an idea. No account needed.">
+  <meta property="og:title" content="Support · FreeInk">
+  <meta property="og:description" content="Quick help with FreeInk: installing, the pen, lost notes, printing and Word files. Or write to the developer, without an account.">
   <meta property="og:url" content="https://huythedev.com/freeink/report.html">
   <meta property="og:image" content="https://huythedev.com/freeink/assets/freeink-editor.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://huythedev.com/freeink/report.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=7">
-  <title>Report a problem · FreeInk</title>
-  <script src="main.js?v=9" defer></script>
+  <link rel="stylesheet" href="styles.css?v=8">
+  <title>Support · FreeInk</title>
+  <script src="main.js?v=10" defer></script>
   <script src="report.js" defer></script>
 </head>
-<body id="top" class="docs upgrade" data-title-vi="Báo lỗi, góp ý · FreeInk" data-description-vi="Báo lỗi hoặc góp ý cho người làm FreeInk. Không cần tài khoản.">
+<body id="top" class="docs upgrade" data-title-vi="Hỗ trợ · FreeInk" data-description-vi="Gỡ rối FreeInk: cài đặt, bút, ghi chú bị mất, in và tệp Word. Hoặc nhắn cho người làm app, không cần tài khoản.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
   <div class="top-glow" aria-hidden="true"></div>
   <header class="site-header">
@@ -34,11 +34,8 @@
       <div class="nav-links" id="nav-content">
         <a href="features.html" data-i18n="navFeatures">Features</a>
         <a href="guide.html" data-i18n="footerManual">User guide</a>
+        <a href="report.html" aria-current="page" data-i18n="navSupport">Support</a>
         <a href="upgrade.html" data-vi="Cập nhật">Update</a>
-        <a href="performance.html" data-vi="Hiệu năng">Performance</a>
-        <a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a>
-        <a href="./#faq" data-i18n="navFaq">FAQ</a>
-        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
         <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
         <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
       </div>
@@ -47,16 +44,117 @@
 
   <main id="main" class="wrap reading">
     <div class="intro">
-      <h1><span data-vi="Báo lỗi, góp ý">Report a problem</span><span class="hero-dot">.</span></h1>
-      <p data-vi="Không cần tài khoản. Tin này chỉ được gửi tới người làm FreeInk.">No account needed. Only the developer of FreeInk gets this message.</p>
+      <h1><span data-vi="Bạn cần giúp gì?">How can we help?</span></h1>
+      <p data-vi="Bấm vào điều bạn đang gặp. Không thấy ở đây? Cứ nhắn cho người làm FreeInk.">Click what is happening to you. Not here? Just write to the developer of FreeInk.</p>
+      <a class="btn btn-primary" href="#report" data-vi="Nhắn tin hỏi">Send a message</a>
+    </div>
+    <div class="faq-grid help">
+      <div class="faq-column">
+      <details>
+        <summary data-vi="Máy tính chặn, không cho mở FreeInk">My computer does not let me open FreeInk</summary>
+        <div id="blocked">
+          <p data-vi="FreeInk chưa mua chứng nhận của Microsoft và Apple nên máy cảnh báo ở lần mở đầu tiên. Chỉ bấm tiếp nếu bạn đã tải từ trang này.">FreeInk has not bought a certificate from Microsoft or Apple, so your computer warns you the first time. Only go on if you downloaded it from this page.</p>
+          <ol>
+            <li data-vi="Windows: bấm More info (Thông tin thêm), rồi Run anyway (Vẫn chạy).">Windows: click More info, then Run anyway.</li>
+            <li data-vi="Mac: bấm Xong (Done), mở Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật, kéo xuống và bấm Vẫn mở (Open Anyway).">Mac: click Done, open System Settings → Privacy &amp; Security, scroll down and click Open Anyway.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Bút không viết được, hoặc nhấn mạnh nét vẫn không đậm">The pen does not write, or pressing harder changes nothing</summary>
+        <div id="pen">
+          <ol>
+            <li data-vi="Cài phần mềm của hãng bảng vẽ (XP-Pen, Wacom, Huion…), rồi rút bảng ra cắm lại.">Install the software of your tablet (XP-Pen, Wacom, Huion…), then unplug the tablet and plug it in again.</li>
+            <li data-vi="Trên Windows, mở phần mềm đó và bật “Windows Ink”.">On Windows, open that software and turn on “Windows Ink”.</li>
+            <li data-vi="Trong FreeInk, bấm ••• ở góc trên bên phải và bật “Lực nhấn bút”.">In FreeInk, click ••• at the top right and turn on “Pen pressure”.</li>
+            <li data-vi="Đóng FreeInk rồi mở lại.">Close FreeInk and open it again.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Tôi không thấy ghi chú của mình">I cannot find my notes</summary>
+        <div>
+          <ol>
+            <li data-vi="Xóa hết chữ trong ô tìm ở bên trái.">Empty the search box on the left.</li>
+            <li data-vi="Không thấy danh sách? Bấm nút cạnh logo FreeInk.">No list? Click the button beside the FreeInk logo.</li>
+            <li data-vi="Vẫn thiếu? Làm theo mục “Tôi lỡ xóa một ghi chú” bên dưới.">Still missing? Follow “I deleted a note by mistake” below.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Tôi lỡ xóa một ghi chú">I deleted a note by mistake</summary>
+        <div id="deleted">
+          <ol>
+            <li data-vi="Bấm Lưu → Sao lưu tự động…">Click Save → Automatic backup…</li>
+            <li data-vi="Bấm “Mở thư mục” cạnh “Trên máy này”.">Click “Show in folder” beside “On this computer”.</li>
+            <li data-vi="Kéo tệp đang được chọn vào cửa sổ FreeInk.">Drag the selected file into the FreeInk window.</li>
+          </ol>
+          <p data-vi="Các ghi chú trong bản sao được thêm vào danh sách. Ghi chú nào bị trùng thì cứ xóa bớt.">The notes of that copy are added to your list. Delete the ones that you now have twice.</p>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Không in được, hoặc không thấy máy in">Printing fails, or my printer is not there</summary>
+        <div>
+          <ol>
+            <li data-vi="Bật máy in, và kiểm tra dây cắm hoặc Wi-Fi.">Turn the printer on and check its cable or Wi-Fi.</li>
+            <li data-vi="Thêm máy in trong cài đặt của máy: trên Windows là Cài đặt → Bluetooth và thiết bị → Máy in; trên Mac là Cài đặt hệ thống → Máy in &amp; Máy quét.">Add it in the settings of your computer: on Windows in Settings → Bluetooth &amp; devices → Printers, on a Mac in System Settings → Printers &amp; Scanners.</li>
+            <li data-vi="Mở lại cửa sổ in trong FreeInk và chọn máy in đó.">Open the print window of FreeInk again and choose the printer.</li>
+          </ol>
+        </div>
+      </details>
+      </div>
+      <div class="faq-column">
+      <details>
+        <summary data-vi="Không lưu được vào tệp Word">My changes do not get into the Word file</summary>
+        <div>
+          <p data-vi="Nếu tệp đang mở trong Word, hãy đóng nó ở đó, rồi bấm Lưu trong FreeInk. Những gì bạn viết vẫn còn trong FreeInk dù chưa lưu được vào tệp.">If the file is open in Word, close it there and click Save in FreeInk. What you wrote stays in FreeInk even if the file could not be saved.</p>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Không mở được tệp PDF">A PDF does not open</summary>
+        <div>
+          <ol>
+            <li data-vi="PDF có mật khẩu: nhập mật khẩu khi FreeInk hỏi.">It has a password: type it when FreeInk asks.</li>
+            <li data-vi="PDF lớn hơn 300 MB: tách nó thành các tệp nhỏ hơn.">It is over 300 MB: split it into smaller files.</li>
+            <li data-vi="PDF bị hỏng: mở bằng trình duyệt, in ra một PDF mới, rồi mở tệp mới đó.">It is damaged: open it in your browser, print it to a new PDF, and open that one.</li>
+          </ol>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Tôi muốn mang ghi chú sang máy khác">I want my notes on another computer</summary>
+        <div>
+          <p data-vi="Bấm Lưu → Sao lưu tất cả ghi chú…, chép tệp đó sang máy mới rồi kéo vào cửa sổ FreeInk.">Click Save → Back up all notes…, copy that file to the other computer and drag it into the FreeInk window.</p>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="FreeInk không tự cập nhật">FreeInk does not update itself</summary>
+        <div>
+          <p data-vi="Tải bộ cài mới từ trang này và cài đè lên bản cũ. Ghi chú vẫn còn nguyên.">Download the newest version from this page and install it over the old one. Your notes stay.</p>
+          <div class="source">
+            <a href="upgrade.html" data-vi="Cách cập nhật từng bước →">How to update, step by step →</a>
+          </div>
+        </div>
+      </details>
+      <details>
+        <summary data-vi="Tôi muốn biết cách làm một việc">I want to know how to do something</summary>
+        <div>
+          <p data-vi="Hướng dẫn chỉ từng bước, từ viết, in tới chừa chỗ giải bài. Trong app, bấm “Trợ giúp” ở góc dưới bên trái rồi chọn “Chỉ tôi cách dùng”.">The user guide goes step by step, from writing and printing to leaving space for answers. In the app, click “Help” at the lower left and choose “Show me around”.</p>
+          <div class="source">
+            <a href="guide.html" data-vi="Mở Hướng dẫn →">Open the user guide →</a>
+          </div>
+        </div>
+      </details>
+      </div>
     </div>
     <form class="entries report" id="report">
-      <label for="report-message" data-vi="Có lỗi gì, hay bạn muốn góp ý?">What went wrong? Ideas are welcome, too.</label>
-      <p id="report-help" data-vi="Bạn đã làm gì, và điều gì xảy ra? Nếu là lỗi bút, hãy ghi thêm tên bảng vẽ.">What did you do, and what happened? For problems with the pen, add the name of your tablet.</p>
+      <h2 data-vi="Nhắn cho người làm FreeInk">Write to the developer of FreeInk</h2>
+      <p data-vi="Hỏi cách dùng, báo lỗi hay góp ý đều được. Không cần tài khoản.">Ask a question, report a problem or share an idea. No account needed.</p>
+      <label for="report-message" data-vi="Bạn muốn nói gì?">Your message</label>
+      <p id="report-help" data-vi="Nếu là lỗi: bạn vừa làm gì, và điều gì xảy ra? Lỗi bút thì ghi thêm tên bảng vẽ.">For a problem: what did you do, and what happened? If it is the pen, add the name of your tablet.</p>
       <textarea id="report-message" name="message" rows="7" maxlength="5000" aria-describedby="report-help" required></textarea>
-      <label for="report-version" data-vi="Phiên bản FreeInk, nếu bạn biết">FreeInk version, if you know it</label>
+      <label for="report-version" data-vi="Phiên bản FreeInk (không bắt buộc, có ghi trên đầu cửa sổ app)">FreeInk version (optional, it is at the top of the app window)</label>
       <input id="report-version" name="version" maxlength="40" autocomplete="off">
-      <label for="report-email" data-vi="Email của bạn, nếu muốn nhận trả lời">Your email, if you want an answer</label>
+      <label for="report-email" data-vi="Email của bạn (cần có nếu bạn muốn được trả lời)">Your email (needed if you want an answer)</label>
       <input id="report-email" name="email" type="email" maxlength="254" autocomplete="email">
       <input name="website" class="report-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
       <p data-vi="Tên trình duyệt và hệ điều hành cũng được gửi kèm. Đừng ghi mật khẩu hay nội dung riêng tư.">The names of your browser and system are sent along. Leave out passwords and private notes.</p>
@@ -65,6 +163,6 @@
       <p><a href="https://github.com/huythedev/freeink/issues" data-vi="Hoặc báo công khai trên GitHub ↗">Or report it in public on GitHub ↗</a></p>
     </form>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">A free app for writing by hand.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="navSupport">Support</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
 </body>
 </html>

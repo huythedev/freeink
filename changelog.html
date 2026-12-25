@@ -16,9 +16,9 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://huythedev.com/freeink/changelog.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <title>Changelog · FreeInk</title>
-  <script src="main.js?v=9" defer></script>
+  <script src="main.js?v=10" defer></script>
 </head>
 <body id="top" class="docs changelog" data-title-vi="Lịch sử phiên bản · FreeInk" data-description-vi="Những thay đổi của FreeInk từ cuốn sổ đầu tiên trên Windows đến ứng dụng Rust cho Windows và Mac.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -33,11 +33,8 @@
       <div class="nav-links" id="nav-content">
         <a href="features.html" data-i18n="navFeatures">Features</a>
         <a href="guide.html" data-i18n="footerManual">User guide</a>
+        <a href="report.html" data-i18n="navSupport">Support</a>
         <a href="upgrade.html" data-vi="Cập nhật">Update</a>
-        <a href="performance.html" data-vi="Hiệu năng">Performance</a>
-        <a href="changelog.html" aria-current="page" data-vi="Lịch sử phiên bản">Changelog</a>
-        <a href="./#faq" data-i18n="navFaq">FAQ</a>
-        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
         <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
         <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
       </div>
@@ -52,7 +49,7 @@
     <div class="columns">
       <nav class="contents" aria-label="On this page">
         <strong data-vi="Trong trang này">On this page</strong>
-        <a data-vi="1.14  ·  In tệp Word" href="#v1.14.0">1.14  ·  Print Word files</a>
+        <a data-vi="1.14  ·  In tệp Word, Trợ giúp" href="#v1.14.0">1.14  ·  Print Word files, Help</a>
         <a data-vi="1.13  ·  Báo lỗi trong app" href="#v1.13.0">1.13  ·  Report a problem</a>
         <a data-vi="1.12  ·  Cuộn để thêm trang" href="#v1.12.2">1.12  ·  Scroll to add a page</a>
         <a data-vi="1.11  ·  Đánh dấu theo chữ" href="#v1.11.0">1.11  ·  Highlight along the text</a>
@@ -78,9 +75,12 @@
             <li data-vi="In tệp Word ngay trong FreeInk, trên cả Windows lẫn Mac: Lưu → In…. Chữ in ra sắc nét, nét viết tay nằm đúng chỗ bạn viết.">Word files print from FreeInk, on Windows and on the Mac: Save → Print…. The text stays sharp, and your ink is where you wrote it.</li>
             <li data-vi="Mac có cửa sổ in giống Windows: xem trước từng trang, rồi chọn máy in, trang, số bản, khổ giấy và màu.">The Mac has the same print window as Windows: see each page first, then choose the printer, pages, copies, paper size and color.</li>
             <li data-vi="Mac cũng in được hai mặt với máy in một mặt: FreeInk in các mặt trước rồi chỉ cách đặt giấy lại.">Both sides work on the Mac, too, even if your printer prints one side at a time: FreeInk prints the front sides, then shows how to put the sheets back.</li>
+            <li data-vi="Nút Trợ giúp ở góc dưới bên trái (hoặc phím F1) gom mọi thứ khi bạn cần: chỉ cách dùng, hướng dẫn từng bước, cách xử lý sự cố và chỗ nhắn cho người làm app.">The Help button at the lower left (or F1) has everything for when you are stuck: a tour, steps, answers to common problems, and a way to write to the developer.</li>
+            <li data-vi="Nút bấm và thông báo dùng lời dễ hiểu hơn. Ghi chú chào mừng có tiếng Việt.">Buttons and messages use plainer words, and the first note is in Vietnamese on a Vietnamese computer.</li>
+            <li data-vi="Trang web có trang Hỗ trợ, và Hướng dẫn viết lại thành từng bước ngắn.">The website has a Support page, and the guide is now short steps.</li>
             <li data-vi="Cửa sổ in của hệ thống… vẫn còn đó, để lưu PDF hoặc thêm máy in.">System print window… is still there, to save a PDF or add a printer.</li>
           </ul>
-          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.14.0">GitHub release ↗</a><a href="guide.html#save" data-vi="Cách in →">How to print →</a></div>
+          <div class="source"><a data-vi="Bản phát hành trên GitHub ↗" href="https://github.com/huythedev/freeink/releases/tag/v1.14.0">GitHub release ↗</a><a href="guide.html#print" data-vi="Cách in →">How to print →</a></div>
         </article>
         <article class="release" id="v1.13.0">
           <div class="version"><a href="#v1.13.0">v1.13.0</a><time data-vi="25/12/2026" datetime="2026-12-25">25 Dec 2026</time></div>
@@ -424,6 +424,6 @@
       </div>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">A free app for writing by hand.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="navSupport">Support</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
 </body>
 </html>

@@ -16,9 +16,9 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://huythedev.com/freeink/guide.html">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <title>User guide · FreeInk</title>
-  <script src="main.js?v=9" defer></script>
+  <script src="main.js?v=10" defer></script>
 </head>
 <body id="top" class="docs guide" data-title-vi="Hướng dẫn sử dụng · FreeInk" data-description-vi="Tạo sổ, ghi chú trên tài liệu và tra phím tắt của FreeInk trên Windows và Mac.">
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -33,11 +33,8 @@
       <div class="nav-links" id="nav-content">
         <a href="features.html" data-i18n="navFeatures">Features</a>
         <a href="guide.html" aria-current="page" data-i18n="footerManual">User guide</a>
+        <a href="report.html" data-i18n="navSupport">Support</a>
         <a href="upgrade.html" data-vi="Cập nhật">Update</a>
-        <a href="performance.html" data-vi="Hiệu năng">Performance</a>
-        <a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a>
-        <a href="./#faq" data-i18n="navFaq">FAQ</a>
-        <a class="nav-github" href="https://github.com/huythedev/freeink" rel="noopener noreferrer" target="_blank" aria-label="GitHub source repository"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.11.76-.24.76-.54v-2.1c-3.1.68-3.75-1.32-3.75-1.32-.5-1.28-1.24-1.62-1.24-1.62-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 .1.97 1.97 3.27 1.4a2.41 2.41 0 0 1 .72-1.52c-2.48-.28-5.1-1.24-5.1-5.54 0-1.22.44-2.23 1.17-3.02a4.07 4.07 0 0 1 .12-2.98s.94-.3 3.08 1.16a10.68 10.68 0 0 1 5.6 0c2.14-1.46 3.08-1.16 3.08-1.16a4.08 4.08 0 0 1 .12 2.98 4.3 4.3 0 0 1 1.17 3.02c0 4.31-2.62 5.25-5.11 5.53a2.7 2.7 0 0 1 .77 2.1v3.12c0 .3.2.66.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a>
         <div class="language-picker" role="group" aria-label="Website language"><button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button><span aria-hidden="true">/</span><button class="lang-btn" type="button" data-lang="vi" aria-pressed="false">VI</button></div>
         <a href="./#download" class="nav-download" data-i18n="navDownload">Get FreeInk <span aria-hidden="true">↗</span></a>
       </div>
@@ -47,94 +44,164 @@
   <main id="main" class="wrap reading">
     <div class="intro">
       <h1><span data-vi="Hướng dẫn sử dụng">User guide</span><span class="hero-dot">.</span></h1>
-      <p data-vi="Tạo sổ, ghi chú trên tài liệu và tra phím tắt của FreeInk trên Windows và Mac.">Start a notebook, mark up a document or find a keyboard shortcut in FreeInk for Windows and Mac.</p>
+      <p data-vi="Từng bước một, từ cài đặt tới in ra giấy. Bấm vào việc bạn muốn làm.">Step by step, from installing to printing. Choose what you want to do.</p>
     </div>
     <div class="columns">
       <nav class="contents" aria-label="On this page">
         <strong data-vi="Trong trang này">On this page</strong>
-        <a data-vi="Ghi chú đầu tiên" href="#start">Your first note</a>
-        <a data-vi="Viết, tẩy và di chuyển" href="#ink">Write, erase and move</a>
-        <a data-vi="PDF, Word và ảnh" href="#files">PDF, Word and pictures</a>
-        <a data-vi="Lưu, chia sẻ và in" href="#save">Save, share and print</a>
-        <a data-vi="Khôi phục và cập nhật" href="#recover">Recover and update</a>
-        <a data-vi="Phím tắt" href="#keys">Keyboard shortcuts</a>
+        <a href="#install" data-vi="Cài FreeInk">Install FreeInk</a>
+        <a href="#start" data-vi="Ghi chú đầu tiên">Your first note</a>
+        <a href="#ink" data-vi="Viết, tẩy và di chuyển">Write, erase and move</a>
+        <a href="#files" data-vi="PDF, Word và ảnh">PDF, Word and pictures</a>
+        <a href="#save" data-vi="Chia sẻ, in và giữ an toàn">Share, print and keep safe</a>
+        <a href="#keys" data-vi="Phím tắt">Keyboard shortcuts</a>
       </nav>
       <div class="entries">
-        <section id="start" class="lesson">
+        <section id="install" class="lesson">
           <div class="number">01</div>
-          <h2><span data-vi="Ghi chú đầu tiên">Your first note</span></h2>
-          <p data-vi="Trước hết hãy cài FreeInk: trên Windows 10/11 dùng bộ cài, không cần quyền quản trị viên, hoặc bản portable để chạy thẳng. Trên Mac dùng chip Apple, mở tệp DMG rồi kéo FreeInk vào Applications.">Install FreeInk first: on Windows 10/11 the setup, which needs no administrator rights, or the portable EXE to run it without installing. On a Mac with Apple silicon, open the DMG and drag FreeInk to Applications.</p>
+          <h2><span data-vi="Cài FreeInk">Install FreeInk</span></h2>
+          <h3 id="windows" data-vi="Trên Windows">On Windows</h3>
           <ol>
-            <li data-vi="Bấm + Ghi chú mới hoặc nhấn Ctrl + N. Đặt tên rồi chọn mẫu giấy.">Click + New note or press Ctrl + N. Give the note a title and pick a paper style.</li>
-            <li data-vi="Chọn Bút mực và bắt đầu viết. Dùng Thêm trang, Giấy và Vừa trang trên thanh dưới để chỉnh sổ. Cuộn tiếp khi hết trang cuối cũng có trang mới, trừ khi trang cuối còn trống.">Pick the pen and start writing. Use Add page, Paper and Fit on the bottom bar to adjust the notebook. Scrolling on after the last page adds one, too, unless that page is still empty.</li>
-            <li data-vi="Tìm theo tên ở danh sách bên trái, không cần gõ dấu. Nếu danh sách đang ẩn, bấm nút cạnh logo để mở lại.">Search by title in the left sidebar, with or without accents. The button beside the logo opens the sidebar if it’s hidden.</li>
-            <li data-vi="Bấm ••• cạnh một ghi chú để đổi tên, nhân bản, xuất hoặc xóa.">Click ••• next to a note to rename, duplicate, export or delete it.</li>
+            <li data-vi="Vào trang tải và bấm “Tải cho Windows”.">Go to the download page and click “Download for Windows”.</li>
+            <li data-vi="Mở tệp vừa tải. Tệp thường nằm trong thư mục Tải xuống (Downloads).">Open the file you downloaded. It is usually in your Downloads folder.</li>
+            <li data-vi="Nếu hiện khung màu xanh “Windows protected your PC”, bấm More info (Thông tin thêm), rồi Run anyway (Vẫn chạy).">If a blue box says “Windows protected your PC”, click More info, then Run anyway.</li>
+            <li data-vi="Làm theo hướng dẫn trên màn hình. Sau đó tìm FreeInk trong menu Start.">Follow the steps on the screen. FreeInk is then in the Start menu.</li>
           </ol>
-          <p data-vi="Bấm nút ? ở góc dưới bên trái để xem giới thiệu tính năng. FreeInk làm sáng từng phần của cửa sổ và cho biết cách dùng.">Press ? at the lower left for a tour of the features. FreeInk lights up each part of the window and tells how to use it.</p>
-          <a href="features.html"><img id="preview-image" src="assets/freeink-editor.png" width="1300" height="900" alt="FreeInk showing a physics notebook"></a><p data-vi="Mở menu ••• ở góc trên bên phải để đổi ngôn ngữ, giao diện, lực nhấn bút hoặc độ mượt của nét.">Open ••• at the top right to change the language, theme, pen pressure or smoothing.</p>
+          <h3 id="mac" data-vi="Trên Mac">On a Mac</h3>
+          <ol>
+            <li data-vi="Bấm menu Apple ở góc trên bên trái, chọn Giới thiệu về máy Mac này. Dòng Chip phải ghi Apple M1, M2 hoặc mới hơn.">Click the Apple menu at the top left and choose About This Mac. Next to Chip it must say Apple M1, M2 or newer.</li>
+            <li data-vi="Vào trang tải, bấm “Tải cho Mac” và mở tệp vừa tải.">Go to the download page, click “Download for Mac” and open the file.</li>
+            <li data-vi="Kéo biểu tượng FreeInk vào thư mục Applications (Ứng dụng), rồi mở FreeInk từ đó.">Drag the FreeInk icon to the Applications folder, and open FreeInk from there.</li>
+            <li data-vi="Nếu Mac chặn, bấm Xong (Done). Mở Cài đặt hệ thống → Quyền riêng tư &amp; Bảo mật, kéo xuống và bấm Vẫn mở (Open Anyway).">If the Mac blocks it, click Done. Open System Settings → Privacy &amp; Security, scroll down and click Open Anyway.</li>
+          </ol>
+          <details>
+            <summary data-vi="Chi tiết hơn">More details</summary>
+            <p data-vi="Có cảnh báo vì FreeInk chưa mua chứng nhận của Microsoft và Apple. Chỉ bấm tiếp nếu bạn đã tải FreeInk từ trang này. Cảnh báo chỉ hiện ở lần đầu.">The warning is there because FreeInk has not bought a certificate from Microsoft or Apple. Only go on if you downloaded FreeInk from this page. The warning only comes the first time.</p>
+            <p data-vi="Trên Windows, “Dùng ngay, không cần cài” là một tệp chạy thẳng, hợp với máy mà bạn không được cài phần mềm.">On Windows, “Use it without installing” is a single file that runs at once. It helps on computers where you may not install programs.</p>
+            <p data-vi="Muốn gỡ FreeInk trên Windows: Cài đặt → Ứng dụng. Ghi chú vẫn còn trên máy và hiện lại khi bạn cài lại.">To remove FreeInk on Windows, open Settings → Apps. Your notes stay on the computer and come back when you install it again.</p>
+          </details>
           <div class="source">
-            <a href="./#download" data-vi="Tải FreeInk →">Get FreeInk →</a>
-            <a href="features.html#pages" data-vi="Xem cách đổi mẫu giấy →">See how to change the paper →</a>
+            <a href="./#download" data-vi="Tới trang tải →">Go to the download page →</a>
+          </div>
+        </section>
+        <section id="start" class="lesson">
+          <div class="number">02</div>
+          <h2><span data-vi="Ghi chú đầu tiên">Your first note</span></h2>
+          <ol>
+            <li data-vi="Bấm “+ Ghi chú mới” ở bên trái. Đặt tên và chọn loại giấy.">Click “+ New note” on the left. Give it a name and choose the paper.</li>
+            <li data-vi="Bấm vào Bút mực ở hàng công cụ phía trên.">Click the pen in the row of tools at the top.</li>
+            <li data-vi="Viết lên trang. Không cần bấm lưu, FreeInk tự lưu.">Write on the page. You do not have to save: FreeInk does it by itself.</li>
+            <li data-vi="Hết trang? Cứ cuộn xuống tiếp, trang mới sẽ hiện ra.">Page full? Keep scrolling down and a new one appears.</li>
+          </ol>
+          <a href="features.html"><img id="preview-image" src="assets/freeink-editor.png" width="1300" height="900" alt="FreeInk showing a physics notebook"></a>
+          <h3 data-vi="Tìm lại ghi chú">Find a note again</h3>
+          <p data-vi="Mọi ghi chú nằm trong danh sách bên trái. Gõ tên vào ô tìm, có dấu hay không dấu đều được. Không thấy danh sách? Bấm nút cạnh logo FreeInk.">All notes are in the list on the left. Type a name in the search box. No list? Click the button beside the FreeInk logo.</p>
+          <h3 data-vi="Đổi tên, nhân bản hoặc xóa">Rename, duplicate or delete</h3>
+          <p data-vi="Bấm nút ••• cạnh tên ghi chú trong danh sách.">Click ••• beside the note in the list.</p>
+          <h3 data-vi="Đổi ngôn ngữ, nền sáng hoặc tối">Change the language, or light and dark</h3>
+          <p data-vi="Bấm nút ••• ở góc trên bên phải.">Click ••• at the top right.</p>
+          <h3 data-vi="Khi cần giúp">When you need help</h3>
+          <p data-vi="Bấm “Trợ giúp” ở góc dưới bên trái, hoặc phím F1. Chọn “Chỉ tôi cách dùng” để FreeInk chỉ từng nút và nói nút đó để làm gì.">Click “Help” at the lower left, or press F1. Choose “Show me around” and FreeInk points at each button and says what it does.</p>
+          <div class="source">
+            <a href="features.html#pages" data-vi="Xem cách đổi loại giấy →">See how to change the paper →</a>
           </div>
         </section>
         <section id="ink" class="lesson">
-          <div class="number">02</div>
+          <div class="number">03</div>
           <h2><span data-vi="Viết, tẩy và di chuyển">Write, erase and move</span></h2>
-          <p data-vi="Bút mực, bút chì, bút đánh dấu và văn bản nhớ màu và độ dày riêng. Bấm + cạnh bảng màu để pha màu. Nhấn mạnh thì nét đậm, có thể tắt trong menu •••. Bật Thước (R) khi cần kẻ thẳng.">The pen, pencil, highlighter and text tool remember their own colors and widths. Click + beside the swatches to mix a color. Press harder for a wider line, or turn that off in the ••• menu. Turn on the ruler (R) for straight lines.</p>
-          <p data-vi="Bút đánh dấu bám theo chữ trong PDF, tệp Word hoặc chữ bạn đã gõ và phủ gọn từng từ. Chạm một cái để đánh dấu một từ. Chỗ không có chữ thì bút vẽ như thường. Bấm lần nữa vào bút để chọn Theo chữ hoặc Tự do.">The highlighter follows the text of a PDF, a Word file or a text that you typed, and covers whole words. A tap marks one word. Where there is no text, it draws as usual. Click it again to choose between Along the text and Freely.</p>
-          <p data-vi="Dùng Xóa đối tượng để xóa cả nét. Dùng Tẩy từng phần để cắt nét rồi di chuyển riêng từng đoạn. Lật đầu tẩy của bút cũng dùng được.">Use the object eraser to remove a whole stroke. The pixel eraser cuts through a stroke so you can move each piece separately. The eraser end of a pen works, too.</p>
-          <p data-vi="Chọn Khoanh chọn rồi bấm vào một đối tượng hoặc khoanh quanh nhiều đối tượng. Kéo để di chuyển, kéo góc để đổi cỡ, dùng thanh phía trên để nhân bản hoặc đổi thứ tự lớp. Chọn màu hoặc độ dày trên thanh công cụ để đổi cho phần đã chọn. Chữ đã gõ cũng kéo và đổi cỡ được ngay bằng công cụ Văn bản.">Select Lasso, then click an object or draw around several. Drag the selection to move it, or a corner to resize it. Typed text can also be moved and resized with the Text tool. The bar above the selection lets you duplicate it or change the layer order. A color or width from the toolbar is given to what is selected.</p>
-          <p data-vi="Sao chép hoặc cắt phần đã chọn rồi dán sang trang hay ghi chú khác, bạn vẫn sửa được. Ứng dụng khác nhận một bức ảnh.">Copy or cut a selection and paste it on another page or in another note, where you can still edit it. Other apps get a picture.</p>
-          <p data-vi="Nhấn T rồi bấm vào trang để gõ hoặc sửa chữ có sẵn. Dùng được mọi phông trên máy. Bấm ra ngoài khung hoặc nhấn Ctrl + Enter để hoàn tất.">Press T and click to type or edit existing text. Text can have any font of your computer. Click outside the box or press Ctrl + Enter to finish.</p>
+          <h3 data-vi="Đổi màu và độ dày của nét">Change the color and the width</h3>
+          <p data-vi="Bấm một ô màu ở hàng trên, hoặc dấu + để chọn màu khác. Kéo thanh “Độ dày” để nét mảnh hay đậm hơn. Mỗi bút nhớ màu và độ dày của riêng nó.">Click a color in the top row, or + for any other. Drag “Width” for a thinner or thicker line. Each pen remembers its own color and width.</p>
+          <h3 data-vi="Tô đậm một dòng chữ">Highlight text</h3>
+          <p data-vi="Chọn Bút đánh dấu rồi kéo dọc theo dòng chữ. Bút tự bám theo chữ. Muốn tô tự do, bấm vào bút lần nữa và chọn “Tự do”.">Choose the highlighter and drag along a line. It follows the text by itself. To draw freely, click the highlighter again and choose “Freely”.</p>
+          <h3 data-vi="Tẩy">Erase</h3>
+          <p data-vi="Bấm vào Tẩy để chọn: “Xóa đối tượng” xóa cả nét khi chạm vào, “Tẩy từng phần” chỉ xóa chỗ bạn chà qua. Lỡ tay thì bấm Hoàn tác, hoặc Ctrl + Z.">Click the eraser to choose: “Object eraser” removes the whole stroke you touch, “Pixel eraser” only the part you rub over. A mistake? Click Undo, or press Ctrl + Z.</p>
+          <h3 data-vi="Di chuyển hoặc đổi cỡ phần đã viết">Move or resize what you wrote</h3>
+          <ol>
+            <li data-vi="Chọn Khoanh chọn và vẽ một vòng quanh phần đó.">Choose the lasso and draw a loop around it.</li>
+            <li data-vi="Kéo ở giữa để di chuyển, kéo ở góc để đổi cỡ.">Drag the middle to move it, or a corner to resize it.</li>
+            <li data-vi="Dùng thanh nhỏ phía trên để sao chép hoặc xóa. Dán được sang trang hay ghi chú khác.">Use the small bar above it to copy or delete. You can paste on another page or in another note.</li>
+          </ol>
+          <h3 data-vi="Gõ chữ bằng bàn phím">Type with the keyboard</h3>
+          <p data-vi="Chọn Văn bản, bấm vào trang rồi gõ. Xong thì bấm ra ngoài.">Choose the Text tool, click on the page and type. Click outside when you are done.</p>
+          <details>
+            <summary data-vi="Chi tiết hơn">More details</summary>
+            <p data-vi="Nhấn mạnh bút thì nét đậm hơn. Không thích thì tắt “Lực nhấn bút” trong menu ••• ở góc trên bên phải.">Press harder for a wider line. If you do not like that, turn off “Pen pressure” in the ••• menu at the top right.</p>
+            <p data-vi="Bật Thước ở cuối hàng công cụ để mọi bút kẻ thẳng. Đầu tẩy của bút (nếu có) cũng tẩy được.">Turn on the ruler at the end of the tools and every pen draws straight. If your pen has an eraser end, it works too.</p>
+            <p data-vi="Khi một phần đang được chọn, bấm màu hoặc đổi độ dày thì phần đó đổi theo. Khi dán sang app khác, phần đã chép thành một bức ảnh.">While something is selected, a new color or width changes it. Pasted into another app, it becomes a picture.</p>
+          </details>
           <div class="source">
-            <a href="features.html#ink" data-vi="Xem bút viết theo lực nhấn →">See the pen follow pressure →</a>
+            <a href="features.html#ink" data-vi="Xem bút viết →">See the pen →</a>
             <a href="features.html#lasso" data-vi="Xem Khoanh chọn →">See the lasso →</a>
           </div>
         </section>
         <section id="files" class="lesson">
-          <div class="number">03</div>
+          <div class="number">04</div>
           <h2><span data-vi="PDF, Word và ảnh">PDF, Word and pictures</span></h2>
-          <p data-vi="Nhấn Ctrl + O hoặc thả tệp vào FreeInk. Bạn có thể viết trực tiếp lên PDF. Khi xuất PDF, chữ và đồ họa vector gốc vẫn được giữ nguyên. Nếu PDF có mật khẩu, FreeInk sẽ hỏi rồi lưu bản sao trong ghi chú không kèm mật khẩu. FreeInk chưa mở được PDF lớn hơn 300 MB.">Press Ctrl + O or drop a file into FreeInk. On a PDF, write directly over the page. Exporting to PDF preserves the original text and vectors. For a protected PDF, FreeInk asks for the password and stores a copy without it in your note. PDFs over 300 MB are unsupported.</p>
-          <p data-vi="Để chừa chỗ giải bài trong PDF, chọn công cụ Văn bản (T), bấm vào cuối câu hỏi rồi nhấn Enter cho mỗi dòng trống. Phần bên dưới dời xuống cùng nét viết, hết chỗ thì sang một trang thêm. Delete hoặc Backspace bỏ bớt một dòng trống. Chưa sửa được chữ có sẵn trong PDF.">To make room for answers in a PDF, choose the Text tool (T), click at the end of a question and press Enter for each blank line. What is below moves down with your ink, and goes to an extra page when there is no space left. Delete or Backspace removes an empty line. The words of the PDF itself cannot be changed.</p>
-          <p data-vi="Tệp Word (.docx) mở ra thành một ghi chú sửa được, đúng bố cục trang. Viết lên trang bằng mọi công cụ, hoặc chọn công cụ Văn bản (T) rồi bấm vào chữ để gõ. Nét đi theo đoạn văn của nó, và Word sửa được các nét này. Ghi chú tự lưu trong FreeInk. Nhấn Ctrl + S để cập nhật tệp .docx gốc. Nhấn Ctrl + P để in ngay tại đây; muốn có PDF, hãy chọn máy in Microsoft Print to PDF, còn trên Mac thì mở Cửa sổ in của hệ thống…. Để chèn ảnh, hãy lưu rồi mở bằng Word.">A Word file (.docx) opens as a note that you can edit, with its page layout. Write on the pages with all tools, or choose the Text tool (T) and click in the text to type. Ink moves with its paragraph, and Word can edit it. FreeInk saves the note automatically. Press Ctrl + S to update the original .docx. Press Ctrl + P to print it here; for a PDF, choose the printer Microsoft Print to PDF or, on a Mac, System print window…. To insert pictures, save it and open it with Word.</p>
-          <p data-vi="Đoạn có theo dõi thay đổi và vài loại trường bị khóa trong FreeInk, nhưng vẫn viết lên được. Phần nào FreeInk không hiểu thì giữ nguyên khi lưu. Nếu tệp .docx đang mở trong Word, hãy đóng ở đó trước khi lưu. Tệp không mở để sửa được sẽ thành một ghi chú có chữ và ảnh của tệp.">Paragraphs with tracked changes and some kinds of fields are locked in FreeInk, but you can write on them. Whatever FreeInk does not understand stays as it is when you save. If the .docx is open in Word, close it there before you save. A file that cannot be opened for editing becomes a note with its text and pictures.</p>
+          <h3 data-vi="Mở một tệp">Open a file</h3>
+          <p data-vi="Kéo tệp vào cửa sổ FreeInk, hoặc bấm “Nhập tệp” ở góc trên. Tệp thành một ghi chú trong danh sách, tệp gốc không bị thay đổi.">Drag the file into the FreeInk window, or click “Import” at the top. It becomes a note in your list, and the original file is not changed.</p>
+          <h3 id="room" data-vi="Chừa chỗ giải bài trong PDF hoặc Word">Leave space for answers in a PDF or Word file</h3>
+          <ol>
+            <li data-vi="Chọn Văn bản (chữ T) ở hàng công cụ.">Choose the Text tool (the letter T) in the row of tools.</li>
+            <li data-vi="Bấm vào cuối câu hỏi.">Click at the end of the question.</li>
+            <li data-vi="Nhấn Enter cho mỗi dòng trống bạn cần. Phần bên dưới dời xuống. Nhấn Delete để bớt dòng.">Press Enter for each empty line you need. What is below moves down. Delete takes a line away again.</li>
+            <li data-vi="Chọn Bút mực và viết lời giải.">Choose the pen and write your answer.</li>
+          </ol>
+          <h3 data-vi="Sửa tệp Word">Edit a Word file</h3>
+          <p data-vi="Chọn Văn bản, bấm vào chữ rồi gõ như trong Word. Muốn những thay đổi vào tệp Word gốc, bấm Lưu hoặc nhấn Ctrl + S.">Choose the Text tool, click in the text and type as in Word. To put your changes into the original Word file, click Save or press Ctrl + S.</p>
+          <h3 data-vi="Chèn ảnh">Add a picture</h3>
+          <p data-vi="Kéo ảnh vào trang, hoặc chép ảnh rồi nhấn Ctrl + V. Kéo góc ảnh để đổi cỡ.">Drag a picture onto the page, or copy one and press Ctrl + V. Drag a corner to resize it.</p>
+          <details>
+            <summary data-vi="Chi tiết hơn">More details</summary>
+            <p data-vi="Chữ có sẵn trong PDF chưa sửa được, chỉ viết lên và chừa dòng được. FreeInk mở được PDF tới 300 MB. PDF có mật khẩu thì FreeInk sẽ hỏi; bản sao trong ghi chú không còn mật khẩu.">The words of a PDF cannot be changed: you can write on it and leave space. FreeInk opens PDFs up to 300 MB. If a PDF has a password, FreeInk asks for it; the copy in your note no longer has one.</p>
+            <p data-vi="Trong tệp Word, nét viết đi theo đoạn văn của nó, và Word cũng sửa được các nét này. Đoạn có theo dõi thay đổi thì không gõ vào được, nhưng vẫn viết lên được. Phần nào FreeInk không hiểu thì giữ nguyên.">In a Word file, ink moves with its paragraph, and Word can edit it, too. You cannot type in paragraphs with tracked changes, but you can write on them. Whatever FreeInk does not understand stays as it is.</p>
+            <p data-vi="Chưa chèn ảnh vào tệp Word được. Hãy lưu rồi chèn bằng Word. Tệp Word nào không sửa được ở đây sẽ mở thành ghi chú thường, có chữ và ảnh của tệp.">Pictures cannot be added to a Word file here: save it and add them in Word. A Word file that cannot be edited here opens as a normal note with its text and pictures.</p>
+            <p data-vi="Giữ Shift khi kéo góc ảnh để đổi riêng chiều ngang hoặc chiều dọc.">Hold Shift while you drag the corner of a picture to stretch it.</p>
+          </details>
           <div class="source">
-            <a href="features.html#pdf" data-vi="Xem cách chừa chỗ trong PDF →">See how to add space in a PDF →</a>
-            <a href="features.html#word" data-vi="Xem công cụ sửa tệp Word →">See the Word toolbar →</a>
+            <a href="features.html#pdf" data-vi="Xem cách chừa chỗ trong PDF →">See how to leave space in a PDF →</a>
+            <a href="features.html#word" data-vi="Xem cách sửa tệp Word →">See how to edit a Word file →</a>
           </div>
-          <p class="pictures" data-vi="Dán ảnh bằng Ctrl + V hoặc thả tệp PNG, JPG, WebP hay GIF. Kéo góc để đổi kích thước. Giữ Shift khi kéo góc để thay đổi tỉ lệ.">Paste a picture with Ctrl + V or drop in a PNG, JPG, WebP or GIF. Drag a corner to resize. Hold Shift at a corner to change the proportions.</p>
         </section>
         <section id="save" class="lesson">
-          <div class="number">04</div>
-          <h2><span data-vi="Lưu, chia sẻ và in">Save, share and print</span></h2>
-          <p data-vi="FreeInk tự lưu trên máy khoảng một giây sau khi bạn dừng viết. Để lưu tệp có thể chỉnh sửa ở nơi khác, nhấn Ctrl + Shift + S và chọn nơi lưu. Sau đó nhấn Ctrl + S để cập nhật tệp.">FreeInk saves to this device about a second after you pause. To keep an editable file elsewhere, press Ctrl + Shift + S and choose a location. Ctrl + S then updates that file.</p>
-          <p data-vi="FreeInk tự sao lưu mọi ghi chú mỗi ngày một lần khi đang mở. Chọn Lưu → Sao lưu tự động… để xem các bản sao và chọn thêm ổ USB hoặc thư mục đám mây. Ghi chú sẽ vẫn còn khi ổ đĩa hỏng.">FreeInk copies all notes once a day while it is open. Choose Save → Automatic backup… to see the copies and to add a USB drive or a cloud folder. Your notes then survive a broken disk.</p>
-          <p data-vi="Trước khi đổi máy, chọn Lưu → Sao lưu tất cả ghi chú. Chép bản sao .freeink sang máy mới rồi mở tệp đó trong FreeInk. Nhập cùng một bản sao nhiều lần có thể tạo ghi chú trùng.">Before switching computers, choose Save → Back up all notes. Copy the .freeink backup to the other device and open it there. Importing a library backup adds copies. Repeating the import can create duplicates.</p>
-          <p data-vi="Chọn Xuất tệp để tạo PDF, PNG hoặc JPG. Chọn Lưu → In để xem trước từng trang trên giấy, rồi chọn máy in, trang, số bản, khổ giấy, màu và in hai mặt. Máy in một mặt cũng in được: FreeInk chỉ cách đặt lại giấy. Tệp Word cũng in như vậy. Trên Windows, Cài đặt máy in… có những phần còn lại, như khay giấy. Trên Mac, Cửa sổ in của hệ thống… có những phần đó, và lưu được PDF. Trang ngang sẽ tự xoay.">Use Export for PDF, PNG or JPG. Choose Save → Print to see your pages on their paper, and choose the printer, pages, copies, paper size, color and both sides. With a printer for one side, FreeInk shows how to put the paper back. Word files print the same way. On Windows, Printer settings… has the rest, such as paper trays. On a Mac, System print window… has it, and can save a PDF. Landscape pages rotate automatically.</p>
+          <div class="number">05</div>
+          <h2><span data-vi="Chia sẻ, in và giữ an toàn">Share, print and keep safe</span></h2>
+          <h3 data-vi="Gửi ghi chú cho người khác">Send a note to somebody</h3>
+          <p data-vi="Bấm “Xuất tệp” ở góc trên, chọn PDF hoặc ảnh, rồi gửi tệp đó đi. Ai cũng mở được, không cần có FreeInk. Với tệp Word, gửi luôn tệp Word đã lưu.">Click “Export” at the top, choose PDF or a picture, and send that file. Anybody can open it without FreeInk. For a Word file, send the saved Word file itself.</p>
+          <h3 id="print" data-vi="In">Print</h3>
+          <ol>
+            <li data-vi="Bấm Lưu → In… hoặc nhấn Ctrl + P.">Click Save → Print…, or press Ctrl + P.</li>
+            <li data-vi="Xem trước từng trang, rồi chọn máy in và số bản.">Look at the pages, and choose the printer and the number of copies.</li>
+            <li data-vi="Bấm In. Tệp Word cũng in như vậy.">Click Print. Word files work the same way.</li>
+          </ol>
+          <h3 id="move" data-vi="Mang ghi chú sang máy khác">Take your notes to another computer</h3>
+          <ol>
+            <li data-vi="Trên máy cũ, bấm Lưu → Sao lưu tất cả ghi chú…">On the old computer, click Save → Back up all notes…</li>
+            <li data-vi="Chép tệp vừa tạo sang máy mới, ví dụ bằng USB.">Copy that file to the new computer, for example with a USB drive.</li>
+            <li data-vi="Trên máy mới, kéo tệp đó vào cửa sổ FreeInk.">On the new computer, drag the file into the FreeInk window.</li>
+          </ol>
+          <h3 id="restore" data-vi="Lấy lại ghi chú đã mất">Get lost notes back</h3>
+          <ol>
+            <li data-vi="Bấm Lưu → Sao lưu tự động… FreeInk giữ bản sao của mấy ngày gần nhất.">Click Save → Automatic backup… FreeInk keeps copies of the last few days.</li>
+            <li data-vi="Bấm “Mở thư mục” cạnh “Trên máy này”.">Click “Show in folder” beside “On this computer”.</li>
+            <li data-vi="Kéo tệp đang được chọn vào cửa sổ FreeInk. Các ghi chú trong đó được thêm vào danh sách.">Drag the selected file into the FreeInk window. Its notes are added to your list.</li>
+          </ol>
+          <details>
+            <summary data-vi="Chi tiết hơn">More details</summary>
+            <p data-vi="Cũng trong Lưu → Sao lưu tự động…, bạn chọn thêm được USB hoặc thư mục đám mây (như OneDrive, Google Drive). Khi đó ghi chú vẫn còn dù máy hỏng.">In Save → Automatic backup… you can also choose a USB drive or a cloud folder (such as OneDrive or Google Drive). Your notes then survive even a broken computer.</p>
+            <p data-vi="Mở cùng một bản sao lưu hai lần thì ghi chú bị trùng; cứ xóa bớt.">Opening the same backup twice gives you notes twice; delete the extra ones.</p>
+            <p data-vi="Máy in chỉ in được một mặt vẫn in hai mặt được: FreeInk in các mặt trước, rồi chỉ cách đặt giấy lại. “Lật như sách” hợp với trang đứng. Các tùy chọn khác nằm ở nút góc dưới bên trái cửa sổ in. Trên Mac, nút đó cũng lưu được PDF.">A printer that prints one side can still do both: FreeInk prints the front sides, then shows how to put the paper back. “Like a book” is right for most notes. More options are behind the button at the lower left of the print window. On a Mac, it can also save a PDF.</p>
+            <p data-vi="Lưu → Lưu thành tệp .freeink… tạo một tệp vẫn sửa được từng nét, để mở trên máy khác có FreeInk. Nếu tệp đó bị sửa ở cả hai nơi, FreeInk giữ cả hai bản; bản kia có thêm “(bản khác)” trong tên.">Save → Save to .freeink file… makes a file in which every stroke can still be edited, for another computer with FreeInk. If it is changed in both places, FreeInk keeps both; the other one has “(other version)” in its name.</p>
+            <p data-vi="FreeInk báo lưu thất bại? Đừng đóng app vội. Bấm Lưu → Lưu thành tệp .freeink… trước.">Does FreeInk say that saving failed? Do not close it yet. First click Save → Save to .freeink file….</p>
+          </details>
           <div class="source">
             <a href="features.html#backup" data-vi="Xem sao lưu tự động →">See automatic backup →</a>
-            <a href="features.html#export" data-vi="Xem xuất tệp và in →">See export and print →</a>
-          </div>
-        </section>
-        <section id="recover" class="lesson">
-          <div class="number">05</div>
-          <h2><span data-vi="Khôi phục và cập nhật">Recover and update</span></h2>
-          <p data-vi="FreeInk giữ tối đa ba bản sao hằng ngày, hoặc hai bản nếu chúng chiếm tổng cộng hơn 1 GB. Nếu thư viện bị hỏng hoặc mất tệp, FreeInk tự mở bản tốt mới nhất và vẫn giữ lại tệp hỏng.">FreeInk keeps up to three daily copies, or two if they take more than 1 GB together. If the library is damaged or its file is gone, FreeInk opens the newest good copy by itself and keeps the damaged file.</p>
-          <p data-vi="Để tự khôi phục, nhấn Ctrl + O rồi mở một bản sao lưu hoặc bản sao tự động (.db). Các ghi chú trong đó được thêm vào danh sách. FreeInk báo có bao nhiêu ghi chú không đọc được.">To bring notes back yourself, press Ctrl + O and open a backup or an automatic copy (.db). Its notes are added to your list. FreeInk tells you how many it could not read.</p>
-          <p data-vi="Nếu tệp liên kết bị sửa trên máy khác trong khi bạn cũng sửa ghi chú ở đây, Ctrl + S ghi bản của bạn vào tệp. Bản kia nằm trong danh sách, tên có thêm “(bản khác)”.">If a linked file was changed on another computer while you also changed the note here, Ctrl + S writes your version to the file. The other one stays in your list with “(other version)” in its name.</p>
-          <p data-vi="Nếu FreeInk báo lưu thất bại, hãy lưu ghi chú đang mở thành tệp riêng trước khi thoát.">If FreeInk says that saving failed, save the open note as a separate file before you quit.</p>
-          <p data-vi="Bản mới tự tải về và được cài khi bạn đóng FreeInk, hoặc ngay khi bấm Khởi động lại để cập nhật. Chọn ••• → Kiểm tra cập nhật để tìm ngay. Nếu bản mới không chạy được trên máy, lần mở sau FreeInk tự quay về bản cũ.">New versions download by themselves and are installed when you close FreeInk, or at once with Restart to update. Choose ••• → Check for updates to look now. If a new version does not run on your computer, the next start brings the old one back.</p>
-          <p data-vi="Trên Windows, gỡ FreeInk trong Cài đặt → Ứng dụng. Ghi chú vẫn còn trên máy và hiện lại khi bạn cài lại.">On Windows, remove FreeInk in Settings → Apps. Your notes stay on the computer and come back when you install it again.</p>
-          <p data-vi="Gặp lỗi hoặc có ý tưởng? Chọn ••• → Báo lỗi, góp ý… trong app. Ghi chú của bạn không được gửi đi.">Something wrong, or an idea? Choose ••• → Report a problem… in the app. Your notes are not sent.</p>
-          <div class="source">
-            <a href="upgrade.html" data-vi="Cập nhật từ bản cũ →">Update from an older version →</a>
-            <a href="report.html" data-vi="Báo lỗi trên web →">Report a problem on the website →</a>
+            <a href="features.html#export" data-vi="Xem chia sẻ và in →">See share and print →</a>
           </div>
         </section>
         <section id="keys" class="lesson">
           <div class="number">06</div>
           <h2><span data-vi="Phím tắt">Keyboard shortcuts</span></h2>
-          <p data-vi="Trên Mac, dùng Cmd thay cho Ctrl. Giữ phím cách và kéo để di chuyển trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to.">On a Mac, use Cmd instead of Ctrl. Hold Space and drag to pan. On a touch screen, move and zoom with two fingers.</p><dl class="keys">
+          <p data-vi="Không bắt buộc phải nhớ: mọi việc đều có nút bấm. Trên Mac, dùng Cmd thay cho Ctrl. Giữ phím cách và kéo để di chuyển trang. Trên màn hình cảm ứng, dùng hai ngón để di chuyển và phóng to.">You do not need these: there is a button for everything. On a Mac, use Cmd instead of Ctrl. Hold Space and drag to pan. On a touch screen, move and zoom with two fingers.</p><dl class="keys">
             <div><dt data-vi="Bút mực / Bút chì / Bút đánh dấu">Pen / Pencil / Highlighter</dt><dd><kbd>P, B / K / H</kbd></dd></div>
             <div><dt data-vi="Thước kẻ thẳng">Ruler for straight lines</dt><dd><kbd>R</kbd></dd></div>
             <div><dt data-vi="Nét mảnh hơn / dày hơn">Thinner / Thicker</dt><dd><kbd>[ / ]</kbd></dd></div>
@@ -154,14 +221,15 @@
             <div><dt data-vi="Bỏ chọn">Deselect</dt><dd><kbd>Esc</kbd></dd></div>
             <div><dt data-vi="Chừa chỗ trong PDF / Bớt một dòng (công cụ Văn bản)">Leave room in a PDF / Take it back (Text tool)</dt><dd><kbd>Enter / Delete</kbd></dd></div>
             <div><dt data-vi="Đậm / Nghiêng / Gạch chân (Word)">Bold / Italic / Underline (Word)</dt><dd><kbd>Ctrl + B / I / U</kbd></dd></div>
+            <div><dt data-vi="Trợ giúp">Help</dt><dd><kbd>F1</kbd></dd></div>
             <div><dt data-vi="Gõ xong">Finish typing</dt><dd><kbd>Ctrl + Enter</kbd></dd></div>
           </dl>
         </section>
 
-        <div class="next-links"><a data-vi="Cách cập nhật →" href="upgrade.html">How to update →</a><a data-vi="Lên đầu trang ↑" href="#top">Back to top ↑</a></div>
+        <div class="next-links"><a data-vi="Vẫn gặp khó? Vào trang Hỗ trợ →" href="report.html">Still stuck? Go to Support →</a><a data-vi="Lên đầu trang ↑" href="#top">Back to top ↑</a></div>
       </div>
     </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">More freedom for your ideas. Built openly and shared freely.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="footerIssues">Report a bug</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="./"><img class="brand-symbol" src="assets/favicon.svg" alt=""><span>Free<span class="brand-accent">Ink</span><span class="brand-period">.</span></span></a><p data-i18n="footerDesc">A free app for writing by hand.</p><div class="footer-nav"><a href="features.html" data-i18n="navFeatures">Features</a><a href="https://github.com/huythedev/freeink" data-i18n="footerSource">Source code</a><a href="guide.html" data-i18n="footerManual">User guide</a><a href="upgrade.html" data-vi="Cập nhật">Update</a><a href="performance.html" data-vi="Hiệu năng">Performance</a><a href="changelog.html" data-vi="Lịch sử phiên bản">Changelog</a><a href="report.html" data-i18n="navSupport">Support</a><a href="https://github.com/huythedev/freeink/blob/main/LICENSE" data-i18n="footerLicense">MIT license</a></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> FreeInk · <span data-i18n="footerIndependent">Independent open-source project.</span></span></div></footer>
 </body>
 </html>

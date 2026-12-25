@@ -1,6 +1,6 @@
 # FreeInk website
 
-[Home](https://huythedev.com/freeink/) · [Feature tour](https://huythedev.com/freeink/features.html) · [Guide](https://huythedev.com/freeink/guide.html) · [Update](https://huythedev.com/freeink/upgrade.html) · [Performance](https://huythedev.com/freeink/performance.html) · [Report a problem](https://huythedev.com/freeink/report.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
+[Home](https://huythedev.com/freeink/) · [Feature tour](https://huythedev.com/freeink/features.html) · [Guide](https://huythedev.com/freeink/guide.html) · [Update](https://huythedev.com/freeink/upgrade.html) · [Performance](https://huythedev.com/freeink/performance.html) · [Support](https://huythedev.com/freeink/report.html) · [Changelog](https://huythedev.com/freeink/changelog.html)
 
 GitHub Pages publishes the root of `gh-pages`. The app and its [release instructions](https://github.com/huythedev/freeink/blob/main/docs/GITHUB-RELEASES.md) live on `main`.
 
@@ -22,9 +22,11 @@ The scroll position of `features.html` plays a film. `tour.js` draws any moment 
 
 After changing the editor layout, take the layers again and look at each feature in both languages. With Chrome installed and the Playwright package available to Node, run `node tests/site.cjs` from this folder. The test serves files directly to the browser without a server or network access.
 
-## Reports
+## Support
 
-`report.html` sends its form to `api/report`, a Cloudflare Worker in front of this site. Its code and setup are in [report-server](https://github.com/huythedev/freeink/tree/main/report-server) on `main`. It does not run in a local preview.
+Write the home page, the guide and the support page for people who know little about computers: short steps, the words on the buttons, no technical terms. What few people need goes under “More details”.
+
+`report.html` answers the usual problems, and sends its form to `api/report`, a Cloudflare Worker in front of this site. Its code and setup are in [report-server](https://github.com/huythedev/freeink/tree/main/report-server) on `main`. It does not run in a local preview.
 
 ## Performance
 
@@ -39,6 +41,6 @@ The version then appears in every chart, and the numbers at the top compare it w
 ## After a release
 
 1. Compare the tags and the published release notes. Add a bilingual article to `changelog.html`, newest first, with a stable ID such as `v1.1.1`. Use the GitHub publication date in UTC. Label source-only tags separately. Move the latest badge and update the homepage announcement. The README of `main` links here without version numbers.
-2. Check the guide and update instructions against the app. `guide.html` is the only user guide there is. Update the download fallbacks and `softwareVersion` in `index.html` and test with the API blocked. Keep the unsigned build warning until the release files are signed.
+2. Check the guide and update instructions against the app. `guide.html` is the only user guide there is. Update the download fallbacks and `softwareVersion` in `index.html` and test with the API blocked. Keep the steps for the warnings of Windows and macOS until the release files are signed.
 3. Test the latest release with the API enabled. The homepage chooses the Windows installer (`-setup.exe`), the portable EXE (`-rust-windows-x64.exe`) and the Apple silicon DMG by filename. `FreeInk-V-x64.exe` serves the old updater. Missing assets should link to GitHub Releases.
 4. Check internal links, `sitemap.xml`, the mobile menu and the deployed site after pushing. Keep local links relative so the site works under `/freeink/`.
