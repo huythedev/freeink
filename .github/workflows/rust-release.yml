@@ -177,7 +177,8 @@ jobs:
           mkdir disk
           mv dist/FreeInk.app disk/
           ln -s /Applications disk/Applications
-          hdiutil create -volname FreeInk -srcfolder disk -format ULMO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
+          # hdiutil makes the disk too small by itself. Empty space takes none in the file.
+          hdiutil create -volname FreeInk -srcfolder disk -size 200m -format ULMO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.label }}
