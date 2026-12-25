@@ -8,6 +8,8 @@ mod canvas;
 mod file_type;
 mod instance;
 mod print;
+#[cfg(target_os = "macos")]
+mod print_mac;
 #[cfg(windows)]
 mod print_windows;
 mod state;
@@ -104,6 +106,7 @@ impl FreeInkApp {
             }
         }
 
+        self.receive_word_print(ctx);
         self.poll_printing();
         self.poll_updater(ctx);
         self.poll_report();

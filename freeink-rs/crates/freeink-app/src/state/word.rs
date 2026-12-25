@@ -2,6 +2,7 @@
 
 mod ink;
 
+use eframe::egui;
 use freeink_core::{Item, Note, Page, PageTemplate, WordFile};
 use freeink_io::NotebookStore;
 use freeink_word::{Session, WordError};
@@ -15,6 +16,7 @@ use std::time::Instant;
 use super::files::fingerprint;
 use super::{new_id, now_ms, FreeInkApp, LinkedFile};
 use crate::canvas::WordText;
+use crate::print::WordPages;
 pub(super) use ink::cut_line;
 
 /// Edits of the same kind in a row are undone together, but not `Other` ones.
@@ -272,10 +274,31 @@ impl FreeInkApp {
         }
     }
 
+    /// Makes pages for the printer of the Word file that is open, on another thread: that takes a
+    /// while in a long file.
+    pub fn word_pages(&mut self, ctx: &egui::Context) -> Result<Option<WordPages>, WordError> {
+        if self.word.is_none() {
+            return Ok(None);
+        }
+        self.keep_word()?;
+        let file = self.library_note().word.as_ref();
+        let file = file.and_then(|w| w.data.clone());
+        let file = file.ok_or(WordError::Damaged)?;
+        let fonts = self.resources.text.borrow().font_system.db().clone();
+        let (done, pages) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let work = || freeink_word::pages_to_print(file.to_vec(), fonts, &new_id());
+            let _ = done.send(guarded(work));
+            ctx.request_repaint();
+        });
+        Ok(Some(pages))
+    }
+
     /// Tells that something is not possible with a Word file. Returns whether one is open.
     pub fn refuse_for_word(&mut self) -> bool {
         if self.word.is_some() {
-            let text = "Save it as a Word file, and print or export it in Word";
+            let text = "Save it as a Word file, and export it in Word";
             self.show_toast(self.t(text), None, None);
         }
         self.word.is_some()
@@ -379,6 +402,42 @@ mod tests {
         drop(app); // Windows deletes no open library
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_word_file_is_printed_as_it_is_on_the_screen() {
+        let mut app = app();
+        let path = word_file(&"<w:p><w:r><w:t>old</w:t></w:r></w:p>".repeat(120));
+        app.import_path(&path);
+        std::fs::remove_file(path).unwrap();
+        typed(&mut app, "new\n");
+        // A line that is not in the document yet.
+        let line = r##"{"kind":"stroke","tool":"pen","color":"#1144dd","width":3,"points":[[200,200,0.5],[240,210,0.5]]}"##;
+        app.add_word_ink(Arc::new(serde_json::from_str(line).unwrap()));
+
+        let ctx = egui::Context::default();
+        let word = app.word_pages(&ctx).unwrap();
+        app.open_print_dialog(word);
+        assert!(app.pages_to_print().unwrap().is_empty(), "not ready");
+        for _ in 0..600 {
+            app.receive_word_print(&ctx);
+            if app.print_dialog.as_ref().unwrap().word.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(app.pages_to_print().unwrap(), [0, 1, 2]);
+        assert_eq!(app.current_note().pages.len(), 3);
+        let pages = &app.print_dialog.as_ref().unwrap().pages;
+        assert_eq!(pages[0].items.len(), 1);
+        let file = &app.library_note().word.as_ref().unwrap().file;
+        assert!(app.unsaved.is_empty() || !file.is_empty());
+
+        // The text is that of the document, also what was just typed.
+        let first = pages[0].pdf.clone().unwrap();
+        let lines = app.resources.pdfs.text(&first).len();
+        let second = pages[1].pdf.clone().unwrap();
+        assert!(lines > 30 && app.resources.pdfs.text(&second).len() > 30);
     }
 
     #[test]

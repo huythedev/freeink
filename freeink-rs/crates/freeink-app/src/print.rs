@@ -1,9 +1,10 @@
-//! Printing. On Windows the app has a print window of its own (`ui/print.rs`), and `print_windows.rs`
-//! talks to the printers. The print window of the Mac has a preview, so it stays.
+//! Printing. The print window is in `ui/print.rs`; `print_windows.rs` and `print_mac.rs` talk to
+//! the printers.
 
 use crate::state::{FreeInkApp, PdfScope};
 use freeink_core::{parse_page_range, tr_message, Page, PAGE_W};
 use freeink_render::{render_page, ExportBackground, RenderResources};
+use freeink_word::WordError;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 /// A print job in the background.
@@ -20,7 +21,7 @@ pub enum Sides {
 
 /// A printer: what it can do, and how it is set.
 #[derive(Debug, Clone)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub struct Printer {
     pub name: String,
     /// The numbers and names of its papers.
@@ -38,13 +39,14 @@ pub struct Printer {
     pub sheet: [f32; 2],
     /// Where the printer can print on it: left, top, width, height.
     pub area: [f32; 4],
-    /// All settings, in the form of its driver.
+    /// All settings, in the form of its driver. Empty on the Mac.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub driver: Vec<u64>,
 }
 
 /// One side of a sheet.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub struct Side {
     /// None stays empty.
     pub page: Option<Page>,
@@ -86,8 +88,14 @@ fn both_sides(pages: Vec<Page>, sides: Sides) -> (Vec<Side>, Vec<Side>) {
 /// The names of all printers, and the one that was asked for.
 pub type Found = Result<(Vec<String>, Printer), String>;
 
+/// A Word file as pages, from another thread.
+pub type WordPages = Receiver<Result<Vec<Page>, WordError>>;
+
 /// The print window.
 pub struct PrintDialog {
+    /// What can be printed. Empty while `word` is still at work.
+    pub pages: Vec<Page>,
+    pub word: Option<WordPages>,
     pub names: Vec<String>,
     pub printer: Option<Printer>,
     pub error: Option<String>,
@@ -107,20 +115,28 @@ pub type PreviewKey = (usize, [usize; 2], bool, bool);
 impl FreeInkApp {
     /// Print the note as it looks on the screen.
     pub fn print(&mut self, ctx: &egui::Context) {
-        if self.printing.is_some() || self.refuse_for_word() {
+        if self.printing.is_some() {
             return;
         }
         self.commit_text_edit();
-        if cfg!(windows) {
-            self.open_print_dialog();
-            self.ask_printer(ctx, self.last_printer.clone());
-        } else if let Err(e) = self.print_with_system() {
-            self.show_toast(self.print_error(&e), None, None);
-        }
+        let word = match self.word_pages(ctx) {
+            Ok(word) => word,
+            Err(e) => {
+                self.show_toast(self.print_error(&e.to_string()), None, None);
+                return;
+            }
+        };
+        self.open_print_dialog(word);
+        self.ask_printer(ctx, self.last_printer.clone());
     }
 
-    pub fn open_print_dialog(&mut self) {
+    pub fn open_print_dialog(&mut self, word: Option<WordPages>) {
         self.print_dialog = Some(PrintDialog {
+            pages: match word {
+                Some(_) => Vec::new(),
+                None => self.current_note().pages.clone(),
+            },
+            word,
             names: Vec::new(),
             printer: None,
             error: None,
@@ -134,11 +150,12 @@ impl FreeInkApp {
 
     /// The indexes of the pages that the print window will print.
     pub fn pages_to_print(&self) -> Result<Vec<usize>, String> {
-        let total = self.current_note().pages.len();
         let Some(dialog) = &self.print_dialog else {
             return Ok(Vec::new());
         };
+        let total = dialog.pages.len();
         match dialog.scope {
+            _ if total == 0 => Ok(Vec::new()),
             PdfScope::All => Ok((0..total).collect()),
             PdfScope::Current => Ok(vec![self.current_page_idx.min(total - 1)]),
             PdfScope::Custom => parse_page_range(&dialog.range, total).map_err(|e| e.to_string()),
@@ -148,12 +165,12 @@ impl FreeInkApp {
     /// Look for this printer, or for the usual one. The one in the window keeps its settings.
     pub fn ask_printer(&mut self, ctx: &egui::Context, name: Option<String>) {
         let pages = self.pages_to_print().unwrap_or_default();
-        let first = pages.first().map(|page| &self.current_note().pages[*page]);
-        // The other pages are turned to fit.
-        let wide = first.is_some_and(|page| PAGE_W > page.height());
         let Some(dialog) = &mut self.print_dialog else {
             return;
         };
+        let first = pages.first().map(|page| &dialog.pages[*page]);
+        // The other pages are turned to fit.
+        let wide = first.is_some_and(|page| PAGE_W > page.height());
         let set = dialog.printer.clone().map(|p| Printer { wide, ..p });
         let (tell, answer) = std::sync::mpsc::channel();
         dialog.answer = Some(answer);
@@ -165,11 +182,34 @@ impl FreeInkApp {
     }
 
     /// The settings that only the driver of the printer knows, in its own window.
-    pub fn driver_settings(&mut self) {
+    #[cfg(windows)]
+    pub fn open_system_window(&mut self) {
         let printer = self.print_dialog.as_mut().and_then(|d| d.printer.as_mut());
         if let Err(e) = printer.map_or(Ok(()), system::settings) {
             self.show_toast(self.print_error(&e), None, None);
         }
+    }
+
+    /// Print these pages with the window of the system, which knows everything that a printer can
+    /// do, finds new printers and saves PDFs.
+    #[cfg(not(windows))]
+    pub fn open_system_window(&mut self) {
+        let pages = self.chosen_pages();
+        self.print_dialog = None;
+        let title = self.library_note().title.clone();
+        let text = self.resources.text.get_mut();
+        let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default());
+        let done = pdf.map_err(|e| e.to_string());
+        if let Err(e) = done.and_then(|pdf| print_pdf(&pdf, &title)) {
+            self.show_toast(self.print_error(&e), None, None);
+        }
+    }
+
+    fn chosen_pages(&self) -> Vec<Page> {
+        let chosen = self.pages_to_print().unwrap_or_default();
+        let dialog = self.print_dialog.iter();
+        let pages = dialog.flat_map(|d| chosen.iter().map(|page| d.pages[*page].clone()));
+        pages.collect()
     }
 
     /// Print what the print window says.
@@ -177,10 +217,11 @@ impl FreeInkApp {
         let Ok(pages) = self.pages_to_print() else {
             return;
         };
-        let note = self.current_note();
-        let title = note.title.clone();
-        let copy = |page: &usize| note.pages[*page].clone();
-        let copies: Vec<Page> = pages.iter().map(copy).collect();
+        let copies = self.chosen_pages();
+        if copies.is_empty() {
+            return;
+        }
+        let title = self.library_note().title.clone();
         let Some(printer) = self.print_dialog.as_mut().and_then(|d| d.printer.take()) else {
             return;
         };
@@ -257,6 +298,32 @@ impl FreeInkApp {
         true
     }
 
+    /// Take the pages of the Word file when they are ready.
+    pub fn receive_word_print(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.print_dialog else {
+            return;
+        };
+        let pages = match dialog.word.as_ref().map(Receiver::try_recv) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(pages)) => pages.map_err(|e| e.to_string()),
+            Some(Err(TryRecvError::Disconnected)) => Err("The print job stopped".into()),
+        };
+        dialog.word = None;
+        match pages {
+            Ok(pages) => {
+                dialog.pages = pages;
+                // The paper may lie on its side now. The first answer may not be there yet.
+                let is_first = dialog.printer.is_none();
+                let name = self.last_printer.clone().filter(|_| is_first);
+                self.ask_printer(ctx, name);
+            }
+            Err(e) => {
+                self.print_dialog = None;
+                self.show_toast(self.print_error(&e), None, None);
+            }
+        }
+    }
+
     /// Hear from the printers, and tell how the print job in the background ended.
     pub fn poll_printing(&mut self) {
         let answer = self.print_dialog.as_mut().and_then(|d| d.answer.as_ref());
@@ -300,15 +367,6 @@ impl FreeInkApp {
         let error = tr_message(self.lang, error);
         self.tf("Could not print: {error}", "error", error)
     }
-
-    /// The system prints PDFs, so ink and text stay sharp at any size.
-    fn print_with_system(&mut self) -> Result<(), String> {
-        let title = self.current_note().title.clone();
-        let pages = self.current_note().pages.clone();
-        let text = self.resources.text.get_mut();
-        let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default());
-        print_pdf(&pdf.map_err(|e| e.to_string())?, &title)
-    }
 }
 
 /// How large a page goes on a paper, and whether it is turned: a slide lies sideways on an upright
@@ -350,11 +408,13 @@ pub fn picture(
     Ok(([out_w, out_h], dots))
 }
 
+#[cfg(target_os = "macos")]
+use crate::print_mac as system;
 #[cfg(windows)]
 use crate::print_windows as system;
 
-/// Elsewhere the window of the system prints.
-#[cfg(not(windows))]
+/// Elsewhere the PDF viewer prints.
+#[cfg(not(any(windows, target_os = "macos")))]
 mod system {
     use super::{Found, Printer, Side};
 
@@ -368,10 +428,6 @@ mod system {
 
     pub fn look(_: Option<String>, _: Option<Printer>, _: bool) -> Found {
         Err("No printer is set up".into())
-    }
-
-    pub fn settings(_: &mut Printer) -> Result<(), String> {
-        Ok(())
     }
 
     pub fn start(_: &Printer, _: &str) -> Result<Option<Job>, String> {
@@ -416,7 +472,7 @@ fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
 }
 
 /// Linux has no print dialog of its own: the PDF viewer prints.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn print_pdf(pdf: &[u8], title: &str) -> Result<(), String> {
     let name = format!("{}.pdf", crate::state::doc_stem(title));
     let path = std::env::temp_dir().join(name);
@@ -430,10 +486,13 @@ pub mod tests {
     use crate::state::tests::app;
     use freeink_core::{PageTemplate, PdfPage};
 
+    /// No real printer may have this name, or the tests would print.
+    pub const TEST_PRINTER: &str = "FreeInk test printer";
+
     /// A4 with the edges that a printer cannot reach.
     pub fn printer() -> Printer {
         Printer {
-            name: "Canon LBP2900".into(),
+            name: TEST_PRINTER.into(),
             papers: vec![(9, "A4".into()), (11, "A5".into())],
             max_copies: 99,
             can_color: true,
@@ -477,7 +536,7 @@ pub mod tests {
     #[test]
     fn the_print_window_takes_what_the_printer_answers() {
         let mut app = app();
-        app.open_print_dialog();
+        app.open_print_dialog(None);
         let answer = |app: &mut FreeInkApp, found: Found| {
             let (tell, answer) = std::sync::mpsc::channel();
             tell.send(found).unwrap();
@@ -486,7 +545,7 @@ pub mod tests {
         };
         answer(&mut app, Err("No printer is set up".into()));
         assert!(app.print_dialog.as_ref().unwrap().error.is_some());
-        answer(&mut app, Ok((vec!["Canon LBP2900".into()], printer())));
+        answer(&mut app, Ok((vec![TEST_PRINTER.into()], printer())));
         let dialog = app.print_dialog.as_mut().unwrap();
         assert!(dialog.error.is_none() && dialog.printer.is_some() && dialog.answer.is_none());
 

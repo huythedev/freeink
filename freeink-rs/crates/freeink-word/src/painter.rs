@@ -1,7 +1,9 @@
 //! Draws pages on a thread of its own, so that writing and typing never wait for it.
 
 use crate::fonts::{Chains, Given};
+use crate::print;
 use docx_layout::display_list::{DisplayList, DisplayPage};
+use docx_layout::text_placement::FontChains;
 use docx_raster::{render_page_cached_scaled, GlyphCache, ImageCache, ImageMap, RenderResources};
 use ooxml_text::{FontId, FontStore};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -34,7 +36,7 @@ pub struct Painter {
 }
 
 #[derive(Default)]
-struct Desk {
+pub struct Desk {
     fonts: FontStore,
     pictures: ImageMap,
     glyphs: GlyphCache,
@@ -52,7 +54,9 @@ impl Painter {
                 let mut waiting = vec![order];
                 waiting.extend(inbox.try_iter());
                 for i in 0..waiting.len() {
-                    desk.take(&mut waiting[i]);
+                    let order = &mut waiting[i];
+                    desk.take(order.fonts.drain(..));
+                    desk.pictures.extend(order.pictures.drain(..));
                     // Only the newest of the same page is worth drawing.
                     let page = waiting[i].page;
                     if waiting[i + 1..].iter().any(|later| later.page == page) {
@@ -84,9 +88,9 @@ impl Painter {
 }
 
 impl Desk {
-    fn take(&mut self, order: &mut Order) {
-        for font in order.fonts.drain(..) {
-            // The numbers are the same as in the other thread, as the order is.
+    /// The fonts must come in the order in which the view gave them their numbers.
+    pub fn take(&mut self, fonts: impl IntoIterator<Item = Given>) {
+        for font in fonts {
             let _ = match font {
                 Given::File(bytes) => self.fonts.register(bytes.to_vec()),
                 Given::Instead(base, family) => {
@@ -95,7 +99,28 @@ impl Desk {
                 }
             };
         }
-        self.pictures.extend(order.pictures.drain(..));
+    }
+
+    /// The pages as a PDF: with sharp letters or, if the engine cannot do that, as pictures.
+    pub fn pdf(&mut self, pages: Vec<DisplayPage>, chains: Arc<Chains>) -> Result<Vec<u8>, String> {
+        let known = known(&chains);
+        let written = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            print::write(&pages, &self.fonts, &known)
+        }));
+        if let Ok(Ok(pdf)) = written {
+            return Ok(pdf);
+        }
+        let orders = pages.into_iter().map(|content| Order {
+            page: 0,
+            number: 0,
+            scale: print::PICTURE_SCALE,
+            content,
+            chains: chains.clone(),
+            fonts: Vec::new(),
+            pictures: Vec::new(),
+        });
+        let painted = orders.map(|order| (self.paint(&order), order.content));
+        print::write_pictures(painted)
     }
 
     fn paint(&mut self, order: &Order) -> Painted {
@@ -106,12 +131,7 @@ impl Desk {
             height: 0,
             pixels: Vec::new(),
         };
-        let chains = order.chains.iter();
-        let chains = chains.map(|(k, ids)| {
-            let ids = ids.iter().map(|id| FontId::from_u32(*id));
-            (k.clone(), ids.collect())
-        });
-        let chains = chains.collect();
+        let chains = known(&order.chains);
         let list = DisplayList {
             contract_version: None,
             pages: vec![order.content.clone()],
@@ -138,4 +158,13 @@ impl Desk {
         }
         painted
     }
+}
+
+/// The chains as the engine wants them for drawing.
+fn known(chains: &Chains) -> FontChains {
+    let chains = chains.iter().map(|(k, ids)| {
+        let ids = ids.iter().map(|id| FontId::from_u32(*id));
+        (k.clone(), ids.collect())
+    });
+    chains.collect()
 }

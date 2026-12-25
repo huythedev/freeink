@@ -1,7 +1,7 @@
 //! The pages of an open Word file: where everything is, and pictures of them.
 
 use crate::fonts::{Chains, Fonts};
-use crate::painter::{Order, Painted, Painter};
+use crate::painter::{Desk, Order, Painted, Painter};
 use crate::story::INK;
 use crate::{Place, WordError};
 use docx_edit::{layout_request, EngineSession, GeometryRead};
@@ -295,6 +295,19 @@ impl View {
             pictures,
         });
         Some(self.orders)
+    }
+
+    /// The pages that are shown, without the ink, as a PDF. Only for a view that never ordered a
+    /// picture: its painter would lack the fonts.
+    pub fn pdf(&mut self) -> Result<Vec<u8>, WordError> {
+        let mut desk = Desk::default();
+        desk.take(std::mem::take(&mut self.fonts.waiting));
+        let mut pages = self.list.pages.clone();
+        for page in &mut pages {
+            join_highlights(&mut page.primitives);
+        }
+        desk.pdf(pages, self.chains.clone())
+            .map_err(WordError::Engine)
     }
 
     pub fn finished(&self) -> impl Iterator<Item = Painted> + '_ {

@@ -17,6 +17,7 @@ docx-edit.workspace = true
 docx-layout.workspace = true
 docx-parse.workspace = true
 docx-raster.workspace = true
+ooxml-pdf.workspace = true
 ooxml-text.workspace = true
 tiny-skia-word.workspace = true
 ttf-parser.workspace = true

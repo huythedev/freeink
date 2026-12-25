@@ -192,6 +192,10 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Printer" => "Máy in",
         "Looking for printers…" => "Đang tìm máy in…",
         "Printer settings…" => "Cài đặt máy in…",
+        "System print window…" => "Cửa sổ in của hệ thống…",
+        "This printer asks for a password. Use the print window of the system" => {
+            "Máy in này đòi mật khẩu. Hãy dùng cửa sổ in của hệ thống"
+        }
         "Pages to print" => "Trang cần in",
         "All" => "Tất cả",
         "This page" => "Trang này",
@@ -370,7 +374,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Switched to open note \"{title}\"" => "Đã chuyển sang ghi chú đang mở \"{title}\"",
         "A Word file takes only ink here" => "File Word ở đây chỉ nhận nét mực",
         "If the file is open in Word, close it there first" => "Nếu tệp đang mở trong Word, hãy đóng nó ở đó trước",
-        "Save it as a Word file, and print or export it in Word" => "Hãy lưu thành tệp Word, rồi in hoặc xuất trong Word",
+        "Save it as a Word file, and export it in Word" => "Hãy lưu thành tệp Word, rồi xuất trong Word",
         "Word file opened as a note" => "Đã mở tệp Word thành một ghi chú",
         "{file} was changed elsewhere, so this is its content now" => "{file} đã bị sửa ở nơi khác nên đây là nội dung mới của nó",
         "Click in the text to type" => "Bấm vào chữ để gõ",

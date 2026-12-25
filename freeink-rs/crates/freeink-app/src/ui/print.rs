@@ -6,7 +6,7 @@ use crate::ui::{
     arrow_button, choices, field, hint, modals::dialog, muted, primary, secondary, sign_button,
 };
 use egui::{pos2, vec2, Align, Color32, ColorImage, Layout, Rect, RichText, ScrollArea, Sense, Ui};
-use freeink_core::{tr, tr_message, PAGE_W};
+use freeink_core::{tr, tr_message, Language, PAGE_W};
 
 const CHOICES_WIDTH: f32 = 320.;
 
@@ -17,8 +17,14 @@ enum Next {
     Print,
     /// Look for a printer, or ask the shown one again.
     Ask(Option<String>),
-    DriverSettings,
+    SystemWindow,
 }
+
+const SYSTEM_WINDOW: &str = if cfg!(windows) {
+    "Printer settings…"
+} else {
+    "System print window…"
+};
 
 pub fn draw_print(app: &mut FreeInkApp, ctx: &egui::Context) {
     let pages = app.pages_to_print();
@@ -45,19 +51,21 @@ pub fn draw_print(app: &mut FreeInkApp, ctx: &egui::Context) {
                     ui.set_width(CHOICES_WIDTH - 12.); // room for the scroll bar
                     ui.spacing_mut().item_spacing = vec2(6., 6.);
                     let error = pages.as_ref().err();
-                    next = printer_choices(app, &mut state, error, ui);
+                    next = printer_choices(lang, &mut state, error, ui);
                 });
             });
         });
         ui.add_space(16.);
         ui.horizontal(|ui| {
+            let has_pages = !state.pages.is_empty() && pages.is_ok();
             let ready = state.printer.is_some() && state.answer.is_none();
-            let settings = egui::Button::new(tr(lang, "Printer settings…")).min_size(vec2(0., 34.));
-            if ui.add_enabled(ready, settings).clicked() {
-                next = Next::DriverSettings;
+            let window = egui::Button::new(tr(lang, SYSTEM_WINDOW)).min_size(vec2(0., 34.));
+            let can_open = if cfg!(windows) { ready } else { has_pages };
+            if ui.add_enabled(can_open, window).clicked() {
+                next = Next::SystemWindow;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let ready = ready && pages.is_ok();
+                let ready = ready && has_pages;
                 let print = ui.add_enabled(ready, primary(tr(lang, "Print"))).clicked();
                 let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let free = ui.memory(|m| m.focused().is_none());
@@ -88,7 +96,10 @@ pub fn draw_print(app: &mut FreeInkApp, ctx: &egui::Context) {
         Next::Stay | Next::Close => {}
         Next::Print => app.run_print_dialog(ctx),
         Next::Ask(name) => app.ask_printer(ctx, name),
-        Next::DriverSettings => app.driver_settings(),
+        Next::SystemWindow => app.open_system_window(),
+    }
+    if app.print_dialog.is_none() && app.word.is_some() {
+        app.resources.pdfs.clear(); // the preview came from a PDF of its own
     }
 }
 
@@ -158,9 +169,13 @@ fn preview(app: &mut FreeInkApp, state: &mut PrintDialog, pages: &[usize], ui: &
     );
     state.shown = state.shown.min(pages.len().saturating_sub(1));
     let Some(&index) = pages.get(state.shown) else {
+        if state.word.is_some() {
+            let spinner = Rect::from_center_size(rect.center(), vec2(28., 28.));
+            ui.put(spinner, egui::Spinner::new());
+        }
         return;
     };
-    let page = &app.current_note().pages[index].clone();
+    let page = &state.pages[index];
     // Until the printer answers: A4.
     let printer = state.printer.as_ref();
     let (sheet, area) = match printer {
@@ -229,12 +244,11 @@ fn preview(app: &mut FreeInkApp, state: &mut PrintDialog, pages: &[usize], ui: &
 }
 
 fn printer_choices(
-    app: &FreeInkApp,
+    lang: Language,
     state: &mut PrintDialog,
     range_error: Option<&String>,
     ui: &mut Ui,
 ) -> Next {
-    let lang = app.lang;
     let mut next = Next::Stay;
     let title = |ui: &mut Ui, text| {
         ui.add_space(6.);
@@ -265,7 +279,7 @@ fn printer_choices(
         error(ui, e);
     }
 
-    let total = app.current_note().pages.len();
+    let total = state.pages.len();
     if total > 1 {
         title(ui, "Pages to print");
         let before = (state.scope, state.range.clone());
@@ -368,8 +382,7 @@ fn choose<T: PartialEq + Clone>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::print::tests::{printer, slide};
-    use freeink_core::Language;
+    use crate::print::tests::{printer, slide, TEST_PRINTER};
 
     #[test]
     fn the_print_window_fits_shows_the_page_and_prints_on_enter() {
@@ -378,7 +391,7 @@ mod tests {
                 let mut app = crate::state::tests::app();
                 app.lang = lang;
                 app.current_note_mut().pages.push(slide());
-                app.open_print_dialog();
+                app.open_print_dialog(None);
                 let ctx = egui::Context::default();
                 crate::ui::configure(&ctx, &app.resources);
                 let show = |app: &mut FreeInkApp, key: Option<egui::Key>| {
@@ -437,7 +450,7 @@ mod tests {
 
                 show(&mut app, Some(egui::Key::Enter));
                 assert!(app.print_dialog.is_none());
-                assert_eq!(app.last_printer.as_deref(), Some("Canon LBP2900"));
+                assert_eq!(app.last_printer.as_deref(), Some(TEST_PRINTER));
             }
         }
     }

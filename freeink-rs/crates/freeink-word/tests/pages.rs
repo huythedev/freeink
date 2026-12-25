@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use freeink_core::Item;
-use freeink_render::fontdb::Database;
-use freeink_word::{Change, Move, Place, Session, WordError};
+use freeink_render::fontdb::{Database, Source};
+use freeink_render::{render_page, ExportBackground, RenderResources};
+use freeink_word::{pages_to_print, Change, Move, Place, Session, WordError};
 
 fn open(body: &str) -> Session {
     open_file(file(body))
@@ -147,6 +148,77 @@ fn a_page_is_drawn_with_its_ink() {
         row.all(|p| p[..3] == [0, 255, 0])
     };
     assert!((middle - 20..middle).any(green));
+}
+
+/// How dark the parts of a picture are that is 816 dots wide, each 12 dots wide and high.
+fn darkness(pixels: &[u8]) -> Vec<f64> {
+    let dots = pixels.as_chunks::<4>().0;
+    let mut parts = vec![0.0; 68 * (dots.len() / 816 / 12)];
+    for (i, dot) in dots.iter().enumerate() {
+        if let Some(part) = parts.get_mut(i / 816 / 12 * 68 + i % 816 / 12) {
+            *part += (255.0 - f64::from(dot[1])) / (144.0 * 255.0);
+        }
+    }
+    parts
+}
+
+#[test]
+fn a_printed_page_looks_like_the_one_on_the_screen() {
+    let wide = r#"<w:p><w:pPr><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:pPr><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>Bài tập số một ⇒ kết quả</w:t></w:r></w:p>"#;
+    let body = format!("{wide}{BODY}");
+    let mut session = open(&body);
+    for page in 0..2 {
+        session.draw(page, &[vec![line(300.0, 500.0)]]).unwrap();
+    }
+    let file = session.save().unwrap();
+    // The same fonts, which must not be put into a file now.
+    let mut locked = Database::new();
+    let mut fonts = Database::new();
+    fonts.load_system_fonts();
+    for face in fonts.faces() {
+        let single = !matches!(&face.source, Source::File(path) if path.extension().is_some_and(|e| e == "ttc"));
+        let known = ["Arial", "Liberation Sans", "DejaVu Sans"];
+        if !single || !known.contains(&face.families[0].0.as_str()) {
+            continue;
+        }
+        let bytes = fonts.with_face_data(face.id, |data, _| data.to_vec());
+        let mut bytes = bytes.unwrap();
+        let number = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        let tables = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+        let mut records = (0..tables).map(|i| 12 + 16 * i);
+        let record = records.find(|&at| &bytes[at..at + 4] == b"OS/2").unwrap();
+        let rights = number(record + 8) as usize + 8;
+        bytes[rights..rights + 2].copy_from_slice(&[0, 2]);
+        locked.load_font_data(bytes);
+    }
+
+    let mut resources = RenderResources::new();
+    for (fonts, id, letters) in [(fonts, "a", true), (locked, "b", false)] {
+        let pages = pages_to_print(file.clone(), fonts, id).unwrap();
+        assert_eq!(pages.len(), 2);
+        let pdf = pages[0].pdf.as_ref().unwrap().data.as_ref().unwrap();
+        let has_letters = pdf.windows(10).any(|w| w == b"/FontFile2");
+        assert_eq!(has_letters, letters);
+        assert!(pages[0].height() < 600.0 && pages[1].height() > 1100.0);
+        for (i, page) in pages.iter().enumerate() {
+            let paper = ExportBackground::Paper;
+            let printed = render_page(page, 1.0, paper, &mut resources).unwrap();
+            if let Some(folder) = std::env::var_os("FREEINK_KEEP_PRINT") {
+                let name = std::path::Path::new(&folder).join(format!("{id}{i}.png"));
+                printed.save_png(name).unwrap();
+            }
+            session.show(i..i + 1).unwrap();
+            let (width, _) = session.view().unwrap().page_size(i);
+            session.paint(i, 815.9 / width as f32, &[]); // rounded up
+            let seen = session.view().unwrap().wait().unwrap();
+            assert_eq!(seen.width, 816);
+            let (printed, seen) = (darkness(printed.data()), darkness(&seen.pixels));
+            assert!(seen.iter().any(|part| *part > 0.1));
+            let other = printed.iter().zip(&seen).map(|(a, b)| (a - b).abs());
+            let most = other.fold(0.0, f64::max);
+            assert!(most < 0.15, "page {i} of {id}: {most}");
+        }
+    }
 }
 
 #[test]

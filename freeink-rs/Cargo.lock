@@ -392,13 +392,17 @@ version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05c14b52405376d6d390dd3db4ae7647b6fb775781faafbc1ab698d3b855f61e"
 dependencies = [
+ "base64 0.22.1",
  "betteroffice-drawingml",
+ "betteroffice-ooxml-pdf",
  "betteroffice-ooxml-text",
  "foldhash 0.2.0",
+ "image",
  "js-sys",
  "libm",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "unicode-segmentation",
  "wasm-bindgen",
  "zmij",
@@ -436,6 +440,7 @@ dependencies = [
  "betteroffice-drawingml",
  "betteroffice-fonts",
  "betteroffice-metafile",
+ "betteroffice-ooxml-pdf",
  "betteroffice-ooxml-raster",
  "betteroffice-ooxml-text",
  "image",
@@ -485,6 +490,17 @@ name = "betteroffice-ooxml-diff"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c5064851f6eb4a9156acea84d1e51b98fc6b7cfd47f6ab2961267d25ec4ace85"
+
+[[package]]
+name = "betteroffice-ooxml-pdf"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd454b8ba5add563a042b8ac501ab4270cfdaa32ab391b318463a850eb6edf76"
+dependencies = [
+ "flate2",
+ "image",
+ "pdf-writer",
+]
 
 [[package]]
 name = "betteroffice-ooxml-raster"
@@ -1600,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-app"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "arboard",
  "eframe",
@@ -1614,6 +1630,8 @@ dependencies = [
  "image",
  "lopdf",
  "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "opener",
  "rayon",
@@ -1633,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-core"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "base64 0.22.1",
  "freeink-ink",
@@ -1645,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-ink"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1653,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-input"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "freeink-ink",
  "windows",
@@ -1661,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-io"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -1683,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-render"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "base64 0.22.1",
  "cosmic-text",
@@ -1698,13 +1716,14 @@ dependencies = [
 
 [[package]]
 name = "freeink-word"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "betteroffice-docx-edit",
  "betteroffice-docx-layout",
  "betteroffice-docx-parse",
  "betteroffice-docx-raster",
  "betteroffice-ooxml-diff",
+ "betteroffice-ooxml-pdf",
  "betteroffice-ooxml-text",
  "betteroffice-opc",
  "freeink-core",
@@ -3277,6 +3296,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
+name = "pdf-writer"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags 2.13.2",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3972,6 +4003,12 @@ checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 dependencies = [
  "twox-hash",
 ]
+
+[[package]]
+name = "ryu"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "ryu-js"

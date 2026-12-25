@@ -349,9 +349,6 @@ fn save_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             app.open_backup_dialog();
             ui.memory_mut(|m| m.close_popup());
         }
-        if is_word {
-            return; // Word prints it
-        }
         ui.separator();
         if entry(ui, app.t("Print…"), "P") {
             ui.memory_mut(|m| m.close_popup());
