@@ -69,10 +69,13 @@ async function check(page) {
   // Every chart is drawn from performance.json, and a choice of versions reaches the table and the curves.
   await page.goto(root + 'performance.html?lang=vi');
   await page.waitForSelector('.bars');
-  assert.equal(await page.locator('.chart:empty, [data-fact]:empty, [data-machine]:empty').count(), 0);
+  assert.equal(await page.locator('.chart:empty, [data-machine]:empty').count(), 0);
+  assert.equal(await page.locator('.race').count(), 6);
+  assert(await page.locator('.race .bar i').evaluateAll(bars => bars.every(bar => bar.getBoundingClientRect().width >= 4)));
+  await page.click('.all-numbers > summary');
   assert(!/undefined|NaN/.test(await page.innerText('main')));
   await page.locator('[data-compare] select').first().selectOption('1.1.0');
-  assert.equal(await page.locator('[data-growth] select').first().inputValue(), '1.1.0');
+  assert.equal(await page.locator('[data-growth]:not([data-plain]) select').first().inputValue(), '1.1.0');
   for (const figure of await page.locator('.chart').all()) {
     for (const id of await figure.locator('[data-pick]').evaluateAll(all => all.map(b => b.dataset.pick))) {
       const button = figure.locator(`[data-pick="${id}"]`);

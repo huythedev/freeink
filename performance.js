@@ -65,6 +65,16 @@ const METRICS = {
   word_open: ['Opening a Word file', 'Mở tệp Word', PAGES],
   word_save: ['Saving a Word file', 'Lưu tệp Word'],
 };
+/* The same for everybody, for the simple charts at the top. */
+const EASY = {
+  start: ['Starting the app', 'Mở app', 'with a note of 200 pages', 'với ghi chú 200 trang'],
+  pdf_open: ['Opening a PDF', 'Mở tệp PDF', 'with 15 pages', '15 trang'],
+  pages_save: ['Saving what you wrote', 'Lưu nét vừa viết', 'in a note of 200 pages', 'trong ghi chú 200 trang'],
+  undo: ['Undo', 'Hoàn tác', 'on a page full of ink', 'trên trang kín nét viết'],
+  ink_export: ['Making a PDF', 'Tạo tệp PDF', 'from 50 pages of ink', 'từ 50 trang viết tay'],
+  memory: ['Memory it takes', 'Bộ nhớ bị chiếm', 'with a note of 200 pages', 'với ghi chú 200 trang'],
+  notes_open: ['Opening all your notes', 'Mở toàn bộ ghi chú'],
+};
 const MORE_IS_BETTER = new Set(['live_scroll_fps', 'live_write_fps', 'pdf_text']);
 const TRENDS = {
   windows: ['Download for Windows', 'Tệp tải cho Windows'],
@@ -80,7 +90,7 @@ const load = async () => {
 };
 let data;
 try { data = await load(); } catch {
-  const fail = () => document.querySelectorAll('[data-bars],[data-growth],[data-trend],[data-compare]').forEach(node =>
+  const fail = () => document.querySelectorAll('[data-races],[data-bars],[data-growth],[data-trend],[data-compare]').forEach(node =>
     node.replaceChildren(make('p', {className: 'chart-note', textContent: say('The measurements could not be loaded. Reload the page to try again.', 'Không tải được số đo. Tải lại trang để thử lại.')})));
   fail();
   document.addEventListener('languagechange', fail);
@@ -111,6 +121,8 @@ const shown = (version, id, x) => {
   const n = value(version, id, x), unit = data.units[id];
   return unit === 'ms' && n < 1 && kind(version) === 'web' ? '< 1 ms' : show(n, unit);
 };
+/* Seconds are easier to imagine than milliseconds. */
+const easy = (n, unit) => unit === 'ms' ? `${new Intl.NumberFormat(vi() ? 'vi' : 'en', {maximumSignificantDigits: n < 1000 ? 1 + (n >= 100) : 2}).format(n / 1000)} ${say('s', 'giây')}` : show(n, unit);
 const sizes = id => id === 'word_open' ? [''] : [...new Set(versions.flatMap(v => Object.keys(data.results[v][id] ?? {})))].map(Number).sort((a, b) => a - b);
 const name = id => say(...METRICS[id]);
 const sized = (id, x) => { const of = METRICS[id][2]; return of && x !== '' ? `${number(x)} ${+x === 1 ? say(of[0].replace(/s$/, ''), of[1]) : say(...of)}` : ''; };
@@ -134,14 +146,16 @@ function redraw(node, children) {
   if (at) node.querySelectorAll('.choices')[index]?.querySelector(`[data-pick="${at}"]`)?.focus();
 }
 const legend = list => make('p', {className: 'legend'}, ...list.map(([style, text]) => make('span', {}, make('i', {className: style}), text)));
+const eras = () => [say('Before', 'Trước đây'), say('Now', 'Bây giờ')];
 const kinds = () => legend([['web', say('Electron', 'Bản Electron')], ['native', say('Rust', 'Bản Rust')]]);
 
 /* One bar for each version. */
 document.querySelectorAll('[data-bars]').forEach(node => {
-  const ids = node.dataset.bars.split(' ');
+  const plain = 'plain' in node.dataset, at = Object.fromEntries(node.dataset.bars.split(' ').map(entry => entry.split(':')));
+  const ids = Object.keys(at), title = id => plain ? say(...EASY[id]) : name(id);
   let id = ids[0], x = node.dataset.size;
   const render = () => {
-    const all = sizes(id);
+    const all = plain ? [at[id]] : sizes(id);
     if (!all.map(String).includes(String(x))) x = all.at(-1);
     const unit = data.units[id], most = Math.max(...versions.map(v => Math.max(...rounds(v, id, x) ?? [0]))) || 1;
     const rows = versions.map(version => {
@@ -154,17 +168,17 @@ document.querySelectorAll('[data-bars]').forEach(node => {
       const bar = make('i', {}), span = make('s', {}), low = Math.min(...list), high = Math.max(...list);
       bar.style.width = `${middle(list) / most * 100}%`;
       span.style.cssText = `left:${low / most * 100}%;width:${(high - low) / most * 100}%`;
-      row.append(make('td', {}, make('span', {className: 'bar'}, bar, ...list.length > 1 ? [span] : [])), make('td', {textContent: shown(version, id, x)}));
+      row.append(make('td', {}, make('span', {className: 'bar'}, bar, ...list.length > 1 && !plain ? [span] : [])), make('td', {textContent: plain ? easy(value(version, id, x), unit) : shown(version, id, x)}));
       row.title = list.length > 1 ? `${say('Rounds', 'Các lượt đo')}: ${list.map(n => show(n, unit)).join(' · ')}` : '';
       return row;
     });
     const better = MORE_IS_BETTER.has(id) ? say('Longer is better.', 'Thanh dài hơn là tốt hơn.') : say('Shorter is better.', 'Thanh ngắn hơn là tốt hơn.');
     redraw(node, [
-      ...ids.length > 1 ? [choices(say('Measurement', 'Số đo'), ids.map(i => [i, name(i)]), id, next => { id = next; render(); })] : [],
-      make('div', {className: 'chart-head'}, make('h3', {textContent: name(id)}), kinds()),
+      ...ids.length > 1 ? [choices(say('Measurement', 'Số đo'), ids.map(i => [i, title(i)]), id, next => { id = next; render(); })] : [],
+      make('div', {className: 'chart-head'}, make('h3', {textContent: plain ? `${title(id)}, ${say(EASY[id][2], EASY[id][3])}` : name(id)}), plain ? '' : kinds()),
       ...all.length > 1 ? [choices(say('Size', 'Cỡ'), all.map(n => [n, sized(id, n)]), +x, next => { x = next; render(); })] : [],
       make('table', {className: 'bars', ariaLabel: name(id)}, make('tbody', {}, ...rows)),
-      make('p', {className: 'chart-note', textContent: `${better} ${all.length === 1 ? sized(id, all[0]) : ''}`}),
+      make('p', {className: 'chart-note', textContent: `${better} ${all.length === 1 && !plain ? sized(id, all[0]) : ''}`}),
     ]);
   };
   render();
@@ -172,7 +186,7 @@ document.querySelectorAll('[data-bars]').forEach(node => {
 });
 
 /* A chart of lines that a pointer, a finger or the arrow keys read. Each line is {style, label, points: [x, y]}. */
-function lines(series, {unit, ticks, tick, label, tell}) {
+function lines(series, {unit, write = show, ticks, tick, label, tell}) {
   const W = innerWidth < 640 ? 330 : 620, H = 270, left = 58, right = 14, top = 14, bottom = 34;
   const xs = series.flatMap(s => s.points.map(p => p[0])), low = Math.min(...xs), high = Math.max(...xs);
   const most = Math.max(...series.flatMap(s => s.points.map(p => p[1]))), power = 10 ** Math.floor(Math.log10(most / 4 || 1));
@@ -181,7 +195,7 @@ function lines(series, {unit, ticks, tick, label, tell}) {
   const svg = draw('svg', {viewBox: `0 0 ${W} ${H}`, class: 'lines', role: 'img', tabindex: 0, 'aria-label': label});
   for (let y = 0; y <= roof + step / 2; y += step) svg.append(
     draw('line', {x1: left, x2: W - right, y1: py(y), y2: py(y), class: 'grid'}),
-    draw('text', {x: left - 9, y: py(y) + 4, 'text-anchor': 'end'}, show(y, unit)));
+    draw('text', {x: left - 9, y: py(y) + 4, 'text-anchor': 'end'}, write(y, unit)));
   ticks.forEach(x => svg.append(draw('text', {x: px(x), y: H - 10, 'text-anchor': x === high ? 'end' : x === low ? 'start' : 'middle'}, tick(x))));
   const cross = draw('line', {y1: top, y2: H - bottom, class: 'cross'});
   svg.append(cross);
@@ -204,7 +218,7 @@ function lines(series, {unit, ticks, tick, label, tell}) {
     });
     tip.replaceChildren(make('strong', {textContent: tell(x)}), ...series.flatMap(s => {
       const point = s.points.find(p => p[0] === x);
-      return point ? [make('span', {}, make('i', {className: s.style}), `${s.label}: ${show(point[1], unit)}`)] : [];
+      return point ? [make('span', {}, make('i', {className: s.style}), `${s.label}: ${write(point[1], unit)}`)] : [];
     }));
     tip.style.left = `${px(x) / W * 100}%`;
     tip.classList.toggle('flip', px(x) > W * .55);
@@ -276,21 +290,22 @@ document.querySelectorAll('[data-compare]').forEach(node => follow(node, () => {
 
 /* How a measurement grows with the size, for the two chosen versions. */
 document.querySelectorAll('[data-growth]').forEach(node => {
-  const ids = node.dataset.growth.split(' ');
+  const plain = 'plain' in node.dataset, ids = node.dataset.growth.split(' ');
+  const title = id => plain ? say(...EASY[id]) : name(id), pair = plain ? [lastWeb, latest] : chosen;
   let id = ids[0];
   const render = () => {
     const unit = data.units[id], all = sizes(id);
-    const series = chosen.map((version, i) => ({style: i ? 'second' : 'first', label: version,
+    const series = pair.map((version, i) => ({style: i ? 'second' : 'first', label: plain ? eras()[i] : version,
       points: all.map(x => [x, value(version, id, x)]).filter(p => p[1] !== undefined)})).filter(s => s.points.length);
     const table = make('table', {className: 'compare'},
       make('thead', {}, make('tr', {}, make('th', {scope: 'col', textContent: say(...METRICS[id][2])}), ...all.map(x => make('th', {scope: 'col', textContent: number(x)})))),
       make('tbody', {}, ...chosen.map(version => make('tr', {}, make('th', {scope: 'row', textContent: version}),
         ...all.map(x => { const n = value(version, id, x); return make('td', {textContent: n === undefined ? '–' : shown(version, id, x)}); })))));
     redraw(node, [
-      choices(say('Measurement', 'Số đo'), ids.map(i => [i, name(i)]), id, next => { id = next; render(); }),
-      make('div', {className: 'chart-head'}, make('h3', {textContent: name(id)}), pickers()),
-      ...series.length ? [lines(series, {unit, ticks: all.filter((x, i) => !i || (x - all[i - 1]) / all.at(-1) > (innerWidth < 640 ? .08 : .04)), tick: x => x === all.at(-1) ? sized(id, x) : number(x), label: name(id), tell: x => sized(id, x)})] : [],
-      make('div', {className: 'table-wrap'}, table),
+      choices(say('Measurement', 'Số đo'), ids.map(i => [i, title(i)]), id, next => { id = next; render(); }),
+      make('div', {className: 'chart-head'}, make('h3', {textContent: title(id)}), plain ? legend(eras().map((era, i) => [i ? 'second' : 'first', era])) : pickers()),
+      ...series.length ? [lines(series, {unit, write: plain ? easy : show, ticks: all.filter((x, i) => !i || (x - all[i - 1]) / all.at(-1) > (innerWidth < 640 ? .08 : .04)), tick: x => x === all.at(-1) ? sized(id, x) : number(x), label: name(id), tell: x => sized(id, x)})] : [],
+      ...plain ? [] : [make('div', {className: 'table-wrap'}, table)],
     ]);
   };
   follow(node, render);
@@ -316,13 +331,31 @@ document.querySelectorAll('[data-trend]').forEach(node => {
   document.addEventListener('languagechange', render);
 });
 
-/* The numbers at the top: the last Electron version and the latest one. */
-const facts = () => document.querySelectorAll('[data-fact]').forEach(node => {
-  const [id, x] = node.dataset.fact.split(':'), [from, to] = [lastWeb, latest].map(v => value(v, id, x));
-  node.replaceChildren(make('span', {textContent: show(from, data.units[id])}), ' → ', make('strong', {textContent: show(to, data.units[id])}));
-});
-facts();
-document.addEventListener('languagechange', facts);
+/* The races at the top: the last Electron version against the latest one, both bars at the same speed. */
+const races = document.querySelector('[data-races]');
+const seen = new IntersectionObserver(entries => entries.forEach(({isIntersecting, target}) => {
+  if (isIntersecting) { target.classList.add('go'); seen.unobserve(target); }
+}), {threshold: .4});
+const race = () => {
+  races.replaceChildren(...races.dataset.races.split(' ').map(entry => {
+    const [id, x] = entry.split(':'), unit = data.units[id], times = [lastWeb, latest].map(v => value(v, id, x)), most = Math.max(...times);
+    const much = Math.max(...times) / Math.min(...times), less = times[1] < times[0];
+    const [en, viet] = unit === 'MB' ? less ? ['less', 'Ít hơn'] : ['more', 'Nhiều hơn'] : less ? ['faster', 'Nhanh hơn'] : ['slower', 'Chậm hơn'];
+    const many = number(much, much < 10 ? 1 : 0);
+    return make('article', {className: 'race'},
+      make('h2', {}, say(...EASY[id]), make('small', {textContent: say(EASY[id][2], EASY[id][3])})),
+      make('p', {className: 'win'}, ...vi() ? [`${viet} `, make('strong', {textContent: `${many} lần`})] : [make('strong', {textContent: `${many}×`}), ` ${en}`]),
+      make('dl', {}, ...times.map((n, i) => {
+        const bar = make('i');
+        bar.style.cssText = `width:${n / most * 100}%;animation-duration:${n / most * 1.8}s`;
+        return make('div', {className: i ? 'native' : 'web'}, make('dt', {textContent: eras()[i]}), make('dd', {}, make('span', {className: 'bar'}, bar), make('b', {textContent: easy(n, unit)})));
+      })));
+  }));
+  for (const card of races.children) seen.observe(card);
+  document.querySelector('[data-versions]').textContent = say(`Before is version ${lastWeb}, now is ${latest}.`, `Trước đây là bản ${lastWeb}, bây giờ là bản ${latest}.`);
+};
+race();
+document.addEventListener('languagechange', race);
 const machine = () => document.querySelectorAll('[data-machine]').forEach(node => {
   const m = data.machine;
   node.textContent = {chip: `${m.chip}, ${m.cores} ${say('cores', 'nhân')}`, memory: `${m.memory} GB`, system: m.system, rust: `Rust ${m.rust}`,
@@ -330,5 +363,4 @@ const machine = () => document.querySelectorAll('[data-machine]').forEach(node =
 });
 machine();
 document.addEventListener('languagechange', machine);
-document.querySelectorAll('[data-pair]').forEach(node => { node.textContent = `${lastWeb} → ${latest}`; });
 })();

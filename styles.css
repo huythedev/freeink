@@ -223,10 +223,6 @@ details p { font-size: 15px; line-height: 1.65; }
 /* Performance page, drawn by performance.js. Electron and the first of two versions are orange, Rust and the second one blue. */
 .performance { --web: #d2622a; --native: #2b62ea; }
 .performance .reading { max-width: 1160px; }
-.performance .facts { grid-template-columns: repeat(4, 1fr); gap: 26px; margin: 0 0 46px; }
-.performance .facts dt { font-size: 14px; font-weight: 650; letter-spacing: 0; color: #475775; }
-.performance .facts dd { margin-top: 6px; font-size: 15px; font-variant-numeric: tabular-nums; }
-.performance .facts strong { display: block; color: var(--ink); font-size: clamp(26px,3vw,36px); line-height: 1.2; letter-spacing: -.03em; }
 .chart { margin: 24px 0 8px; min-width: 0; }
 .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin: 18px 0 12px; }
 .entries h3 { margin: 0; font-size: 17px; line-height: 1.4; letter-spacing: -.01em; }
@@ -288,7 +284,6 @@ i.native, i.second { background: var(--native, #2b62ea); }
 .specs dt { font-size: 13px; color: #55627d; }
 .specs dd { margin: 2px 0 0; font-weight: 700; }
 .entries code { padding: 2px 6px; border-radius: 6px; background: var(--bg); font-size: 13px; overflow-wrap: anywhere; }
-@media (max-width: 900px) { .performance .facts { grid-template-columns: 1fr 1fr; margin-bottom: 30px; } }
 @media (max-width: 630px) {
   .compare { font-size: 13px; }
   .compare :is(th, td) { padding-right: 8px; }
@@ -320,3 +315,33 @@ i.native, i.second { background: var(--native, #2b62ea); }
 .docs .intro .btn { margin-top: 26px; }
 .report h2 { margin: 0; }
 .report { scroll-margin-top: 110px; }
+
+/* The races at the top of the performance page. */
+.races { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.race { padding: 26px 26px 24px; border: 1px solid var(--line); border-radius: 22px; background: #fff; box-shadow: 0 4px 15px #203e7508; }
+.race h2 { margin: 0; font-size: 17px; line-height: 1.35; letter-spacing: -.01em; }
+.race small { display: block; margin-top: 2px; color: #5f6c87; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.race .win { margin: 18px 0 20px; color: #475775; font-size: 15px; font-weight: 650; }
+.race .win strong { color: var(--ink); font-size: clamp(30px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -.035em; }
+.race dl { display: grid; gap: 12px; margin: 0; }
+.race dt { font-size: 13px; font-weight: 650; color: #475775; }
+.race dd { display: grid; grid-template-columns: 1fr 84px; align-items: center; margin: 4px 0 0; }
+.race b { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.race .bar i { min-width: 4px; transition: none; }
+.races-note { margin: 22px 0 56px; color: #5f6c87; font-size: 14px; }
+.all-numbers { margin-top: 18px; box-shadow: none; }
+.all-numbers .lesson::before { display: none; }
+.all-numbers :is(p, ul) { border-top: 0; }
+.all-numbers .lesson > h2 + p { padding-top: 0; }
+.all-numbers .lesson h2 { margin-top: 0; font-size: 22px; }
+@media (max-width: 900px) { .races { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 630px) {
+  .races { grid-template-columns: 1fr; gap: 14px; }
+  .races-note { margin-bottom: 34px; }
+  .all-numbers { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .race .bar i { transform: scaleX(0); transform-origin: left; animation: race linear forwards paused; }
+  .race.go .bar i { animation-play-state: running; }
+}
+@keyframes race { to { transform: none; } }
