@@ -8,8 +8,8 @@
   "main": "electron.js",
   "scripts": {
     "start": "electron .",
-    "test": "node tests/bridge.test.cjs && node tests/packaging.test.cjs",
-    "release:win": "node scripts/build-windows.cjs"
+    "test": "node tests/bridge.test.cjs",
+    "release:win": "electron-builder --win --publish never"
   },
   "devDependencies": {
     "electron": "^36.0.0",
@@ -33,11 +33,15 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "msi"
+        "nsis"
       ],
       "artifactName": "FreeInk-${version}-${arch}.${ext}",
       "icon": "../assets/app.ico"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "huythedev",
+      "repo": "freeink"
     },
     "directories": {
       "output": "dist"
@@ -48,14 +52,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "include": "build/installer.nsh"
-    },
-    "msi": {
-      "upgradeCode": "{2F05CC52-4794-5BA8-886B-0C615A724D1D}",
-      "oneClick": false,
-      "perMachine": true,
-      "runAfterFinish": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
     },
     "fileAssociations": [
       {

@@ -1,6 +1,6 @@
 # Publishing FreeInk
 
-Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installers that move older Windows users to it. The [workflow](../.github/workflows/rust-release.yml) publishes all eight files together.
+Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installer that moves older Windows users to it. The [workflow](../.github/workflows/rust-release.yml) publishes all seven files together.
 
 ## Prepare the release
 
@@ -15,13 +15,13 @@ Open **Run workflow**, select the branch and enter the version without a leading
 
 - Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
 - Two Windows jobs test native self-update and the native installer.
-- The installers for old Electron users come from the last release, unchanged. The app inside them then updates itself. After changing anything in [legacy-electron](../legacy-electron/), enable **bridge**: this rebuilds them and tests the released 1.0.1 EXE updater and an MSI upgrade from 1.0.1.
+- The installer for old Electron users comes from the last release, unchanged. The app inside it then updates itself. After changing anything in [legacy-electron](../legacy-electron/), enable **bridge**: this rebuilds it and tests the released 1.0.1 with its own Update button.
 - Inspect the `update-test-pictures-*` artifacts if a job fails.
-- The final job checks all eight files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
+- The final job checks all seven files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
 
 ## Required files
 
-Replace `V` with the version number, without `v`. `B` is the version whose release last had **bridge** enabled. Name that MSI in the release notes.
+Replace `V` with the version number, without `v`. `B` is the version whose release last had **bridge** enabled.
 
 | File | Used by |
 | --- | --- |
@@ -32,9 +32,8 @@ Replace `V` with the version number, without `v`. `B` is the version whose relea
 | `FreeInk-B-x64.exe` | Installed Electron EXE users migrating through Updates |
 | `FreeInk-B-x64.exe.blockmap` | Electron installer updates |
 | `latest.yml` | Electron updater metadata |
-| `FreeInk-B-x64.msi` | Existing MSI installations |
 
-Only one EXE may have `rust-windows` in its name, because installed apps replace themselves with it. Keep the Windows app ID `org.freeink.prototype`, the MSI upgrade code in `legacy-electron/package.json` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break upgrades or hide old notebooks. The native updater also considers prereleases with matching assets.
+Only one EXE may have `rust-windows` in its name, because installed apps replace themselves with it. Keep the Windows app ID `org.freeink.prototype` and the Electron storage origin `127.0.0.1:17873` stable. Changing them can break updates or hide old notebooks. The native updater also considers prereleases with matching assets.
 
 ## After publishing
 

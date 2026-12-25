@@ -1,12 +1,11 @@
 /** Update an old installation the way its user does, and check that every note arrives.
  *
  *   node freeink-rs/scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
- *   node freeink-rs/scripts/test-update.mjs msi <old.msi> <new.msi>
  *   node freeink-rs/scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
  *   node freeink-rs/scripts/test-update.mjs setup <setup.exe of the native app>
  *   node freeink-rs/scripts/test-update.mjs bridge <native program>      (any system, only the move)
  *
- * "windows", "msi" and "setup" install programs and write to the profile: use a disposable computer.
+ * "windows" and "setup" install programs and write to the profile: use a disposable computer.
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -175,19 +174,6 @@ async function windows([oldSetup,feed]){
   server.close();
 }
 
-/** MSI installations cannot update themselves: their user installs the new MSI. */
-async function msi([older,newer]){
-  const install=file=>assert.equal(spawnSync('msiexec',['/i',path.resolve(file),'/qn','/norestart']).status,0,file);
-  const database=path.join(process.env.LOCALAPPDATA,'freeink','FreeInk','data','freeink.db');
-  const program=()=>powershell("Get-ChildItem $env:ProgramFiles,${env:ProgramFiles(x86)},$env:LOCALAPPDATA\\Programs -Recurse -Filter FreeInk.exe -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'resources' | Select-Object -First 1 -ExpandProperty FullName").stdout.trim();
-  install(older);
-  const old=spawn(program(),['--remote-debugging-port=9222'],{stdio:'ignore'}),notes=sampleNotes();
-  await fill(await connect(9222),notes);old.kill();await wait(3000);
-  install(newer);
-  spawn(program(),[],{detached:true,stdio:'ignore'}).unref();
-  await checkArrived(database,notes);picture('9-msi');
-}
-
 /** The native app finds, downloads and installs a newer one by itself. Its test build asks port 8124. */
 async function native([older,newer]){
   const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -298,5 +284,5 @@ async function bridge([program]){
   }finally{app.kill();fs.rmSync(place,{recursive:true,force:true});spawnSync('pkill',['-f',home])}
 }
 
-await {windows,msi,native,setup,bridge}[mode](args);
+await {windows,native,setup,bridge}[mode](args);
 console.log(`${mode}: passed`);process.exit(0);

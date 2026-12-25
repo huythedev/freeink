@@ -18,7 +18,7 @@ Good to know: FreeInk 1.10.0 and older show texts in the usual font. Highlights 
 | New on Windows 10/11 x64 | Install `FreeInk-1.13.0-setup.exe`. |
 | Windows, without installing | Open `FreeInk-1.13.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
-| Old Windows MSI installation | Close FreeInk and install `FreeInk-1.4.0-x64.msi`. It then updates itself. |
+| FreeInk 1.0.1 or older from an MSI | [Back up your notes](https://huythedev.com/freeink/upgrade.html#manual), install `FreeInk-1.13.0-setup.exe` and open your backup. |
 | Apple silicon Mac | Back up any old notes, install `FreeInk-1.13.0-rust-macos-arm64.pkg` and open your backup. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |

@@ -1,6 +1,6 @@
 'use strict';
 /** Validates a manual release version and updates package.json before packaging.
- * The GitHub workflow commits the version only after tests and both installers build.
+ * The GitHub workflow commits the version only after tests and the installer builds.
  */
 const fs = require('node:fs');
 const path = require('node:path');

@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
       bridge:
-        description: 'Also rebuild and test the installers for old Electron users (after changing them)'
+        description: 'Also rebuild and test the installer for old Electron users (after changing them)'
         type: boolean
         default: false
 
@@ -195,8 +195,6 @@ jobs:
         working-directory: legacy-electron
     env:
       RELEASE_VERSION: ${{ inputs.version }}
-      FREEINK_RELEASE_VERSION: ${{ inputs.version }}
-      FREEINK_GITHUB_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -222,7 +220,6 @@ jobs:
           if-no-files-found: error
           path: |
             legacy-electron/dist/*.exe
-            legacy-electron/dist/*.msi
             legacy-electron/dist/*.blockmap
             legacy-electron/dist/latest.yml
 
@@ -235,7 +232,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ${{ fromJSON(inputs.bridge && '["electron", "msi", "native", "setup"]' || '["native", "setup"]') }}
+        from: ${{ fromJSON(inputs.bridge && '["electron", "native", "setup"]' || '["native", "setup"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -253,14 +250,6 @@ jobs:
         run: |
           gh release download v1.0.1 --pattern 'FreeInk-1.0.1-x64.exe' --dir old
           node freeink-rs/scripts/test-update.mjs windows old/FreeInk-1.0.1-x64.exe artifacts
-      - name: Install the new MSI over the released one
-        if: matrix.from == 'msi'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.0.1 --pattern 'FreeInk-1.0.1-x64.msi' --dir old
-          node freeink-rs/scripts/test-update.mjs msi old/FreeInk-1.0.1-x64.msi artifacts/FreeInk-*-x64.msi
       - name: Let the native app update itself
         if: matrix.from == 'native'
         shell: bash
@@ -290,13 +279,13 @@ jobs:
           pattern: release-*
           path: artifacts
           merge-multiple: true
-      - name: Take the installers for old Electron users from the last release
+      - name: Take the installer for old Electron users from the last release
         if: ${{ !inputs.bridge }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download --pattern latest.yml --pattern '*-x64.msi' --dir artifacts
+          gh release download --pattern latest.yml --dir artifacts
           setup=$(tr -d '\r' < artifacts/latest.yml | sed -n 's/^path: //p')
           gh release download --pattern "$setup" --pattern "$setup.blockmap" --dir artifacts
       - name: Check that every file is there
@@ -308,7 +297,7 @@ jobs:
           cd artifacts
           tr -d '\r' < latest.yml > yml
           OLD=$(sed -n 's/^version: //p' yml)
-          for file in "FreeInk-$OLD-x64.exe" "FreeInk-$OLD-x64.exe.blockmap" "FreeInk-$OLD-x64.msi" \
+          for file in "FreeInk-$OLD-x64.exe" "FreeInk-$OLD-x64.exe.blockmap" \
             "FreeInk-$VERSION-setup.exe" "FreeInk-$VERSION-rust-windows-x64.exe" "FreeInk-$VERSION-rust-macos-arm64.pkg" "FreeInk-$VERSION-rust-macos-arm64.zip"; do
             test -s "$file" || { echo "::error::Missing $file"; exit 1; }
           done
