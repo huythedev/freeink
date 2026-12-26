@@ -166,6 +166,9 @@ impl FreeInkApp {
 
     /// Write every unsaved note, including ones whose earlier save failed.
     pub fn save_pending(&mut self) {
+        if self.unsaved.iter().any(|id| self.is_writing(id)) {
+            self.finish_writing();
+        }
         let mut error = self.keep_word().err().map(|e| e.to_string());
         let links = self.linked_files.iter();
         let changed: Vec<_> = links.filter(|(_, l)| l.dirty).map(|(id, _)| id).collect();
@@ -198,6 +201,8 @@ impl FreeInkApp {
             match result {
                 Ok(()) => {
                     self.unsaved.remove(id);
+                    let word = note.word.is_some().then(|| id.to_string());
+                    self.cloud.saved(word);
                 }
                 Err(e) => error = Some(e),
             }
@@ -218,6 +223,7 @@ impl FreeInkApp {
         }
         self.commit_text_edit();
         self.save_pending();
+        self.finish_writing();
     }
 
     /// Insert a note at the top, open it and save it.
@@ -399,6 +405,13 @@ impl FreeInkApp {
                 return; // or it would come back at the next start
             }
         }
+        self.cloud.saved(None);
+        self.forget_note(idx);
+        self.show_toast(self.t("Note deleted"), None, None);
+    }
+
+    /// Takes a note out of the list that is not in the library any more.
+    pub(super) fn forget_note(&mut self, idx: usize) {
         if let Some(id) = self.notes.remove(idx).id {
             self.linked_files.remove(&id);
             self.unsaved.remove(&id);
@@ -406,12 +419,10 @@ impl FreeInkApp {
         if idx != self.current_note_idx {
             // Another note stays open where it was.
             self.current_note_idx -= usize::from(idx < self.current_note_idx);
-            self.show_toast(self.t("Note deleted"), None, None);
             return;
         }
         self.activate_note(0);
         self.persist_current_note();
-        self.show_toast(self.t("Note deleted"), None, None);
     }
 
     /// Save before the window closes. If that fails, ask before anything is lost.

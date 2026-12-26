@@ -428,6 +428,7 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
     }
 
     crate::ui::backup::draw_backup(app, ctx);
+    crate::ui::cloud::draw_cloud(app, ctx);
     crate::ui::help::draw_help(app, ctx);
     crate::ui::report::draw_report(app, ctx);
     crate::ui::print::draw_print(app, ctx);

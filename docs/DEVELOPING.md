@@ -48,6 +48,7 @@ Inside `freeink-app/src`:
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
 | `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
 | `print.rs`, `print_windows.rs`, `print_mac.rs` | Printing: the pages and the job, and the printers of each system. The print window is `ui/print.rs` |
+| `cloud.rs`, `state/cloud.rs`, `ui/cloud.rs` | [FreeInk Cloud](#freeink-cloud): the thread that talks to the server, what the app does with its answers, and the window |
 | `updater.rs`, `updater/` | Finding a new version; `download.rs` gets its file and refuses one without the checksum of the release, `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start. An app for all users of a Windows PC gets the installer instead, which asks for an administrator, and has no way back |
 | `file_type.rs`, `instance.rs` | `.freeink` files and the icon in Explorer, and one running app at a time |
 
@@ -99,6 +100,27 @@ Everything else is the same. Known limits:
 - Do not add the capability `unvirtualizedResources` to use one library for both: Microsoft gives it to few kinds of apps.
 
 [msix.ps1](../freeink-rs/installer/msix.ps1) makes the package from [AppxManifest.xml](../freeink-rs/installer/AppxManifest.xml) with the Windows SDK. To try it on a disposable Windows, run it with `-TestCertificate` as an administrator and open the package with `Add-AppxPackage`.
+
+## FreeInk Cloud
+
+**••• → FreeInk Cloud…** keeps the notes the same on several computers, through a [server](https://github.com/freeink-app/freeink-cloud) that everybody can run. It is off until somebody signs in. Until then nothing starts, nothing is sent and the library is not changed.
+
+The crates `freeink-sync` (encryption, merging) and `freeink-library` (what changed in `freeink.db`) come from the repository of the server, where [the design](https://github.com/freeink-app/freeink-cloud/blob/main/docs/DESIGN.md) is explained and most of the tests are. Here is only what belongs to the app:
+
+- Signing in adds tables and triggers to `freeink.db` that note what changed, so no place that saves has to know of the cloud. Signing out removes them. An older FreeInk opens such a library as before, and its changes are noted, too.
+- The account and its key are in `cloud/account.json` beside the library, because copies of the library go to other places.
+- A thread does all of the work with a connection of its own. Before it writes into a note, it asks the window with `Question`. The window saves first, and says no while somebody is drawing or typing there. Then it takes over what was written: the view, the selection and undo stay.
+- Changes are sent 30 seconds after the last one, or after 2 minutes of steady writing. A Word file waits until it is closed or for an hour, because it is sent as a whole.
+- Nothing waits for the server, except the end of the app: at most 10 seconds for the last changes.
+
+The tests with two computers need the server. Without it they do nothing:
+
+```sh
+cargo build --manifest-path <freeink-cloud>/Cargo.toml
+FREEINK_CLOUD=<freeink-cloud>/target/debug/freeink-cloud cargo test -p freeink-app -- cloud two_computers
+```
+
+After a larger change, also run `random_use_on_two_computers` with more seeds, as [above](#keep-it-tidy).
 
 ## Reports
 

@@ -6,6 +6,7 @@ use freeink_core::PageTemplate;
 use freeink_render::fontdb;
 
 pub mod backup;
+pub mod cloud;
 pub mod fonts;
 pub mod help;
 pub mod modals;

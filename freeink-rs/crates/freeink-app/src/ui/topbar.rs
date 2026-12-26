@@ -162,7 +162,12 @@ fn status(app: &mut FreeInkApp, ui: &mut egui::Ui, wide: bool) {
         .or(app.store.as_ref().err())
         .map(|e| tr_message(app.lang, e))
         .or_else(|| file.map(|(path, _)| path.display().to_string()))
-        .unwrap_or_else(|| app.t("Saved locally on this device"));
+        .unwrap_or_else(|| {
+            app.t(match app.cloud.is_up_to_date() {
+                true => "Saved on this device and in the cloud",
+                false => "Saved locally on this device",
+            })
+        });
     let label = if wide || status != "Saved" {
         format!("   {}", app.t(status))
     } else {
@@ -241,6 +246,10 @@ fn options_menu(app: &mut FreeInkApp, ui: &mut egui::Ui) {
         ui.separator();
         if app.word.is_none() {
             page_actions(app, ui);
+        }
+        if app.library_path().is_some() && ui.button("FreeInk Cloud…").clicked() {
+            app.open_cloud_dialog();
+            ui.memory_mut(|m| m.close_popup());
         }
         if ui.button(app.t("Help")).clicked() {
             app.show_help = true;

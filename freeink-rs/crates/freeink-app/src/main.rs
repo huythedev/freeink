@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod canvas;
+mod cloud;
 #[cfg(all(windows, not(debug_assertions)))]
 mod file_type;
 mod instance;
@@ -38,8 +39,12 @@ impl eframe::App for FreeInkApp {
     fn on_exit(&mut self) {
         self.save_settings();
         self.commit_text_edit();
+        let unsent = self.cloud.has_unsent();
         self.persist_current_note();
         self.finish_printing();
+        if unsent {
+            self.finish_cloud();
+        }
         if self.save_error.is_none() {
             self.updater.apply_on_exit();
         }
@@ -110,6 +115,7 @@ impl FreeInkApp {
         self.poll_printing();
         self.poll_updater(ctx);
         self.poll_report();
+        self.poll_cloud(ctx);
         if self.should_close_for_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;

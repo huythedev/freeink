@@ -79,6 +79,10 @@ freeink-render = { path = "crates/freeink-render" }
 freeink-io = { path = "crates/freeink-io" }
 freeink-word = { path = "crates/freeink-word" }
 
+# FreeInk Cloud. The protocol, the encryption and the merging are the same for all its clients.
+freeink-sync = { git = "https://github.com/freeink-app/freeink-cloud", rev = "374e754af5bb41dceb79305fea16f74cc7924690" }
+freeink-library = { git = "https://github.com/freeink-app/freeink-cloud", rev = "374e754af5bb41dceb79305fea16f74cc7924690" }
+
 # Full debug information took over 40 GB. Backtraces still name the lines of this app.
 [profile.dev]
 debug = "line-tables-only"

@@ -272,6 +272,7 @@ impl FreeInkApp {
 
     pub(super) fn back_up_to(&mut self, path: &Path) {
         self.save_pending();
+        self.finish_writing();
         // One damaged note must not stop the others from being backed up.
         let notes: Vec<Note> = (0..self.notes.len())
             .filter_map(|i| self.complete_note(i).ok())

@@ -18,6 +18,9 @@ use uuid::Uuid;
 
 mod backup;
 mod clipboard;
+mod cloud;
+#[cfg(test)]
+pub use cloud::tests as cloud_tests;
 mod export;
 mod files;
 mod first_notes;
@@ -204,6 +207,7 @@ pub struct FreeInkApp {
     /// When the oldest unsaved change was made.
     pub unsaved_since: Option<Instant>,
     pub backup: backup::Backup,
+    pub cloud: cloud::Cloud,
     pub report: report::Report,
     /// When `autosave` writes next.
     pub save_due: Option<Instant>,
@@ -290,6 +294,7 @@ impl FreeInkApp {
             || self.print_dialog.is_some()
             || self.asks_for_backs()
             || self.backup.dialog_open
+            || self.cloud.dialog_open
             || self.report.open
     }
 
@@ -357,6 +362,8 @@ impl FreeInkApp {
             .and_then(|cid| notes.iter().position(|n| n.id.as_deref() == Some(cid)))
             .unwrap_or(0);
 
+        let account = store.as_ref().ok().and_then(|st| st.path());
+        let account = account.and_then(|library| crate::cloud::Account::load(&library));
         let now = Instant::now();
         let default_color = PALETTE[0].to_string();
         let hsv = hex_to_hsv(&default_color, 0.0).unwrap_or(freeink_core::Hsv {
@@ -461,6 +468,7 @@ impl FreeInkApp {
             unsaved: HashSet::new(),
             unsaved_since: None,
             backup: backup::Backup::new(),
+            cloud: cloud::Cloud::new(account),
             report: Default::default(),
             save_due: None,
             save_error: None,

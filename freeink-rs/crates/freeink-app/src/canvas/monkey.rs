@@ -61,6 +61,22 @@ struct Monkey {
 }
 
 impl Monkey {
+    fn new(app: FreeInkApp, seed: u64) -> Self {
+        let ctx = egui::Context::default();
+        crate::ui::configure(&ctx, &app.resources);
+        Self {
+            app,
+            ctx,
+            frame: eframe::Frame::_new_kittest(),
+            random: Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)),
+            size: vec2(1420., 920.),
+            time: 0.,
+            down: false,
+            copied: Vec::new(),
+            log: Vec::new(),
+        }
+    }
+
     fn show(&mut self, events: Vec<Event>, modifiers: Modifiers) {
         self.time += 0.02;
         let input = RawInput {
@@ -404,6 +420,56 @@ impl Monkey {
         self.show(vec![], M::NONE);
     }
 
+    fn open_pdf(&mut self) {
+        let mut pages = vec![Page::new(PageTemplate::Dots); 3];
+        pages[1].items = self.app.current_page().items.clone();
+        let text = self.app.resources.text.get_mut();
+        let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default()).unwrap();
+        let path = std::env::temp_dir().join(format!("freeink-monkey-{}.pdf", new_id()));
+        std::fs::write(&path, pdf).unwrap();
+        self.app.import_path(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(self.app.current_page().pdf.is_some());
+    }
+
+    fn tell(&self, seed: u64) {
+        let from = self.log.len().saturating_sub(25);
+        eprintln!("Seed {seed}, step {}. The last ones:", self.log.len());
+        eprintln!("{}", self.log[from..].join("\n"));
+    }
+
+    /// Sends and gets all changes.
+    fn look(&mut self) {
+        self.app.commit_text_edit();
+        self.app.save_pending();
+        self.wait();
+        self.app.cloud.hurry();
+        self.show(vec![], Modifiers::NONE);
+        self.wait();
+        assert!(
+            !self.app.cloud.has_failed(),
+            "{:?}",
+            self.app.cloud.problems
+        );
+    }
+
+    fn wait(&mut self) {
+        while self.app.cloud.is_working() {
+            self.show(vec![], Modifiers::NONE);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Every note that went to the cloud.
+    fn all(&self) -> std::collections::BTreeMap<String, Value> {
+        let notes = 0..self.app.notes.len();
+        let notes = notes.map(|i| self.app.complete_note(i).unwrap());
+        let notes = notes.filter(|n| !n.title.starts_with("Welcome"));
+        notes
+            .map(|n| (n.id.clone().unwrap(), content(&n)))
+            .collect()
+    }
+
     /// The app ends without a warning, right after it saved.
     fn restart(&mut self) {
         self.log.push("restart".into());
@@ -416,14 +482,14 @@ impl Monkey {
             .text_edit
             .as_ref()
             .map(|t| t.text.trim().to_string());
+        self.app.cloud.crash();
         let store = std::mem::replace(&mut self.app.store, Err("gone".into()));
         self.app = FreeInkApp::with_store(store.map_err(freeink_io::IoError::Invalid), vec![]);
         self.ctx = egui::Context::default();
         crate::ui::configure(&self.ctx, &self.app.resources);
-        assert_eq!(
-            (&self.app.current_note().id, self.app.notes.len()),
-            (&open, count)
-        );
+        assert_eq!(self.app.current_note().id, open);
+        // Another computer may just have made or deleted one.
+        assert!(self.app.notes.len() == count || self.app.cloud.is_on());
         let mut texts = self.app.current_note().pages.iter().flat_map(|p| &p.items);
         if let Some(typed) = typed.filter(|t| !t.is_empty()) {
             let has = |it: &std::sync::Arc<Item>| matches!(&**it, Item::Text { text, .. } if text.trim() == typed);
@@ -456,10 +522,16 @@ impl Monkey {
         let shown = view.surface.dry.clone();
         let resources = &mut app.resources;
         view.surface.rebuild_dry(&page, resources, true);
-        let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 2;
+        // Many strokes are drawn in bands, where the edges of a few curves differ by a shade.
+        let shade = if page.items.len() < 12 { 2 } else { 80 };
+        let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > shade;
         let wrong = shown.data().iter().zip(view.surface.dry.data());
         let wrong = wrong.filter(differs).count();
         assert_eq!(wrong, 0, "bytes of the page picture are out of date");
+
+        // From here on, no other thread writes into the library.
+        self.wait();
+        let app = &mut self.app;
 
         // Undo and redo lead back to the same note.
         let now = content(app.current_note());
@@ -513,30 +585,9 @@ fn use_at_random(on_pdf: bool) {
     let seeds = std::env::var("FREEINK_MONKEY").unwrap_or("1-1".into());
     let (first, last) = seeds.split_once('-').expect("such as 1-100");
     for seed in first.parse::<u64>().unwrap()..=last.parse().unwrap() {
-        let ctx = egui::Context::default();
-        let app = app();
-        crate::ui::configure(&ctx, &app.resources);
-        let mut monkey = Monkey {
-            app,
-            ctx,
-            frame: eframe::Frame::_new_kittest(),
-            random: Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)),
-            size: vec2(1420., 920.),
-            time: 0.,
-            down: false,
-            copied: Vec::new(),
-            log: Vec::new(),
-        };
+        let mut monkey = Monkey::new(app(), seed);
         if on_pdf {
-            let mut pages = vec![Page::new(PageTemplate::Dots); 3];
-            pages[1].items = monkey.app.current_page().items.clone();
-            let text = monkey.app.resources.text.get_mut();
-            let pdf = freeink_io::create_vector_pdf(&pages, text, Default::default()).unwrap();
-            let path = std::env::temp_dir().join(format!("freeink-monkey-{}.pdf", new_id()));
-            std::fs::write(&path, pdf).unwrap();
-            monkey.app.import_path(&path);
-            std::fs::remove_file(&path).unwrap();
-            assert!(monkey.app.current_page().pdf.is_some());
+            monkey.open_pdf();
         }
         monkey.show(vec![], Modifiers::NONE);
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -548,9 +599,54 @@ fn use_at_random(on_pdf: bool) {
             }
         }));
         if let Err(problem) = done {
-            let from = monkey.log.len().saturating_sub(25);
-            eprintln!("Seed {seed}, step {}. The last ones:", monkey.log.len());
-            eprintln!("{}", monkey.log[from..].join("\n"));
+            monkey.tell(seed);
+            std::panic::resume_unwind(problem);
+        }
+    }
+}
+
+/// With a server between them, see `state/cloud/tests.rs`. They write while changes come and go.
+#[test]
+fn random_use_on_two_computers_ends_with_the_same_notes() {
+    let seeds = std::env::var("FREEINK_MONKEY").unwrap_or("1-2".into());
+    let (first, last) = seeds.split_once('-').expect("such as 1-100");
+    for seed in first.parse::<u64>().unwrap()..=last.parse().unwrap() {
+        let Some((_server, computers)) = crate::state::cloud_tests::two_computers() else {
+            return;
+        };
+        let folders = computers.each_ref().map(|c| c.folder.clone());
+        let mut n = 0;
+        let mut both = folders.map(|folder| {
+            n += 1;
+            Monkey::new(crate::state::cloud_tests::open(&folder), 2 * seed + n)
+        });
+        if seed % 2 == 0 {
+            both[0].open_pdf();
+        }
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            both.iter_mut()
+                .for_each(|m| m.show(vec![], Modifiers::NONE));
+            for step in 1..=200 {
+                for monkey in &mut both {
+                    monkey.step();
+                    if monkey.random.next(6) == 0 {
+                        monkey.log.push("look for changes".into());
+                        monkey.app.cloud.hurry();
+                    }
+                    if step % 50 == 0 {
+                        monkey.look();
+                        monkey.check();
+                    }
+                }
+            }
+            for round in 0..6 {
+                both[round % 2].look();
+            }
+            let [first, second] = both.each_ref().map(Monkey::all);
+            assert!(first == second, "both computers");
+        }));
+        if let Err(problem) = done {
+            both.iter().for_each(|monkey| monkey.tell(seed));
             std::panic::resume_unwind(problem);
         }
     }
