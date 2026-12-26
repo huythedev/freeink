@@ -40,7 +40,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "huythedev",
+      "owner": "freeink-app",
       "repo": "freeink"
     },
     "directories": {

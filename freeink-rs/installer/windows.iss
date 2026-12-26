@@ -10,8 +10,8 @@ AppId=org.freeink.native
 AppName=FreeInk
 AppVersion={#Version}
 AppPublisher=FreeInk
-AppPublisherURL=https://huythedev.com/freeink/
-AppSupportURL=https://github.com/huythedev/freeink/issues
+AppPublisherURL=https://freeink.huythedev.com/
+AppSupportURL=https://github.com/freeink-app/freeink/issues
 VersionInfoVersion={#Version}
 DefaultDirName={code:Folder}
 PrivilegesRequired=lowest
@@ -102,7 +102,7 @@ begin
   begin
     Answer := SuppressibleMsgBox(CustomMessage('OldNotes'), mbConfirmation, MB_YESNOCANCEL, IDCANCEL);
     if Answer = IDYES then
-      ShellExec('open', 'https://huythedev.com/freeink/upgrade.html?lang=' + ActiveLanguage, '', '', SW_SHOWNORMAL, ewNoWait, Code);
+      ShellExec('open', 'https://freeink.huythedev.com/upgrade.html?lang=' + ActiveLanguage, '', '', SW_SHOWNORMAL, ewNoWait, Code);
     Result := Answer = IDNO;
   end;
 end;

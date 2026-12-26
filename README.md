@@ -1,12 +1,12 @@
 # <img src="assets/app.svg" width="36" height="36" alt=""> FreeInk
 
-**Website: https://huythedev.com/freeink/**
+**Website: https://freeink.huythedev.com/**
 
 Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-source notebook for Windows and Mac. It saves your work locally and works offline without an account.
 
-**[Download FreeInk](https://huythedev.com/freeink/#download)** for Windows 10/11 x64 or a Mac with Apple silicon
+**[Download FreeInk](https://freeink.huythedev.com/#download)** for Windows 10/11 x64 or a Mac with Apple silicon
 
-[![A physics notebook in FreeInk with handwriting, highlighted text and a diagram](https://raw.githubusercontent.com/huythedev/freeink/gh-pages/assets/freeink-editor.png)](https://huythedev.com/freeink/features.html)
+[![A physics notebook in FreeInk with handwriting, highlighted text and a diagram](https://raw.githubusercontent.com/freeink-app/freeink/gh-pages/assets/freeink-editor.png)](https://freeink.huythedev.com/features.html)
 
 ## What it does
 
@@ -20,13 +20,13 @@ Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-sourc
 
 | | English | Tiếng Việt |
 | --- | --- | --- |
-| See it in motion | [Feature tour](https://huythedev.com/freeink/features.html?lang=en) | [Tính năng](https://huythedev.com/freeink/features.html?lang=vi) |
-| How to use it, all shortcuts | [User guide](https://huythedev.com/freeink/guide.html?lang=en) | [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi) |
-| How to update, also from an old version | [Update](https://huythedev.com/freeink/upgrade.html?lang=en) | [Cập nhật](https://huythedev.com/freeink/upgrade.html?lang=vi) |
-| What is new | [Changelog](https://huythedev.com/freeink/changelog.html?lang=en) | [Lịch sử phiên bản](https://huythedev.com/freeink/changelog.html?lang=vi) |
-| How fast it is, version by version | [Performance](https://huythedev.com/freeink/performance.html?lang=en) | [Hiệu năng](https://huythedev.com/freeink/performance.html?lang=vi) |
+| See it in motion | [Feature tour](https://freeink.huythedev.com/features.html?lang=en) | [Tính năng](https://freeink.huythedev.com/features.html?lang=vi) |
+| How to use it, all shortcuts | [User guide](https://freeink.huythedev.com/guide.html?lang=en) | [Hướng dẫn sử dụng](https://freeink.huythedev.com/guide.html?lang=vi) |
+| How to update, also from an old version | [Update](https://freeink.huythedev.com/upgrade.html?lang=en) | [Cập nhật](https://freeink.huythedev.com/upgrade.html?lang=vi) |
+| What is new | [Changelog](https://freeink.huythedev.com/changelog.html?lang=en) | [Lịch sử phiên bản](https://freeink.huythedev.com/changelog.html?lang=vi) |
+| How fast it is, version by version | [Performance](https://freeink.huythedev.com/performance.html?lang=en) | [Hiệu năng](https://freeink.huythedev.com/performance.html?lang=vi) |
 
-The downloads are [not signed yet](docs/CODE-SIGNING.md), so Windows or macOS may warn you at the first start. All files are also on [GitHub Releases](https://github.com/huythedev/freeink/releases/latest). Something is wrong? [Report it](https://huythedev.com/freeink/report.html), without an account.
+The downloads are [not signed yet](docs/CODE-SIGNING.md), so Windows or macOS may warn you at the first start. All files are also on [GitHub Releases](https://github.com/freeink-app/freeink/releases/latest). Something is wrong? [Report it](https://freeink.huythedev.com/report.html), without an account.
 
 ## Build from source
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::FreeInkApp;
 use crate::updater::CURRENT_VERSION;
 
-const ADDRESS: &str = "https://huythedev.com/freeink/api/report";
+const ADDRESS: &str = "https://freeink.huythedev.com/api/report";
 /// As much of `crash.log` as is sent: the last few crashes.
 const LOG_BYTES: u64 = 20_000;
 

@@ -85,7 +85,7 @@ pub fn draw_help(app: &mut FreeInkApp, ctx: &egui::Context) {
         Some(Help::Tour) => app.tour = Some(0),
         Some(Help::Page(page)) => {
             let lang = app.lang.code();
-            let url = format!("https://huythedev.com/freeink/{page}?lang={lang}");
+            let url = format!("https://freeink.huythedev.com/{page}?lang={lang}");
             if opener::open_browser(&url).is_err() {
                 app.show_toast(
                     app.tf("Open {page} in your browser", "page", url),

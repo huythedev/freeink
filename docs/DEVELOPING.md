@@ -1,6 +1,6 @@
 # FreeInk developer guide
 
-The Rust port became the main desktop app in **1.1.0**. The original port plan is [archived at the 1.1.1 tag](https://github.com/huythedev/freeink/blob/v1.1.1/docs/RUST-PORT-PLAN.md). This guide describes the shipping workspace.
+The Rust port became the main desktop app in **1.1.0**. The original port plan is [archived at the 1.1.1 tag](https://github.com/freeink-app/freeink/blob/v1.1.1/docs/RUST-PORT-PLAN.md). This guide describes the shipping workspace.
 
 ## Build and test
 
@@ -23,7 +23,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [legacy-electron](../legacy-electron/) | Moves the notes of the old Electron app to this one, so that its users can update |
 | [bench](../bench/) | [Measures released versions](PERFORMANCE-AUDIT.md#measurements) for the Performance page of the website |
 | [report-server](../report-server/) | Mails the [reports](#reports) from the app and the website to the maintainer |
-| [docs](.) | Everything written for contributors. The [user guide](https://huythedev.com/freeink/guide.html) is on the website only, whose source is the branch [gh-pages](https://github.com/huythedev/freeink/tree/gh-pages) |
+| [docs](.) | Everything written for contributors. The [user guide](https://freeink.huythedev.com/guide.html) is on the website only, whose source is the branch [gh-pages](https://github.com/freeink-app/freeink/tree/gh-pages) |
 | [assets](../assets/) | The logo. `app.icns` is `app.svg` with Mac corners (`rx="9"`) on 824 of 1024 dots; with other corners macOS puts it on a grey plate. `avatar.png`, made from `avatar.svg`, fills its whole square, for profiles on other sites |
 
 ## Where changes belong
@@ -102,7 +102,7 @@ Everything else is the same. Known limits:
 
 ## Reports
 
-**••• → Report a problem** in the app and the [report page](https://huythedev.com/freeink/report.html) send the same JSON to `huythedev.com/freeink/api/report`, a Cloudflare Worker. It checks the report, mails it and keeps nothing. `crash.log` goes along only if the user ticks it. Test the Worker with `node --test report-server/worker.test.mjs`.
+**••• → Report a problem** in the app and the [report page](https://freeink.huythedev.com/report.html) send the same JSON to `freeink.huythedev.com/api/report`, a Cloudflare Worker. It checks the report, mails it and keeps nothing. `crash.log` goes along only if the user ticks it. Test the Worker with `node --test report-server/worker.test.mjs`.
 
 To set it up once:
 
@@ -110,7 +110,7 @@ To set it up once:
 2. Under **Destination addresses**, add the address that gets the reports and open the link in the mail from Cloudflare. It can take a few minutes until mail to it is allowed.
 3. In `report-server/`, run `npx wrangler login`, `npx wrangler deploy` and `npx wrangler secret put REPORT_TO`, and type that address. It is a secret so that it is not in this repository.
 
-After a change, `npx wrangler deploy` is enough. Released apps keep sending to this address, so keep it working, and do not remove or rename a field. `npx wrangler tail` shows why a mail was not sent.
+After a change, `npx wrangler deploy` is enough. Released apps keep sending to this address, those up to 1.16.1 to `huythedev.com/freeink/api/report`, so keep both working, and do not remove or rename a field. `npx wrangler tail` shows why a mail was not sent.
 
 ## Electron compatibility
 
@@ -126,6 +126,6 @@ npm test
 
 Releases normally reuse the installers that were built from this folder before. See the **bridge** option in the [release checklist](GITHUB-RELEASES.md#test-and-publish). When nobody updates from the old app any more, delete the folder, its workflow, `state/old_notes.rs` and the bridge steps of the release.
 
-The [golden fixtures](../freeink-rs/fixtures/) capture how the old JavaScript editor drew and erased. They were recorded at the [1.2.0 tag](https://github.com/huythedev/freeink/tree/v1.2.0/legacy-electron/scripts). Do not change them to make a test pass.
+The [golden fixtures](../freeink-rs/fixtures/) capture how the old JavaScript editor drew and erased. They were recorded at the [1.2.0 tag](https://github.com/freeink-app/freeink/tree/v1.2.0/legacy-electron/scripts). Do not change them to make a test pass.
 
-[Performance checks](PERFORMANCE-AUDIT.md) · [Website](https://github.com/huythedev/freeink/tree/gh-pages)
+[Performance checks](PERFORMANCE-AUDIT.md) · [Website](https://github.com/freeink-app/freeink/tree/gh-pages)

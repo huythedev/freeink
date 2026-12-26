@@ -7,8 +7,8 @@ const path=require('node:path');
 const {createBridge}=require('./bridge');
 const ORIGIN='http://127.0.0.1:17873'; // Chromium keeps the notes of the old app under this address.
 const PAGES={'/bridge.html':'text/html','/bridge-page.js':'text/javascript','/assets/app.png':'image/png'};
-const OLD_APP='https://github.com/huythedev/freeink/releases/tag/v1.0.1';
-const WEBSITE='https://huythedev.com/freeink/';
+const OLD_APP='https://github.com/freeink-app/freeink/releases/tag/v1.0.1';
+const WEBSITE='https://freeink.huythedev.com/';
 const nativeName=process.platform==='win32'?'FreeInk.exe':'FreeInk';
 const bridge=createBridge({
   bundled:path.join(app.isPackaged?process.resourcesPath:__dirname,'native',nativeName),

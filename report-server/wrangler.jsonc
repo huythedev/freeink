@@ -4,7 +4,11 @@
 	"main": "worker.js",
 	"compatibility_date": "2026-12-01",
 	// Beside the website, so that its form needs no permission for another address.
-	"routes": [{ "pattern": "huythedev.com/freeink/api/report", "zone_name": "huythedev.com" }],
+	"routes": [
+		{ "pattern": "freeink.huythedev.com/api/report", "zone_name": "huythedev.com" },
+		// Apps up to 1.16.1 send their reports here.
+		{ "pattern": "huythedev.com/freeink/api/report", "zone_name": "huythedev.com" }
+	],
 	"workers_dev": false,
 	"send_email": [{ "name": "EMAIL" }],
 	"vars": { "FROM": "freeink@huythedev.com" },

@@ -1,6 +1,6 @@
 # Publishing FreeInk
 
-Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workflows/rust-release.yml) for the native app and the installer that moves older Windows users to it. The [workflow](../.github/workflows/rust-release.yml) publishes all seven files together.
+Use [Publish FreeInk Release](https://github.com/freeink-app/freeink/actions/workflows/rust-release.yml) for the native app and the installer that moves older Windows users to it. The [workflow](../.github/workflows/rust-release.yml) publishes all seven files together.
 
 ## Prepare the release
 
@@ -39,17 +39,21 @@ Only one EXE may have `rust-windows` in its name, because installed apps replace
 
 The summary of the workflow run shows [how much the app has grown](../freeink-rs/scripts/size-report.sh): lines of code, libraries and the size of the Windows program. It warns when one of them grew by more than 10%. Then look for code or libraries that could go, or explain the growth in the commit.
 
-Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both native downloads. A release is finished when these three are done, too:
+Check [Latest](https://github.com/freeink-app/freeink/releases/latest) and both native downloads. A release is finished when these three are done, too:
 
 1. [Measure it](PERFORMANCE-AUDIT.md#measurements), about 5 minutes. Every version goes onto the Performance page, also one that got slower.
-2. Follow the [website checklist](https://github.com/huythedev/freeink/blob/gh-pages/README.md#after-a-release): the changelog with the main numbers, the texts of the Performance page, the user guide and the download fallbacks, in English and Vietnamese.
+2. Follow the [website checklist](https://github.com/freeink-app/freeink/blob/gh-pages/README.md#after-a-release): the changelog with the main numbers, the texts of the Performance page, the user guide and the download fallbacks, in English and Vietnamese.
 3. Bring the documents here up to date. The README has no version numbers: it links to the website, which is the only place for the user guide.
 
 If a published version needs a fix, release a higher version.
 
+## The old address
+
+Until 1.16.1, the repository was `huythedev/freeink` and the website `huythedev.com/freeink/`. Apps up to that version know only these addresses, and update because GitHub leads from the old repository to this one. **Never create a repository `huythedev/freeink` again:** that ends the redirect, and those apps would never find another update. Keep the redirect of the website, too: they open their help through it.
+
 ## Microsoft Store
 
-GitHub is the fast channel, the Microsoft Store the stable one. [Microsoft Store](https://github.com/huythedev/freeink/actions/workflows/microsoft-store.yml) is a workflow of its own, started by hand. It never builds the app: it takes the EXE of a published release, checks its digest and puts it into an MSIX package. So the Store gets exactly the program that people have used. The files on GitHub do not change, and the package is not one of them.
+GitHub is the fast channel, the Microsoft Store the stable one. [Microsoft Store](https://github.com/freeink-app/freeink/actions/workflows/microsoft-store.yml) is a workflow of its own, started by hand. It never builds the app: it takes the EXE of a published release, checks its digest and puts it into an MSIX package. So the Store gets exactly the program that people have used. The files on GitHub do not change, and the package is not one of them.
 
 ### Send a version
 
@@ -77,7 +81,7 @@ Only the owner of the project can do this, because it needs their identity.
 4. Run the workflow without **submit** and download the package. **The first submission is made by hand**, because Microsoft’s tool can only update an app that is already in the Store:
 
    - **Pricing and availability:** free, all markets.
-   - **Properties:** category Productivity, privacy policy `https://huythedev.com/freeink/privacy.html`, website `https://huythedev.com/freeink/`, support `https://huythedev.com/freeink/report.html`.
+   - **Properties:** category Productivity, privacy policy `https://freeink.huythedev.com/privacy.html`, website `https://freeink.huythedev.com/`, support `https://freeink.huythedev.com/report.html`.
    - **Age ratings:** answer the questions. The app has no chat, purchases, ads or location. It can send a message to its developer.
    - **Packages:** the `.msix`, for desktop only.
    - **Store listings:** English and Vietnamese, each with a description and at least one screenshot (1366 × 768 or larger) of the present version. Say what it does, without the names of other apps. Add this sentence: “Uninstalling FreeInk keeps your notes in the folder FreeInk Notes of your user account.”

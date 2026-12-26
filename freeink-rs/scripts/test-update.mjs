@@ -180,7 +180,9 @@ const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 async function release(ending,file){
   const version='99.0.0',name=`FreeInk-${version}${ending}`,state={downloaded:false};
   state.server=await serve(8124,(req,res)=>{
-    if(req.url.startsWith('/repos/')){
+    // GitHub answers so when a repository has a new owner. The app must follow.
+    if(req.url.startsWith('/repos/'))res.writeHead(301,{Location:'http://127.0.0.1:8124'+req.url.replace(/^\/repos\/[^/]+\/[^/]+/,'/repositories/1')}).end();
+    else if(req.url.startsWith('/repositories/')){
       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify([{tag_name:'v'+version,assets:[{name,browser_download_url:'http://127.0.0.1:8124/file',size:fs.statSync(file).size,digest:'sha256:'+sha(file)}]}]));
     }else{console.log('Served',name);res.writeHead(200,{'Content-Length':fs.statSync(file).size});fs.createReadStream(file).pipe(res).on('finish',()=>state.downloaded=true)}
   });

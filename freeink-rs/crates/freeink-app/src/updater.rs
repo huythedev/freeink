@@ -20,7 +20,7 @@ pub use store::page as store_page;
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// With this argument the app only shows that this computer can run it.
 pub const CHECK: &str = "--check";
-pub const GITHUB_REPO: &str = "huythedev/freeink";
+pub const GITHUB_REPO: &str = "freeink-app/freeink";
 /// Set only by the update test, which serves its own release.
 const GITHUB_API: &str = match option_env!("FREEINK_TEST_UPDATE_API") {
     Some(url) => url,

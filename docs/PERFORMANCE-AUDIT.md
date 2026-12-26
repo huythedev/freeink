@@ -1,10 +1,10 @@
 # Performance and reliability checks
 
-This document covers the native FreeInk app. The [Electron audit](https://github.com/huythedev/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
+This document covers the native FreeInk app. The [Electron audit](https://github.com/freeink-app/freeink/blob/v1.1.1/PERFORMANCE-AUDIT.md) records earlier canvas, worker and IndexedDB changes. Its V8 benchmark numbers apply only to that implementation.
 
 ## Measurements
 
-The [Performance page](https://huythedev.com/freeink/performance.html) compares released versions from 0.2.0 on. Its numbers live in one file, [`performance.json` on `gh-pages`](https://github.com/huythedev/freeink/blob/gh-pages/performance.json), with every single result. Do not copy them into other documents.
+The [Performance page](https://freeink.huythedev.com/performance.html) compares released versions from 0.2.0 on. Its numbers live in one file, [`performance.json` on `gh-pages`](https://github.com/freeink-app/freeink/blob/gh-pages/performance.json), with every single result. Do not copy them into other documents.
 
 To measure a release, on a Mac with Apple silicon, Rust, Node 22 and the GitHub CLI:
 
@@ -23,7 +23,7 @@ It takes the versions from their tags and leaves this checkout and your own note
 | [live.rs](../bench/live.rs) | Scrolls and writes in the real window and counts its frames. |
 | [web.mjs](../bench/web.mjs) | Does the same in the Electron versions, with real mouse, wheel and key events. |
 
-When a change breaks `native.rs`, put the new way behind `@since` and keep the old versions working. How the times of the two kinds compare, and what they leave out, is under [How it was measured](https://huythedev.com/freeink/performance.html#method).
+When a change breaks `native.rs`, put the new way behind `@since` and keep the old versions working. How the times of the two kinds compare, and what they leave out, is under [How it was measured](https://freeink.huythedev.com/performance.html#method).
 
 ## Native behavior to preserve
 
@@ -68,4 +68,4 @@ Record the app version, OS, display scaling, pen model, page count and zoom. Use
 3. Type into a note and switch notes immediately. Close and reopen the app. Verify the edit, then check that local autosave and an explicit save to a linked file have the expected results.
 4. Mark a point on a rotated PDF page. Export, reopen and compare the ink position with the original. Print a range containing portrait and landscape pages, cancel, then start another job.
 
-Attach repeatable steps and anonymized test files to a [bug report](https://github.com/huythedev/freeink/issues). Record actual measurements separately from expected behavior.
+Attach repeatable steps and anonymized test files to a [bug report](https://github.com/freeink-app/freeink/issues). Record actual measurements separately from expected behavior.
