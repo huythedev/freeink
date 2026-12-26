@@ -5,9 +5,10 @@ Use [Publish FreeInk Release](https://github.com/freeink-app/freeink/actions/wor
 ## Prepare the release
 
 1. Choose the next version by [Semantic Versioning](https://semver.org): raise the last number for fixes only (`1.2.1`), the middle one for new features (`1.3.0`), and the first one when notes, files or updates of older versions stop working (`2.0.0`). Check both Git tags and GitHub Releases. Never reuse a version, even if its release has been removed.
-2. Update `[workspace.package]` in [Cargo.toml](../freeink-rs/Cargo.toml) and its lockfile. Keep the workflow’s version default in sync. The workflow stamps its build checkout only.
+2. Update `[workspace.package]` in [Cargo.toml](../freeink-rs/Cargo.toml) and its lockfile. Keep the workflow’s version default in sync. The workflow builds only this version, with exactly the libraries of the lockfile.
 3. Update [RELEASE-NOTES.md](RELEASE-NOTES.md) in English and Vietnamese. Include changes since the previous release, update instructions, file names and known limitations. This file becomes the GitHub release body.
-4. Run the [developer checks](DEVELOPING.md#build-and-test) and review [signing status](CODE-SIGNING.md). Commit the release changes to the branch you intend to publish.
+4. Run `cargo audit` in `freeink-rs` and look at every library with a known hole. The actions in the [workflows](../.github/workflows/) are pinned to a commit, so that nobody else can change them. Move them to newer ones from time to time.
+5. Run the [developer checks](DEVELOPING.md#build-and-test) and review [signing status](CODE-SIGNING.md). Commit the release changes to the branch you intend to publish.
 
 ## Test and publish
 

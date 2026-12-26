@@ -48,7 +48,7 @@ Inside `freeink-app/src`:
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
 | `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
 | `print.rs`, `print_windows.rs`, `print_mac.rs` | Printing: the pages and the job, and the printers of each system. The print window is `ui/print.rs` |
-| `updater.rs`, `updater/` | Finding and downloading a new version; `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start. An app for all users of a Windows PC gets the installer instead, which asks for an administrator, and has no way back |
+| `updater.rs`, `updater/` | Finding a new version; `download.rs` gets its file and refuses one without the checksum of the release, `install.rs` puts it in place, and `rollback.rs` brings the old one back when it cannot start. An app for all users of a Windows PC gets the installer instead, which asks for an administrator, and has no way back |
 | `file_type.rs`, `instance.rs` | `.freeink` files and the icon in Explorer, and one running app at a time |
 
 ## Keep it tidy

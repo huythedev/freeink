@@ -38,11 +38,12 @@ jobs:
       run:
         working-directory: freeink-rs
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: freeink-rs
           # Every branch and the release read the cache of main.
@@ -62,31 +63,31 @@ jobs:
       # Linux is the fastest of the three, so this makes no run longer.
       - name: Lint
         if: runner.os == 'Linux'
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Run Golden Gate + unit + pixel tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
         env:
           FREEINK_KEEP_PRINT: ${{ runner.temp }}/print.pdf
       - name: Upload what Windows printed
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: printed-pages
           path: ${{ runner.temp }}/print*.pdf
           retention-days: 7
       - name: Build release binary (Windows & macOS)
         if: runner.os == 'Windows' || runner.os == 'macOS'
-        run: cargo build --release -p freeink-app
+        run: cargo build --locked --release -p freeink-app
       - name: Upload Windows artifact
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreeInk-Rust-Windows-x64
           path: freeink-rs/target/release/freeink-app.exe
           retention-days: 7
       - name: Upload macOS artifact
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: FreeInk-Rust-macOS
           path: freeink-rs/target/release/freeink-app
@@ -96,18 +97,20 @@ jobs:
     name: Printing on Windows 11
     runs-on: windows-11-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: freeink-rs
           # Every branch and the release read the cache of main.
           shared-key: build
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build -p freeink-app
+      - run: cargo build --locked -p freeink-app
         working-directory: freeink-rs
       - run: powershell -File freeink-rs/scripts/test-print.ps1 freeink-rs/target/debug/freeink-app.exe print-window
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: print-window

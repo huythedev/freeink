@@ -1,15 +1,14 @@
 //! Finds new versions among the GitHub releases, downloads them and puts them in place.
 
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod download;
 mod install;
 mod rollback;
 mod store;
@@ -92,7 +91,8 @@ pub struct UpdateOffer {
     pub asset_name: String,
     pub download_url: String,
     pub size: u64,
-    pub digest: Option<String>,
+    /// Empty if the release has none.
+    pub digest: String,
 }
 
 /// The newest release with a file for this system, except `failed`, which did not work here.
@@ -115,12 +115,8 @@ pub fn pick_best_release(
         asset_name: asset.name.clone(),
         download_url: asset.browser_download_url.clone(),
         size: asset.size,
-        digest: asset.digest.clone(),
+        digest: asset.digest.clone().unwrap_or_default(),
     })
-}
-
-fn download_folder(version: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("freeink-update-{version}"))
 }
 
 #[derive(Debug, Clone)]
@@ -188,8 +184,9 @@ pub struct UpdaterController {
     pub for_everybody: bool,
     /// The Microsoft Store updates this app. Here it only tells that there is a new version.
     pub from_store: bool,
-    /// The running installer, and the stage to go back to if it changes nothing.
-    setup: Option<(Child, UpdateStage)>,
+    /// The running installer, its file, which nobody may change until an administrator has agreed,
+    /// and the stage to go back to if it changes nothing.
+    setup: Option<(Child, File, UpdateStage)>,
     rx: Option<Receiver<WorkerEvent>>,
 }
 
@@ -274,73 +271,13 @@ impl UpdaterController {
         let for_everybody = self.for_everybody;
         thread::spawn(move || {
             let result = (|| -> Result<PathBuf, String> {
-                let dir = download_folder(&offer.version);
-                fs::create_dir_all(&dir)
-                    .map_err(|e| format!("Failed to create temp folder: {e}"))?;
-                let dest = dir.join(&offer.asset_name);
-                let user_agent = format!("FreeInk/{CURRENT_VERSION}");
-                // No limit on the whole download: that would never finish on a slow line.
-                let agent = ureq::AgentBuilder::new()
-                    .timeout_connect(Duration::from_secs(20))
-                    .timeout_read(Duration::from_secs(60))
-                    .build();
-                let resp = agent
-                    .get(&offer.download_url)
-                    .set("User-Agent", &user_agent)
-                    .call()
-                    .map_err(|e| format!("Download failed: {e}"))?;
-                let total = resp
-                    .header("Content-Length")
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .filter(|&n| n > 0)
-                    .unwrap_or(offer.size);
-                let mut reader = resp.into_reader();
-                let mut out =
-                    File::create(&dest).map_err(|e| format!("Failed to create temp file: {e}"))?;
-                let mut buf = [0u8; 65536];
-                let mut hash = Sha256::new();
-                let mut downloaded: u64 = 0;
-                let mut last_pct: u8 = 0;
-                loop {
-                    let n = reader
-                        .read(&mut buf)
-                        .map_err(|e| format!("Read error during download: {e}"))?;
-                    if n == 0 {
-                        break;
-                    }
-                    out.write_all(&buf[..n])
-                        .map_err(|e| format!("Write error during download: {e}"))?;
-                    hash.update(&buf[..n]);
-                    downloaded += n as u64;
-                    if let Some(raw_pct) = downloaded.saturating_mul(100).checked_div(total) {
-                        let pct = raw_pct.min(100) as u8;
-                        if pct != last_pct {
-                            last_pct = pct;
-                            let _ = tx.send(WorkerEvent::DownloadProgress(pct));
-                        }
-                    }
-                }
-                out.flush()
-                    .map_err(|e| format!("Failed to flush downloaded file: {e}"))?;
-                if downloaded == 0 {
-                    return Err("Downloaded file is empty".into());
-                }
-                if offer.size > 0 && downloaded != offer.size {
-                    return Err("The download is incomplete".into());
-                }
-                let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-                if offer
-                    .digest
-                    .as_ref()
-                    .is_some_and(|d| *d != format!("sha256:{hash}"))
-                {
-                    return Err("The download does not match the release".into());
-                }
-                drop(out); // Windows does not run a file that is open for writing
+                let percent = |percent| drop(tx.send(WorkerEvent::DownloadProgress(percent)));
+                let file = download::download(&offer, percent)?;
+                let _checked = download::check(&file, &offer.digest)?;
                 if for_everybody {
-                    return Ok(dest);
+                    return Ok(file);
                 }
-                install::prepare(&dest)
+                install::prepare(&file)
             })();
             let _ = tx.send(WorkerEvent::DownloadDone(result));
         });
@@ -358,7 +295,7 @@ impl UpdaterController {
             }
         }
 
-        if let Some((setup, ready)) = &mut self.setup {
+        if let Some((setup, _, ready)) = &mut self.setup {
             // One that works closes this app before it ends.
             if !matches!(setup.try_wait(), Ok(None)) {
                 self.stage = ready.clone();
@@ -454,10 +391,18 @@ impl UpdaterController {
             return Err("No downloaded update ready to install".into());
         };
         if self.for_everybody {
+            let file = match download::check(new, &offer.digest) {
+                Ok(file) => file,
+                Err(problem) => {
+                    // The next click downloads it again.
+                    self.stage = UpdateStage::Error(problem.clone());
+                    return Err(problem);
+                }
+            };
             let setup = install::run_setup(new)
                 .map_err(|e| format!("Failed to launch update helper: {e}"))?;
             let ready = std::mem::replace(&mut self.stage, UpdateStage::Installing);
-            self.setup = Some((setup, ready));
+            self.setup = Some((setup, file, ready));
             return Ok(ApplyOutcome::Asking);
         }
         // A Mac asks for the password of an administrator when that is needed.
@@ -484,7 +429,7 @@ impl UpdaterController {
             installed,
             new,
             away: &rollback::previous(installed),
-            temp: &download_folder(&offer.version),
+            temp: &download::folder(&offer.version),
             pid: std::process::id(),
             relaunch,
         })
@@ -494,6 +439,7 @@ impl UpdaterController {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn parses_valid_and_invalid_semver() {
@@ -588,17 +534,26 @@ mod tests {
     fn a_refused_installer_can_be_started_again() {
         let mut updater = UpdaterController::new();
         updater.for_everybody = true;
-        updater.stage = UpdateStage::ReadyToInstall {
+        // The tests themselves, which do not know these arguments and end at once.
+        let new = std::env::current_exe().unwrap();
+        let ready = |digest| UpdateStage::ReadyToInstall {
             offer: UpdateOffer {
                 version: "9.9.9".into(),
                 asset_name: String::new(),
                 download_url: String::new(),
                 size: 0,
-                digest: None,
+                digest,
             },
-            // The tests themselves, which do not know these arguments and end at once.
-            new: std::env::current_exe().unwrap(),
+            new: new.clone(),
         };
+        // A file that changed after the download does not run.
+        updater.stage = ready("sha256:00".into());
+        assert!(updater.apply_and_restart().is_err());
+        assert!(matches!(updater.stage, UpdateStage::Error(_)));
+
+        let hash = Sha256::digest(std::fs::read(&new).unwrap());
+        let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        updater.stage = ready(format!("sha256:{hash}"));
         // Closing the app does not ask.
         updater.apply_on_exit();
         assert!(matches!(updater.stage, UpdateStage::ReadyToInstall { .. }));

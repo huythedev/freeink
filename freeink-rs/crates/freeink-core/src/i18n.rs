@@ -519,6 +519,10 @@ pub fn tr(lang: Language, key: &str) -> String {
             "Không thể lưu các thay đổi mới nhất. Vẫn đóng và mất chúng?"
         }
         "The download is incomplete" => "Tệp tải về chưa đầy đủ",
+        "Cannot read the download" => "Không đọc được tệp tải về",
+        "The release has no checksum, so nothing was installed" => {
+            "Bản phát hành thiếu mã kiểm tra nên chưa được cài"
+        }
         "The download does not match the release" => "Tệp tải về không khớp với bản phát hành",
         "Update failed" => "Cập nhật thất bại",
         other => other,

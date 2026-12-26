@@ -50,15 +50,17 @@ jobs:
       run:
         working-directory: freeink-rs
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: freeink-rs
           # Compiled by rust-ci.yml on main.
           shared-key: build
           save-if: false
-      - name: Validate and stamp workspace version
+      - name: Check the version
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
@@ -68,26 +70,28 @@ jobs:
             echo "::error::Version must be stable SemVer (e.g. 1.0.1)"
             exit 1
           fi
-          perl -0777 -pi -e 's/(\[workspace\.package\][^\[]*?version\s*=\s*")[^"]+(")/${1}$ENV{VERSION}${2}/s' Cargo.toml
-          grep -q "^version = \"${VERSION}\"" Cargo.toml
+          if ! grep -q "^version = \"${VERSION}\"" Cargo.toml; then
+            echo "::error::Cargo.toml has another version. Raise it there and in Cargo.lock first"
+            exit 1
+          fi
       - name: Test workspace
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
       - name: Build an older app for the update test
         if: runner.os == 'Windows'
         shell: bash
         env:
           FREEINK_TEST_UPDATE_API: http://127.0.0.1:8124
         run: |
-          cargo build --release -p freeink-app
+          cargo build --locked --release -p freeink-app
           mkdir -p test-app && cp target/release/freeink-app.exe test-app/FreeInk-older.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: runner.os == 'Windows'
         with:
           name: update-test-app
           path: freeink-rs/test-app/*
           retention-days: 7
       - name: Build release binary
-        run: cargo build --release -p freeink-app
+        run: cargo build --locked --release -p freeink-app
       - name: Package Windows standalone EXE
         if: runner.os == 'Windows'
         shell: pwsh
@@ -104,7 +108,7 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$env:VERSION" "/DProgram=$PWD\target\release\freeink-app.exe" installer\windows.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: runner.os == 'Windows'
         with:
           name: release-windows-setup
@@ -179,7 +183,7 @@ jobs:
           ln -s /Applications disk/Applications
           # hdiutil makes the disk too small by itself. Empty space takes none in the file.
           hdiutil create -volname FreeInk -srcfolder disk -size 200m -format ULMO "dist/FreeInk-${VERSION}-rust-macos-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ matrix.label }}
           path: |
@@ -198,13 +202,13 @@ jobs:
     env:
       RELEASE_VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: legacy-electron/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-windows-x64
           path: legacy-electron/native
@@ -216,7 +220,7 @@ jobs:
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-bridge
           if-no-files-found: error
@@ -236,11 +240,11 @@ jobs:
       matrix:
         from: ${{ fromJSON(inputs.bridge && '["electron", "native", "setup", "store"]' || '["native", "setup", "store"]') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           merge-multiple: true
@@ -264,7 +268,7 @@ jobs:
         if: matrix.from == 'store'
         shell: bash
         run: node freeink-rs/scripts/test-update.mjs store artifacts/FreeInk-older.exe artifacts/FreeInk-*-rust-windows-x64.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: update-test-pictures-${{ matrix.from }}
@@ -279,8 +283,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: release-*
           path: artifacts

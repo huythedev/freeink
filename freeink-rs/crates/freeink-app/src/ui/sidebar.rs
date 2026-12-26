@@ -405,7 +405,7 @@ mod tests {
                     asset_name: String::new(),
                     download_url: String::new(),
                     size: 12_000_000,
-                    digest: None,
+                    digest: String::new(),
                 };
                 let half = UpdateStage::Downloading {
                     offer: offer.clone(),

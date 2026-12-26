@@ -105,7 +105,8 @@ impl FreeInkApp {
                         self.show_toast(self.t("Update ready to install"), reveal, None);
                     }
                     Err(e) => {
-                        self.show_toast(format!("{}: {e}", self.t("Update failed")), None, None);
+                        let text = tr_message(self.lang, &format!("Update failed: {e}"));
+                        self.show_toast(text, None, None);
                     }
                 }
             }
