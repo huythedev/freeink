@@ -30,6 +30,8 @@ Write the home page, the guide and the support page for people who know little a
 
 `privacy.html` must stay true: the Microsoft Store needs it. Change it, and its date, when the app or the site sends something new.
 
+The blurred Microsoft Store button on the home page (`.store-soon`) is not a link. When the app is in the Store, make it one and remove the blur and the badge.
+
 ## Performance
 
 `performance.json` holds every single result, and nothing else on the site repeats it: `performance.js` works out the middle values and draws all charts and tables of `performance.html` from it. To add a release, run this in a checkout of `main`. It takes about five minutes and opens the app a few times:

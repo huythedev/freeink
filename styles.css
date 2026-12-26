@@ -347,3 +347,9 @@ i.native, i.second { background: var(--native, #2b62ea); }
   .race.go .tiles i { animation-play-state: running; }
 }
 @keyframes race { to { clip-path: inset(0); } }
+
+/* Not in the Store yet: nothing to click, so it looks out of reach. */
+.store-soon { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 0 12px 0 18px; min-height: 48px; min-width: 260px; border: 1px dashed #ffffff80; border-radius: 12px; cursor: default; }
+.store-name { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; opacity: .6; filter: blur(1.3px); user-select: none; }
+.store-name svg { width: 19px; height: 19px; }
+.store-badge { padding: 4px 10px; border-radius: 7px; background: #fff; color: #1b2a4a; font-size: 12px; font-weight: 750; white-space: nowrap; }
