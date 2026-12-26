@@ -491,11 +491,15 @@ pub(crate) fn item_rect(
         let page = (pixmap.width(), pixmap.height());
         return stroke_rect(points, style.width, style.tool, scale, page);
     }
+    // A text is never drawn with smaller letters or a shorter line than this, see `TextEngine`.
+    let [least_size, least_width] = [4.2, 20.0].map(|pixels| pixels / f64::from(scale));
     let mut b = item_bounds(item, &|text, width, size, face| {
+        let (width, size) = (width.max(least_width), size.max(least_size));
         resources.map_or(0.0, |r| r.text.borrow_mut().height(text, width, size, face))
     });
     if let Item::Text { size, .. } = item {
-        b.w += size * 2.0; // a letter may be wider than its line
+        // A letter may be wider than its line.
+        b.w = b.w.max(least_width) + size.max(least_size) * 2.0;
     }
     DirtyRect::around(b, scale, pixmap)
 }

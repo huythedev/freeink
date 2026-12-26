@@ -468,6 +468,24 @@ fn a_part_drawn_again_looks_like_the_whole_page_drawn_again() {
     let items = [text, gone, line(InkTool::Highlighter, 210.0), arrow, far];
     page.items = items.map(std::sync::Arc::new).into();
     let mut resources = RenderResources::new();
+
+    // Letters that are drawn larger than they are, because they would be too small.
+    let mut tiny = page.items[0].clone();
+    if let Item::Text { text, w, size, .. } = std::sync::Arc::make_mut(&mut tiny) {
+        (*text, *w, *size) = ("tiny words\n".repeat(120), 30.0, 2.6);
+    }
+    let mut small = Page::new(PageTemplate::Ruled);
+    for scale in [0.3, 0.6, 1.0] {
+        let mut part = WetDrySurface::new(scale);
+        part.rebuild_dry(&small, &mut resources, true);
+        let empty = part.dry.clone();
+        small.items.push(tiny.clone());
+        part.update(&small, &mut resources, true, None);
+        small.items.pop();
+        part.update(&small, &mut resources, true, None);
+        assert!(part.dry.data() == empty.data(), "at {scale}");
+    }
+
     for scale in [0.9, 1.6] {
         let mut page = page.clone();
         let mut part = WetDrySurface::new(scale);
