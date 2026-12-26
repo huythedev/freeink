@@ -148,10 +148,15 @@ fn ink_looks_the_same_before_and_after_the_pen_lifts() {
                 ..StrokeStyle::default()
             };
             surface.paint_wet(points, style, "#f0a829", template);
-            let wet = surface.composite_rgba_patch(surface.full_rect());
+            let wet = surface.composite_rgba_patch(surface.full_rect(), |p| p);
             surface.commit_stroke(&item.clone().into(), template);
-            let dry = surface.composite_rgba_patch(surface.full_rect());
-            let diff = wet.iter().zip(&dry).map(|(a, b)| a.abs_diff(*b)).max();
+            let dry = surface.composite_rgba_patch(surface.full_rect(), |p| p);
+            let diff = wet
+                .as_flattened()
+                .iter()
+                .zip(dry.as_flattened())
+                .map(|(a, b)| a.abs_diff(*b))
+                .max();
             assert!(diff.unwrap() <= 2, "{tool:?} on {template:?}: {diff:?}");
         }
     }
@@ -244,9 +249,9 @@ fn a_big_picture_is_shrunk_smoothly() {
     let mut surface = WetDrySurface::new(1.0);
     let mut resources = freeink_render::RenderResources::new();
     surface.rebuild_dry(&page, &mut resources, false);
-    let rgba = surface.composite_rgba_patch(surface.full_rect());
+    let rgba = surface.composite_rgba_patch(surface.full_rect(), |p| p);
     for x in 102..268 {
-        let gray = rgba[(180 * 816 + x) * 4];
+        let gray = rgba[180 * 816 + x][0];
         assert!((120..=136).contains(&gray), "column {x}: {gray}");
     }
 }

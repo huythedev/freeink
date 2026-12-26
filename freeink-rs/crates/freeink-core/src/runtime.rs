@@ -1,5 +1,5 @@
 use crate::color::normalize_hex;
-use crate::hit::{ink_reach, line_gap, shape_line, stroke_line_gap};
+use crate::hit::{ink_gap, ink_reach};
 use crate::image_tools::BoxRect;
 use crate::model::{
     ErasureMask, Item, MaskPoint, Note, NoteFiles, Page, PageTemplate, PdfPage, ShapeKind,
@@ -143,35 +143,12 @@ pub fn erase_items<F>(
 where
     F: FnMut(&Item) -> BoxRect,
 {
-    let mut x = f64::INFINITY;
-    let mut y = f64::INFINITY;
-    let mut x2 = f64::NEG_INFINITY;
-    let mut y2 = f64::NEG_INFINITY;
-    for p in &mask.points {
-        if p.x.is_finite() && p.y.is_finite() {
-            x = x.min(p.x);
-            y = y.min(p.y);
-            x2 = x2.max(p.x);
-            y2 = y2.max(p.y);
-        }
-    }
-    let area = if x.is_finite() {
-        let w = if mask.width > 0.0 { mask.width } else { 3.0 };
-        let pad = w * 1.1 + 5.0;
-        BoxRect {
-            x: x - pad,
-            y: y - pad,
-            w: x2 - x + pad * 2.0,
-            h: y2 - y + pad * 2.0,
-        }
-    } else {
-        BoxRect {
-            x: 0.0,
-            y: 0.0,
-            w: 0.0,
-            h: 0.0,
-        }
-    };
+    let raw_pts: Vec<RawSample> = mask
+        .points
+        .iter()
+        .map(|p| RawSample::new(p.x, p.y, 0.5))
+        .collect();
+    let area = stroke_bounds(&raw_pts, mask.width, InkTool::Pen);
     let path: Vec<_> = mask.points.iter().map(|p| (p.x, p.y)).collect();
     let mut changed = false;
     let mut result = Vec::with_capacity(items.len());
@@ -189,11 +166,7 @@ where
         }
         // Not a frame around the place: it would collect the marks of everything inside it.
         let reach = mask.width * 0.5 + ink_reach(item) + 2.0;
-        let missed = match &**item {
-            Item::Stroke { points, .. } => stroke_line_gap(points, &path) > reach,
-            _ => shape_line(item).is_some_and(|ink| line_gap(&ink, &path) > reach),
-        };
-        if missed {
+        if ink_gap(item, &path).is_some_and(|gap| gap > reach) {
             result.push(item.clone());
             continue;
         }

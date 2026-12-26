@@ -456,18 +456,10 @@ impl Monkey {
         let shown = view.surface.dry.clone();
         let resources = &mut app.resources;
         view.surface.rebuild_dry(&page, resources, true);
-        // A curve cut at a band edge when 12+ strokes were drawn together differs by a shade.
-        let pairs = shown.data().iter().zip(view.surface.dry.data());
-        let off: Vec<_> = pairs
-            .map(|(a, b)| a.abs_diff(*b))
-            .filter(|d| *d > 2)
-            .collect();
-        assert!(
-            off.len() * 1000 < shown.data().len() && off.iter().all(|d| *d < 80),
-            "bytes of the page picture are out of date: {} (max {:?})",
-            off.len(),
-            off.iter().max()
-        );
+        let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 2;
+        let wrong = shown.data().iter().zip(view.surface.dry.data());
+        let wrong = wrong.filter(differs).count();
+        assert_eq!(wrong, 0, "bytes of the page picture are out of date");
 
         // Undo and redo lead back to the same note.
         let now = content(app.current_note());

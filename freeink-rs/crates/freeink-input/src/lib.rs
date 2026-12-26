@@ -284,23 +284,14 @@ impl LiveStrokeBuffer {
         points
     }
 
-    /// The stroke to keep, with no spare capacity.
+    /// The stroke to keep.
     pub fn finalize(self) -> Vec<RawSample> {
-        let mut pts = if self.ruler {
+        let points = if self.ruler {
             self.ruled()
-        } else if self.points.len() == self.points.capacity() {
+        } else {
             self.points
-        } else {
-            return self.points.iter().map(|s| s.rounded()).collect();
         };
-        for s in &mut pts {
-            *s = s.rounded();
-        }
-        if pts.len() == pts.capacity() {
-            pts
-        } else {
-            pts.into_boxed_slice().into_vec()
-        }
+        points.iter().map(|s| s.rounded()).collect()
     }
 }
 

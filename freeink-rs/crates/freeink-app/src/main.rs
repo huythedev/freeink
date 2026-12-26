@@ -69,19 +69,7 @@ impl FreeInkApp {
 
         let dialog_open = self.is_dialog_open();
         let wants_kb = typing(ctx);
-        if !dialog_open
-            && self.drawing.is_none()
-            && ctx.input(|i| {
-                i.events.iter().any(|e| {
-                    matches!(
-                        e,
-                        egui::Event::Key { pressed: true, .. }
-                            | egui::Event::Copy
-                            | egui::Event::Cut
-                    )
-                })
-            })
-        {
+        if !dialog_open && self.drawing.is_none() {
             // A copy: opening a file dialog here must not hold on to egui's input.
             self.shortcuts(&ctx.input(|i| i.clone()), wants_kb);
         }

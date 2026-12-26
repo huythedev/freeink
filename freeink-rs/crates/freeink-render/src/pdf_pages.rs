@@ -127,12 +127,10 @@ fn work(jobs: Receiver<Job>, done: Sender<Picture>, wake: Wake) {
     let mut opened: Option<Opened> = None;
     let mut waiting: Vec<Job> = Vec::new();
     loop {
+        // Every page asked for must come: `PdfPictures` does not ask twice.
         for job in jobs.try_iter() {
             waiting.retain(|j| !j.same_as(&job));
             waiting.push(job);
-        }
-        if waiting.len() > MAX_PICTURES {
-            waiting.drain(0..waiting.len() - MAX_PICTURES);
         }
         let Some(job) = waiting.pop().or_else(|| jobs.recv().ok()) else {
             return;
@@ -296,9 +294,10 @@ impl PdfPictures {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
-    fn late_pictures_from_before_a_zoom_are_ignored() {
+    fn every_page_comes_but_not_those_from_before_a_zoom() {
         let data = Arc::new(b"not a pdf".to_vec());
         let page = |page| PdfPage {
             file: "f".into(),
@@ -308,23 +307,33 @@ mod tests {
             data: Some(data.clone()),
         };
         let mut pdfs = PdfPictures {
-            wake: Some(Arc::new(|| {})),
+            // Slow, so that jobs pile up as in a fast scroll.
+            wake: Some(Arc::new(|| std::thread::sleep(Duration::from_millis(5)))),
             ..Default::default()
         };
         assert!(!pdfs.get(&page(0), 100, 100, false).1);
         assert!(!pdfs.get(&page(0), 200, 200, false).1);
         // Both jobs come back; only the newer one counts.
-        for _ in 0..500 {
-            pdfs.receive();
-            if pdfs.asked.is_empty() {
-                break;
+        let wait = |pdfs: &mut PdfPictures| {
+            for _ in 0..500 {
+                pdfs.receive();
+                if pdfs.asked.is_empty() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+            panic!("{} pages never come", pdfs.asked.len());
+        };
+        wait(&mut pdfs);
+        std::thread::sleep(Duration::from_millis(50));
         pdfs.receive();
         assert_eq!((pdfs.ready.len(), pdfs.ready[0].0.w), (1, 200));
         assert!(pdfs.get(&page(0), 200, 200, false).1);
+
+        for i in 0..3 * MAX_PICTURES as u32 {
+            pdfs.get(&page(i), 100, 100, false);
+        }
+        wait(&mut pdfs);
 
         // Memory stays bounded, whatever the zoom.
         for i in 0..10 {

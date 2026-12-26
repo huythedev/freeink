@@ -50,11 +50,9 @@ impl PageView {
 
     pub fn upload(&mut self, ctx: &egui::Context, rect: DirtyRect) {
         // Paper is opaque, so nothing has to be multiplied.
-        let pixels = self
-            .surface
-            .composite_rgba_patch_pixels(rect, |[r, g, b, a]| {
-                egui::Color32::from_rgba_premultiplied(r, g, b, a)
-            });
+        let pixels = self.surface.composite_rgba_patch(rect, |[r, g, b, a]| {
+            egui::Color32::from_rgba_premultiplied(r, g, b, a)
+        });
         let img = egui::ColorImage {
             size: [rect.w as usize, rect.h as usize],
             pixels,

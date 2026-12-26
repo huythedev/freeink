@@ -1,7 +1,7 @@
 use crate::image_tools::BoxRect;
 use crate::model::{Item, Page, ShapeKind};
 use crate::runtime::{stroke_bounds, translate_erasures};
-use freeink_ink::{InkTool, RawSample};
+use freeink_ink::InkTool;
 use std::sync::Arc;
 
 #[inline]
@@ -176,125 +176,51 @@ pub(crate) fn ink_reach(item: &Item) -> f64 {
     }
 }
 
+/// Distance from the middle of the ink of a stroke or shape to a line of connected points.
+pub(crate) fn ink_gap(item: &Item, line: &[(f64, f64)]) -> Option<f64> {
+    Some(match item {
+        Item::Stroke { points, .. } => line_gap(points, |p| (p.x, p.y), line),
+        _ => line_gap(&shape_line(item)?, |p| *p, line),
+    })
+}
+
 /// Distance from the edge of the ink of a stroke or shape, 0 on the ink.
 pub fn ink_distance(item: &Item, x: f64, y: f64) -> Option<f64> {
-    let gap = match item {
-        Item::Stroke { points, .. } => {
-            if points.is_empty() {
-                f64::INFINITY
-            } else if points.len() == 1 {
-                let (dx, dy) = (x - points[0].x, y - points[0].y);
-                (dx * dx + dy * dy).sqrt()
-            } else {
-                let mut min_sq = f64::INFINITY;
-                let mut min_d = f64::INFINITY;
-                for win in points.windows(2) {
-                    let (a, b) = (win[0], win[1]);
-                    if x < a.x.min(b.x) - min_d
-                        || x > a.x.max(b.x) + min_d
-                        || y < a.y.min(b.y) - min_d
-                        || y > a.y.max(b.y) + min_d
-                    {
-                        continue;
-                    }
-                    let d_sq = point_segment_distance_sq(x, y, a.x, a.y, b.x, b.y);
-                    if d_sq < min_sq {
-                        min_sq = d_sq;
-                        min_d = d_sq.sqrt();
-                    }
-                }
-                min_d
-            }
-        }
-        _ => line_gap(&shape_line(item)?, &[(x, y)]),
-    };
-    Some((gap - ink_reach(item)).max(0.0))
+    Some((ink_gap(item, &[(x, y)])? - ink_reach(item)).max(0.0))
 }
 
-#[inline]
-fn segment_pair_gap(
-    a: (f64, f64),
-    b: (f64, f64),
-    c: (f64, f64),
-    d: (f64, f64),
-    gap: &mut f64,
-    gap_sq: &mut f64,
-) -> bool {
-    if a.0.min(b.0) - c.0.max(d.0) > *gap
-        || c.0.min(d.0) - a.0.max(b.0) > *gap
-        || a.1.min(b.1) - c.1.max(d.1) > *gap
-        || c.1.min(d.1) - a.1.max(b.1) > *gap
-    {
-        return false;
-    }
-    let side = |u: (f64, f64), v: (f64, f64), p: (f64, f64)| {
-        (v.0 - u.0) * (p.1 - u.1) - (v.1 - u.1) * (p.0 - u.0)
-    };
-    if side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0 {
-        *gap = 0.0;
-        *gap_sq = 0.0;
-        return true;
-    }
-    let best_sq = point_segment_distance_sq(a.0, a.1, c.0, c.1, d.0, d.1)
-        .min(point_segment_distance_sq(b.0, b.1, c.0, c.1, d.0, d.1))
-        .min(point_segment_distance_sq(c.0, c.1, a.0, a.1, b.0, b.1))
-        .min(point_segment_distance_sq(d.0, d.1, a.0, a.1, b.0, b.1));
-    if best_sq < *gap_sq {
-        *gap_sq = best_sq;
-        *gap = best_sq.sqrt();
-    }
-    false
-}
-
-/// Shortest distance between two lines of connected points, 0 where they cross.
-pub(crate) fn line_gap(one: &[(f64, f64)], two: &[(f64, f64)]) -> f64 {
-    if one.is_empty() || two.is_empty() {
-        return f64::INFINITY;
-    }
-    let mut gap = f64::INFINITY;
-    let mut gap_sq = f64::INFINITY;
-    let one_seg_count = if one.len() == 1 { 1 } else { one.len() - 1 };
-    let two_seg_count = if two.len() == 1 { 1 } else { two.len() - 1 };
-    for i in 0..one_seg_count {
-        let a = one[i];
-        let b = if one.len() == 1 { a } else { one[i + 1] };
-        for j in 0..two_seg_count {
-            let c = two[j];
-            let d = if two.len() == 1 { c } else { two[j + 1] };
-            if segment_pair_gap(a, b, c, d, &mut gap, &mut gap_sq) {
-                return 0.0;
-            }
-        }
-    }
-    gap
-}
-
-/// Shortest distance between a stroke's points and a polyline, without allocating.
-pub(crate) fn stroke_line_gap(points: &[RawSample], two: &[(f64, f64)]) -> f64 {
-    if points.is_empty() || two.is_empty() {
-        return f64::INFINITY;
-    }
-    let mut gap = f64::INFINITY;
-    let mut gap_sq = f64::INFINITY;
-    let one_seg_count = if points.len() == 1 {
-        1
-    } else {
-        points.len() - 1
-    };
-    let two_seg_count = if two.len() == 1 { 1 } else { two.len() - 1 };
-    for i in 0..one_seg_count {
-        let a = (points[i].x, points[i].y);
-        let b = if points.len() == 1 {
-            a
+/// Shortest distance between two lines of connected points, 0 where they cross. A single point is
+/// a line, too.
+fn line_gap<P>(one: &[P], place: impl Fn(&P) -> (f64, f64), two: &[(f64, f64)]) -> f64 {
+    type P2 = (f64, f64);
+    let side = |a: P2, b: P2, p: P2| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+    let to = |p: P2, a: P2, b: P2| point_segment_distance_sq(p.0, p.1, a.0, a.1, b.0, b.1);
+    let parts = |points: usize| {
+        if points == 1 {
+            1
         } else {
-            (points[i + 1].x, points[i + 1].y)
-        };
-        for j in 0..two_seg_count {
-            let c = two[j];
-            let d = if two.len() == 1 { c } else { two[j + 1] };
-            if segment_pair_gap(a, b, c, d, &mut gap, &mut gap_sq) {
+            points.saturating_sub(1)
+        }
+    };
+    let mut gap = f64::INFINITY;
+    for i in 0..parts(one.len()) {
+        let (a, b) = (place(&one[i]), place(&one[(i + 1).min(one.len() - 1)]));
+        for j in 0..parts(two.len()) {
+            let (c, d) = (two[j], two[(j + 1).min(two.len() - 1)]);
+            let apart = |a: f64, b: f64, c: f64, d: f64| {
+                a.min(b) - c.max(d) > gap || c.min(d) - a.max(b) > gap
+            };
+            if apart(a.0, b.0, c.0, d.0) || apart(a.1, b.1, c.1, d.1) {
+                continue;
+            }
+            if side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0 {
                 return 0.0;
             }
+            let ends = to(a, c, d)
+                .min(to(b, c, d))
+                .min(to(c, a, b))
+                .min(to(d, a, b));
+            gap = gap.min(ends.sqrt());
         }
     }
     gap
@@ -523,9 +449,13 @@ mod tests {
         };
         assert!((ink_distance(&stroke, 50.0, 10.0).unwrap() - (10.0 - 4.4)).abs() < 1e-9);
         assert_eq!(
-            line_gap(&[(0.0, 0.0), (10.0, 10.0)], &[(0.0, 10.0), (10.0, 0.0)]),
+            line_gap(
+                &[(0.0, 0.0), (10.0, 10.0)],
+                |p| *p,
+                &[(0.0, 10.0), (10.0, 0.0)]
+            ),
             0.0
         );
-        assert!((line_gap(&[(0.0, 0.0)], &[(3.0, 4.0)]) - 5.0).abs() < 1e-9);
+        assert!((line_gap(&[(0.0, 0.0)], |p| *p, &[(3.0, 4.0)]) - 5.0).abs() < 1e-9);
     }
 }

@@ -339,143 +339,39 @@ impl WetDrySurface {
         }
     }
 
-    pub fn composite_rgba_patch(&self, rect: DirtyRect) -> Vec<u8> {
-        let mut out = Vec::with_capacity((rect.w * rect.h * 4) as usize);
-        let stride = self.dry.width() as usize;
-        // Without wet ink the paper is copied as it is: it is always opaque.
-        let wet = self.wet.as_ref().filter(|_| self.last_wet_dirty.is_some());
-        let Some(wet) = wet else {
-            let dry_data = self.dry.data();
-            for y in rect.y..(rect.y + rect.h) {
-                let start = (y as usize * stride + rect.x as usize) * 4;
-                out.extend_from_slice(&dry_data[start..start + rect.w as usize * 4]);
-            }
-            return out;
-        };
-        let dry_pixels = self.dry.pixels();
-        let wet_pixels = wet.pixels();
-        if self.wet_blend == BlendMode::Multiply {
-            for y in rect.y..(rect.y + rect.h) {
-                let start = y as usize * stride + rect.x as usize;
-                let row = start..start + rect.w as usize;
-                for (d, w) in dry_pixels[row.clone()].iter().zip(&wet_pixels[row]) {
-                    let wa = w.alpha();
-                    if wa == 0 {
-                        out.extend_from_slice(&[d.red(), d.green(), d.blue(), 255]);
-                        continue;
-                    }
-                    let inv = 255 - wa as u32;
-                    let mix = |d: u8, w: u8| {
-                        let (d, w) = (d as u32, w as u32);
-                        let ink = (w * d + 127) / 255;
-                        (ink + (d * inv + 127) / 255).min(255) as u8
-                    };
-                    out.extend_from_slice(&[
-                        mix(d.red(), w.red()),
-                        mix(d.green(), w.green()),
-                        mix(d.blue(), w.blue()),
-                        255,
-                    ]);
-                }
-            }
-        } else {
-            for y in rect.y..(rect.y + rect.h) {
-                let start = y as usize * stride + rect.x as usize;
-                let row = start..start + rect.w as usize;
-                for (d, w) in dry_pixels[row.clone()].iter().zip(&wet_pixels[row]) {
-                    let wa = w.alpha();
-                    if wa == 0 {
-                        out.extend_from_slice(&[d.red(), d.green(), d.blue(), 255]);
-                        continue;
-                    }
-                    if wa == 255 {
-                        out.extend_from_slice(&[w.red(), w.green(), w.blue(), 255]);
-                        continue;
-                    }
-                    let inv = 255 - wa as u32;
-                    let mix =
-                        |d: u8, w: u8| (w as u32 + (d as u32 * inv + 127) / 255).min(255) as u8;
-                    out.extend_from_slice(&[
-                        mix(d.red(), w.red()),
-                        mix(d.green(), w.green()),
-                        mix(d.blue(), w.blue()),
-                        255,
-                    ]);
-                }
-            }
-        }
-        out
-    }
-
-    /// Composite a dirty rectangle directly into caller-defined pixels, avoiding an intermediate byte buffer.
-    pub fn composite_rgba_patch_pixels<T>(
-        &self,
-        rect: DirtyRect,
-        map: impl Fn([u8; 4]) -> T,
-    ) -> Vec<T> {
+    /// The page with the wet ink on it, each pixel as `map` makes it from red, green, blue, alpha.
+    pub fn composite_rgba_patch<T>(&self, rect: DirtyRect, map: impl Fn([u8; 4]) -> T) -> Vec<T> {
         let mut out = Vec::with_capacity((rect.w * rect.h) as usize);
         let stride = self.dry.width() as usize;
+        let multiply = self.wet_blend == BlendMode::Multiply;
+        let (paper, _) = self.dry.data().as_chunks::<4>();
+        // Without wet ink the paper is copied as it is: it is always opaque.
         let wet = self.wet.as_ref().filter(|_| self.last_wet_dirty.is_some());
-        let Some(wet) = wet else {
-            let dry_data = self.dry.data();
-            for y in rect.y..(rect.y + rect.h) {
-                let start = (y as usize * stride + rect.x as usize) * 4;
-                let (chunks, _) = dry_data[start..start + rect.w as usize * 4].as_chunks::<4>();
-                out.extend(chunks.iter().copied().map(&map));
-            }
-            return out;
-        };
-        let dry_pixels = self.dry.pixels();
-        let wet_pixels = wet.pixels();
-        if self.wet_blend == BlendMode::Multiply {
-            for y in rect.y..(rect.y + rect.h) {
-                let start = y as usize * stride + rect.x as usize;
-                let row = start..start + rect.w as usize;
-                for (d, w) in dry_pixels[row.clone()].iter().zip(&wet_pixels[row]) {
-                    let wa = w.alpha();
-                    if wa == 0 {
-                        out.push(map([d.red(), d.green(), d.blue(), 255]));
-                        continue;
-                    }
-                    let inv = 255 - wa as u32;
-                    let mix = |d: u8, w: u8| {
-                        let (d, w) = (d as u32, w as u32);
-                        let ink = (w * d + 127) / 255;
-                        (ink + (d * inv + 127) / 255).min(255) as u8
-                    };
-                    out.push(map([
-                        mix(d.red(), w.red()),
-                        mix(d.green(), w.green()),
-                        mix(d.blue(), w.blue()),
-                        255,
-                    ]));
+        for y in rect.y..(rect.y + rect.h) {
+            let start = y as usize * stride + rect.x as usize;
+            let row = start..start + rect.w as usize;
+            let dry = paper[row.clone()].iter();
+            let Some(wet) = wet else {
+                out.extend(dry.map(|d| map(*d)));
+                continue;
+            };
+            out.extend(dry.zip(&wet.pixels()[row]).map(|(d, w)| {
+                if w.alpha() == 0 {
+                    return map(*d);
                 }
-            }
-        } else {
-            for y in rect.y..(rect.y + rect.h) {
-                let start = y as usize * stride + rect.x as usize;
-                let row = start..start + rect.w as usize;
-                for (d, w) in dry_pixels[row.clone()].iter().zip(&wet_pixels[row]) {
-                    let wa = w.alpha();
-                    if wa == 0 {
-                        out.push(map([d.red(), d.green(), d.blue(), 255]));
-                        continue;
-                    }
-                    if wa == 255 {
-                        out.push(map([w.red(), w.green(), w.blue(), 255]));
-                        continue;
-                    }
-                    let inv = 255 - wa as u32;
-                    let mix =
-                        |d: u8, w: u8| (w as u32 + (d as u32 * inv + 127) / 255).min(255) as u8;
-                    out.push(map([
-                        mix(d.red(), w.red()),
-                        mix(d.green(), w.green()),
-                        mix(d.blue(), w.blue()),
-                        255,
-                    ]));
-                }
-            }
+                let inv = 255 - w.alpha() as u32;
+                let mix = |d: u8, w: u8| {
+                    let (d, w) = (d as u32, w as u32);
+                    let ink = if multiply { (w * d + 127) / 255 } else { w };
+                    (ink + (d * inv + 127) / 255).min(255) as u8
+                };
+                map([
+                    mix(d[0], w.red()),
+                    mix(d[1], w.green()),
+                    mix(d[2], w.blue()),
+                    255,
+                ])
+            }));
         }
         out
     }
