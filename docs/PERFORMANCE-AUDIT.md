@@ -9,7 +9,7 @@ The [Performance page](https://freeink.huythedev.com/performance.html) compares 
 To measure a release, on a Mac with Apple silicon, Rust, Node 22 and the GitHub CLI:
 
 ```sh
-node bench/run.mjs <work folder> <checkout of gh-pages>/performance.json 1.16.2
+node bench/run.mjs <work folder> <checkout of gh-pages>/performance.json 1.16.3
 ```
 
 It takes the versions from their tags and leaves this checkout and your own notes alone. One version needs about 5 minutes and 3 GB in the work folder. Compare only results from the same computer. The first version takes longer, because it also gets 1.0.1, whose PDF reader checks the exported text.
@@ -39,7 +39,7 @@ When a change breaks `native.rs`, put the new way behind `@since` and keep the o
 | [Frames](../freeink-rs/crates/freeink-app/src/main.rs) | Only one frame waits for the screen. On a Mac this keeps 60 frames per second, and shows ink up to 16 ms sooner than two. | A longer queue, or a frame that takes longer than the screen needs |
 | [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |
 | [Ink and undo](../freeink-rs/crates/freeink-app/src/state/notes.rs) | Share unchanged items between history snapshots. Render the live gesture separately from finished content. | Strokes shifting on pen lift, or undo history copying every point on the page |
-| [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed pages in SQLite, one row for each. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages or writes during a stroke |
+| [Local saves](../freeink-rs/crates/freeink-io/src/storage.rs) | Store changed pages in SQLite, one row for each. Pages behind a new or deleted one only get a new number. The text of changed pages is made on all cores, 16 pages at a time. Schedule a save about a second after editing pauses, defer it during a stroke and retry failed saves. | Lost edits on note changes, false success messages, writes during a stroke, or the text of a whole notebook in memory |
 | [PDF](../freeink-rs/crates/freeink-io/src/pdf_import.rs) | Retain source pages for export and store PDF data separately from note JSON. | A rotated page exporting with misplaced ink, duplicate source data or flattened text |
 | [Printing](../freeink-rs/crates/freeink-app/src/print.rs) | A worker sends the pages, and another one asks the printers. A disconnected worker clears the active job. A Word file is laid out for the printer in a worker, too. | An interrupted Windows job permanently disabling Print |
 
