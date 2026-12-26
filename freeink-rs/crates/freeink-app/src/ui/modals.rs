@@ -2,6 +2,7 @@ use crate::state::{ExportTab, FreeInkApp, FreeInkScope, ImageScope, PdfScope};
 use crate::ui::{
     checkbox, choices, field, hint, motion, muted, paper_preview, primary, secondary, PAPERS,
 };
+use crate::updater::UpdateStage;
 use egui::{Color32, RichText};
 use freeink_core::tr;
 use freeink_render::{ExportBackground, ExportImageFormat};
@@ -504,9 +505,18 @@ pub fn draw_modals(app: &mut FreeInkApp, ctx: &egui::Context) {
                                     ui.set_max_width(size.size().x.min(width).ceil() + 1.);
                                     ui.add(egui::Label::new(text).wrap());
                                 });
-                                if toast.update && ui.button(app.t("Restart to update")).clicked() {
-                                    app.handle_update_click();
-                                    dismiss = app.should_close_for_update;
+                                if toast.update {
+                                    let in_store =
+                                        matches!(app.updater.stage, UpdateStage::InStore);
+                                    let text = if in_store {
+                                        "Open the Store to update"
+                                    } else {
+                                        "Restart to update"
+                                    };
+                                    if ui.button(app.t(text)).clicked() {
+                                        app.handle_update_click();
+                                        dismiss = in_store || app.should_close_for_update;
+                                    }
                                 }
                                 if let Some(path) = &toast.reveal_path {
                                     if ui.button(app.t("Show in folder")).clicked() {

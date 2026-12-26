@@ -12,8 +12,10 @@ use std::time::{Duration, Instant};
 
 mod install;
 mod rollback;
+mod store;
 
 pub use rollback::{begin, go_back, works, Start};
+pub use store::page as store_page;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// With this argument the app only shows that this computer can run it.
@@ -136,6 +138,8 @@ pub enum UpdateStage {
         new: PathBuf,
     },
     Installing,
+    /// The Microsoft Store has a new version, and installs it there.
+    InStore,
     Error(String),
 }
 
@@ -144,6 +148,7 @@ pub enum UpdaterNotification {
     Available { offer: UpdateOffer, quiet: bool },
     UpToDate { quiet: bool },
     Ready(UpdateOffer),
+    InStore,
     Error { message: String, quiet: bool },
 }
 
@@ -155,10 +160,15 @@ pub enum ApplyOutcome {
     OpenedExternally(PathBuf),
 }
 
+enum Found {
+    Release(UpdateOffer),
+    InStore,
+}
+
 enum WorkerEvent {
     CheckResult {
         quiet: bool,
-        result: Result<Option<UpdateOffer>, String>,
+        result: Result<Option<Found>, String>,
     },
     DownloadProgress(u8),
     DownloadDone(Result<PathBuf, String>),
@@ -168,7 +178,7 @@ pub struct UpdaterController {
     /// The folder of the notes, which also remembers versions that did not work.
     data: PathBuf,
     pub stage: UpdateStage,
-    /// `None` in development builds, which must not replace themselves, and from the Store.
+    /// `None` in development builds, which must not replace themselves.
     next_check: Option<Instant>,
     /// The user did not ask, so problems are not worth a message.
     quiet: bool,
@@ -176,7 +186,7 @@ pub struct UpdaterController {
     pub shown: bool,
     /// The app is there for everybody who uses this computer.
     pub for_everybody: bool,
-    /// The Microsoft Store updates this app, so nothing here does.
+    /// The Microsoft Store updates this app. Here it only tells that there is a new version.
     pub from_store: bool,
     /// The running installer, and the stage to go back to if it changes nothing.
     setup: Option<(Child, UpdateStage)>,
@@ -185,16 +195,14 @@ pub struct UpdaterController {
 
 impl UpdaterController {
     pub fn new() -> Self {
-        let from_store = freeink_io::from_store();
         Self {
             data: freeink_io::NotebookStore::default_dir().unwrap_or_default(),
             stage: UpdateStage::Idle,
-            next_check: (!cfg!(debug_assertions) && !from_store)
-                .then(|| Instant::now() + AUTO_CHECK_DELAY),
+            next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
             quiet: false,
             shown: false,
             for_everybody: install::for_everybody(),
-            from_store,
+            from_store: freeink_io::from_store(),
             setup: None,
             rx: None,
         }
@@ -213,7 +221,7 @@ impl UpdaterController {
     }
 
     pub fn start_check(&mut self, quiet: bool) {
-        if self.is_busy() || self.from_store {
+        if self.is_busy() {
             return;
         }
         self.quiet = quiet;
@@ -221,12 +229,19 @@ impl UpdaterController {
         self.stage = UpdateStage::Checking;
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        if self.from_store {
+            thread::spawn(move || {
+                let result = store::has_update().map(|new| new.then_some(Found::InStore));
+                let _ = tx.send(WorkerEvent::CheckResult { quiet, result });
+            });
+            return;
+        }
         let file = if self.for_everybody { SETUP_FILE } else { FILE };
         let failed = quiet.then(|| rollback::failed_version(&self.data));
         thread::spawn(move || {
             let url = format!("{GITHUB_API}/repos/{GITHUB_REPO}/releases?per_page=15");
             let user_agent = format!("FreeInk/{CURRENT_VERSION}");
-            let result = (|| -> Result<Option<UpdateOffer>, String> {
+            let result = (|| -> Result<Option<Found>, String> {
                 let resp = ureq::get(&url)
                     .set("User-Agent", &user_agent)
                     .set("Accept", "application/vnd.github+json")
@@ -241,7 +256,8 @@ impl UpdaterController {
                     CURRENT_VERSION,
                     file,
                     &failed.unwrap_or_default(),
-                ))
+                )
+                .map(Found::Release))
             })();
             let _ = tx.send(WorkerEvent::CheckResult { quiet, result });
         });
@@ -365,7 +381,12 @@ impl UpdaterController {
                 WorkerEvent::CheckResult { quiet, result } => {
                     self.rx = None;
                     match result {
-                        Ok(Some(offer)) => {
+                        Ok(Some(Found::InStore)) => {
+                            self.shown = true;
+                            self.stage = UpdateStage::InStore;
+                            notices.push(UpdaterNotification::InStore);
+                        }
+                        Ok(Some(Found::Release(offer))) => {
                             notices.push(UpdaterNotification::Available {
                                 offer: offer.clone(),
                                 quiet,
@@ -544,13 +565,23 @@ mod tests {
     }
 
     #[test]
-    fn an_app_from_the_store_never_updates_itself() {
+    fn an_app_from_the_store_only_tells_of_a_new_version() {
         let mut updater = UpdaterController::new();
         updater.from_store = true;
-        for quiet in [true, false] {
-            updater.start_check(quiet);
-            assert!(matches!(updater.stage, UpdateStage::Idle) && updater.rx.is_none());
-        }
+        let (tx, rx) = mpsc::channel();
+        updater.rx = Some(rx);
+        let result = Ok(Some(Found::InStore));
+        tx.send(WorkerEvent::CheckResult {
+            quiet: true,
+            result,
+        })
+        .unwrap();
+        let notices = updater.poll();
+        assert!(matches!(notices[..], [UpdaterNotification::InStore]));
+        assert!(matches!(updater.stage, UpdateStage::InStore) && updater.shown);
+        // Nothing is downloaded, and nothing is put in place.
+        assert!(!updater.is_busy() && updater.rx.is_none());
+        assert!(updater.apply_and_restart().is_err());
     }
 
     #[test]

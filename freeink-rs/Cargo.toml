@@ -40,6 +40,9 @@ sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 windows = { version = "0.58", features = [
+    "ApplicationModel",
+    "Foundation_Collections",
+    "Services_Store",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

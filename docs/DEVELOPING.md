@@ -87,7 +87,7 @@ The package holds the same EXE as the GitHub release. `freeink_io::from_store` a
 | --- | --- | --- |
 | Library | `%LOCALAPPDATA%\freeink\FreeInk\data` | `%USERPROFILE%\FreeInk Notes`. In AppData, Windows would put new files into a private folder and delete them with the app, but open old ones where they are, which tears SQLite’s files apart. [store.rs](../freeink-rs/crates/freeink-io/src/store.rs) |
 | First start | Takes over notes of the Electron app if its last version left them | Copies the library of an installed FreeInk, once. That library is only read. If it is open, the user is asked to close it |
-| Updates | `updater.rs` | The Store. The app never asks GitHub, and **Updates** opens the Store |
+| Updates | Downloads them from GitHub and replaces itself | [updater/store.rs](../freeink-rs/crates/freeink-app/src/updater/store.rs) asks the Store as often. If there is a new version, the button in the top bar appears and opens the page of FreeInk in the Store. The app never asks GitHub, which has new versions days before |
 | `.freeink` files | Entries in the registry at every start | The manifest. The app writes nothing to the registry |
 
 Everything else is the same. Known limits:

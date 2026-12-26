@@ -82,7 +82,7 @@ Only the owner of the project can do this, because it needs their identity.
    - **Packages:** the `.msix`, for desktop only.
    - **Store listings:** English and Vietnamese, each with a description and at least one screenshot (1366 × 768 or larger) of the present version. Say what it does, without the names of other apps. Add this sentence: “Uninstalling FreeInk keeps your notes in the folder FreeInk Notes of your user account.”
    - **Submission options:** the reason for `runFullTrust` is below.
-   - **Notes for certification:** “No account is needed. The app works offline. Notes are kept in %USERPROFILE%\FreeInk Notes, so that they stay after uninstalling. If FreeInk was installed from its website before, the first start copies its notes and does not change them. The app does not update itself when it comes from the Store.”
+   - **Notes for certification:** “No account is needed. The app works offline. Notes are kept in %USERPROFILE%\FreeInk Notes, so that they stay after uninstalling. If FreeInk was installed from its website before, the first start copies its notes and does not change them. From the Store, the app does not update itself: when the Store has a new version, a button opens its page there.”
 
    > FreeInk is a desktop program written in Rust. It needs runFullTrust to run as a Win32 app: it reads the pressure of drawing tablets, prints through the Windows print spooler, and opens and saves the files that the user chooses. It does not run as an administrator, install services or drivers, or change Windows settings.
 

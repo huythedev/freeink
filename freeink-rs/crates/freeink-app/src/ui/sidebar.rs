@@ -413,6 +413,7 @@ mod tests {
                     UpdateStage::Checking,
                     half,
                     ready,
+                    UpdateStage::InStore,
                     failed,
                     UpdateStage::Idle,
                 ] {

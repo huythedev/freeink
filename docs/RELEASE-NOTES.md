@@ -4,7 +4,7 @@
 
 ## Ready for the Microsoft Store
 
-- **The same FreeInk can now run from the Microsoft Store.** There it leaves updates to the Store, and it begins with a copy of the notes that you already have on the computer. It is not in the Store yet: [the website](https://huythedev.com/freeink/) will tell you when it is.
+- **The same FreeInk can now run from the Microsoft Store.** There it tells you when a new version is out and opens the Store to update, and it begins with a copy of the notes that you already have on the computer. It is not in the Store yet: [the website](https://huythedev.com/freeink/) will tell you when it is.
 - **What does FreeInk send over the internet?** The new [privacy page](https://huythedev.com/freeink/privacy.html) says it in plain words. In short: your notes stay on your computer.
 
 For you nothing changes. FreeInk from GitHub or the website still updates itself, and your notes stay where they are.
@@ -29,7 +29,7 @@ Your computer may warn you the first time: [this is what to click](https://huyth
 
 **Sẵn sàng cho Microsoft Store**
 
-- **Cùng một FreeInk giờ chạy được từ Microsoft Store.** Khi đó, Store lo việc cập nhật, và app bắt đầu với một bản sao của những ghi chú bạn đang có trên máy. FreeInk chưa có trên Store: khi nào có, trang web sẽ báo.
+- **Cùng một FreeInk giờ chạy được từ Microsoft Store.** Khi đó, app báo cho bạn khi có bản mới và mở Store để cập nhật. App bắt đầu với một bản sao của những ghi chú bạn đang có trên máy. FreeInk chưa có trên Store: khi nào có, trang web sẽ báo.
 - **FreeInk gửi gì qua mạng?** [Trang quyền riêng tư](https://huythedev.com/freeink/privacy.html?lang=vi) mới nói rõ bằng lời dễ hiểu. Tóm lại: ghi chú nằm trên máy của bạn.
 
 Với bạn thì không có gì thay đổi. FreeInk tải từ trang web hoặc GitHub vẫn tự cập nhật, và ghi chú vẫn ở chỗ cũ.

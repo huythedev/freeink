@@ -47,6 +47,17 @@ impl FreeInkApp {
                         toast.expires_at = Instant::now() + Duration::from_secs(15);
                     }
                 }
+                updater::UpdaterNotification::InStore => {
+                    self.show_toast(
+                        self.t("There is a new FreeInk in the Microsoft Store."),
+                        None,
+                        None,
+                    );
+                    if let Some(toast) = &mut self.toast {
+                        toast.update = true;
+                        toast.expires_at = Instant::now() + Duration::from_secs(15);
+                    }
+                }
                 updater::UpdaterNotification::Error { message, quiet } => {
                     if !quiet {
                         self.show_toast(
@@ -66,18 +77,16 @@ impl FreeInkApp {
     }
 
     pub fn handle_update_click(&mut self) {
-        if self.updater.from_store {
-            // The page of the Microsoft Store that looks for new versions and installs them.
-            if let Err(e) = opener::open("ms-windows-store://downloadsandupdates") {
-                self.show_toast(e.to_string(), None, None);
-            }
-            return;
-        }
         match &self.updater.stage {
             updater::UpdateStage::Idle
             | updater::UpdateStage::UpToDate
             | updater::UpdateStage::Error(_) => {
                 self.updater.start_check(false);
+            }
+            updater::UpdateStage::InStore => {
+                if let Err(e) = opener::open(updater::store_page()) {
+                    self.show_toast(e.to_string(), None, None);
+                }
             }
             updater::UpdateStage::ReadyToInstall { .. } => {
                 self.commit_text_edit();

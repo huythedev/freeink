@@ -46,6 +46,12 @@ fn look(stage: &UpdateStage, lang: Language) -> Option<Look> {
             done: Some(1.),
             works: true,
         },
+        UpdateStage::InStore => Look {
+            text: tr(lang, "Open the Store to update"),
+            tip: tr(lang, "There is a new FreeInk in the Microsoft Store."),
+            done: Some(1.),
+            works: true,
+        },
         UpdateStage::Installing => Look {
             text: tr(lang, "Installing…"),
             tip: version(CURRENT_VERSION),
@@ -68,7 +74,10 @@ fn look(stage: &UpdateStage, lang: Language) -> Option<Look> {
 /// Grows out of the bar when there is something to tell. `room` is what the title can spare.
 pub fn update_button(app: &mut FreeInkApp, ui: &mut Ui, room: f32) {
     let look = look(&app.updater.stage, app.lang).filter(|_| app.updater.shown);
-    let ready = matches!(app.updater.stage, UpdateStage::ReadyToInstall { .. });
+    let ready = matches!(
+        app.updater.stage,
+        UpdateStage::ReadyToInstall { .. } | UpdateStage::InStore
+    );
     let failed = matches!(app.updater.stage, UpdateStage::Error(_));
     let color = if ready {
         Color32::WHITE

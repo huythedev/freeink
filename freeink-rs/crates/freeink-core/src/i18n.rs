@@ -345,6 +345,8 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Installing…" => "Đang cài…",
         "Click to try again" => "Bấm để thử lại",
         "Check for updates" => "Kiểm tra cập nhật",
+        "There is a new FreeInk in the Microsoft Store." => "Microsoft Store đã có FreeInk bản mới.",
+        "Open the Store to update" => "Mở Store để cập nhật",
         "Restart to update" => "Khởi động lại để cập nhật",
         "You have the latest FreeInk version." => "Bạn đang dùng phiên bản FreeInk mới nhất.",
         "Update ready to install" => "Bản cập nhật đã sẵn sàng cài đặt",
