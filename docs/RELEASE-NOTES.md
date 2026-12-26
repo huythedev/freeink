@@ -4,7 +4,7 @@
 
 ## Long notebooks take less memory
 
-- **A long notebook opens faster and takes much less memory.** With 200 full pages of handwriting, FreeInk needs about 40% less memory for the ink. That helps most on a laptop with little memory.
+- **A long notebook opens faster and takes less memory.** With 200 full pages of handwriting, the ink needs about a quarter less memory: 60 MB on our test computer. That helps most on a laptop with little memory.
 - **Saving a `.freeink` file takes half the time**, and opening one is a quarter faster.
 
 Your handwriting looks exactly as before, and files from older versions open as they did.
@@ -29,7 +29,7 @@ Your computer may warn you the first time: [this is what to click](https://huyth
 
 **Sổ dài tốn ít bộ nhớ hơn**
 
-- **Sổ dài mở nhanh hơn và tốn ít bộ nhớ hơn hẳn.** Với 200 trang viết tay kín chữ, FreeInk cần ít hơn khoảng 40% bộ nhớ cho nét mực. Laptop ít RAM sẽ thấy rõ nhất.
+- **Sổ dài mở nhanh hơn và tốn ít bộ nhớ hơn.** Với 200 trang viết tay kín chữ, nét mực cần ít hơn khoảng một phần tư bộ nhớ: 60 MB trên máy thử của chúng tôi. Laptop ít RAM sẽ thấy rõ nhất.
 - **Lưu file `.freeink` chỉ mất một nửa thời gian**, còn mở file thì nhanh hơn khoảng một phần tư.
 
 Chữ viết của bạn trông y như trước, và file của các bản cũ vẫn mở bình thường.
