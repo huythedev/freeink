@@ -3,7 +3,9 @@ use crate::{store, IoError};
 use directories::{BaseDirs, ProjectDirs};
 use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
 use rayon::prelude::*;
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
+use rusqlite::{
+    params, Connection, OpenFlags, OptionalExtension, Row, Transaction, TransactionBehavior,
+};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -113,12 +115,17 @@ impl NotebookStore {
     }
 
     pub fn open_path(path: impl AsRef<Path>) -> Result<Self, IoError> {
+        Self::init(Self::connect(path)?)
+    }
+
+    /// For what works on the library beside its store.
+    pub fn connect(path: impl AsRef<Path>) -> Result<Connection, IoError> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         // A power cut must not take back what the app called saved. macOS needs the second one.
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.pragma_update(None, "fullfsync", true)?;
-        Self::init(conn)
+        Ok(conn)
     }
 
     pub fn open_in_memory() -> Result<Self, IoError> {
@@ -208,6 +215,11 @@ impl NotebookStore {
     /// Every note, closed: a library of handwriting is much larger than the note in use.
     /// One without a readable first page has no pages.
     pub fn list(&self) -> Result<LoadedLibrary, IoError> {
+        self.list_some(|_| true)
+    }
+
+    /// Those of them whose id is `wanted`.
+    pub fn list_some(&self, wanted: impl Fn(&str) -> bool) -> Result<LoadedLibrary, IoError> {
         let mut stmt = self
             .conn
             .prepare("SELECT id, json, linked_path FROM notes ORDER BY modified DESC")?;
@@ -224,6 +236,9 @@ impl NotebookStore {
                 skipped += 1;
                 continue;
             };
+            if !wanted(&id) {
+                continue;
+            }
             let Ok(mut note) = serde_json::from_str::<Note>(&json) else {
                 skipped += 1;
                 continue;
@@ -312,8 +327,7 @@ impl NotebookStore {
         note.closed = None;
         note.ensure_item_ids(|| Uuid::new_v4().to_string());
         if moved_out {
-            let pages = without_pdfs(&note.pages);
-            self.on_disk.borrow_mut().insert(id, pages);
+            self.now_on_disk(note);
         }
         Ok(true)
     }
@@ -383,7 +397,8 @@ impl NotebookStore {
             .id
             .as_deref()
             .ok_or_else(|| IoError::Invalid("Note is missing an id".into()))?;
-        let tx = self.conn.unchecked_transaction()?;
+        // It reads before it writes. If another connection wrote in between, it could only fail.
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         // Files are big, so each is written once, not at every save. One that changes gets a new id.
         let mut stale = self.file_ids(id)?;
         let stored = stale.clone();
@@ -448,9 +463,15 @@ impl NotebookStore {
         )?;
         self.write_row(note, linked_path)?;
         tx.commit()?;
-        let pages = without_pdfs(&note.pages);
-        self.on_disk.borrow_mut().insert(id.into(), pages);
+        self.now_on_disk(note);
         Ok(())
+    }
+
+    /// The library has this note as it is here. What is saved next is only what changes from now on.
+    pub fn now_on_disk(&self, note: &Note) {
+        let id = note.id.clone().unwrap_or_default();
+        let pages = without_pdfs(&note.pages);
+        self.on_disk.borrow_mut().insert(id, pages);
     }
 
     /// Everything about a note but its pages.
