@@ -24,7 +24,7 @@ CI checks Windows, macOS and Linux. Public native downloads target Windows x64 a
 | [bench](../bench/) | [Measures released versions](PERFORMANCE-AUDIT.md#measurements) for the Performance page of the website |
 | [report-server](../report-server/) | Mails the [reports](#reports) from the app and the website to the maintainer |
 | [docs](.) | Everything written for contributors. The [user guide](https://huythedev.com/freeink/guide.html) is on the website only, whose source is the branch [gh-pages](https://github.com/huythedev/freeink/tree/gh-pages) |
-| [assets](../assets/) | The logo. `app.icns` is `app.svg` with Mac corners (`rx="9"`) on 824 of 1024 dots; with other corners macOS puts it on a grey plate |
+| [assets](../assets/) | The logo. `app.icns` is `app.svg` with Mac corners (`rx="9"`) on 824 of 1024 dots; with other corners macOS puts it on a grey plate. `avatar.png`, made from `avatar.svg`, fills its whole square, for profiles on other sites |
 
 ## Where changes belong
 
