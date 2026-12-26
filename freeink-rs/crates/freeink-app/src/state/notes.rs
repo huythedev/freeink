@@ -1,7 +1,7 @@
 //! The notes in the library: open, add, delete, undo and save them.
 
 use eframe::egui::{self, Vec2};
-use freeink_core::{HistorySnapshot, Note, Page, PageSnapshot, PageTemplate};
+use freeink_core::{HistorySnapshot, Note, Page, PageTemplate};
 use freeink_io::IoError;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,12 +26,7 @@ impl FreeInkApp {
                     {
                         return Arc::clone(reused);
                     }
-                    Arc::new(PageSnapshot {
-                        id: p.id.clone(),
-                        template: p.template,
-                        items: p.items.clone(),
-                        pdf: p.pdf.clone(),
-                    })
+                    Arc::new(p.into())
                 })
                 .collect(),
         }

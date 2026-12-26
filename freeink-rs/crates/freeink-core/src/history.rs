@@ -1,6 +1,6 @@
 use crate::model::{Item, Page, PageTemplate, PdfPage};
 use crate::room::PdfPart;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 pub const MAX_HISTORY: usize = 45;
@@ -28,6 +28,17 @@ impl PageSnapshot {
                 .iter()
                 .zip(&page.items)
                 .all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+}
+
+impl From<&Page> for PageSnapshot {
+    fn from(page: &Page) -> Self {
+        Self {
+            id: page.id.clone(),
+            template: page.template,
+            items: page.items.clone(),
+            pdf: page.pdf.clone(),
+        }
     }
 }
 
@@ -83,5 +94,147 @@ impl HistoryStack {
     pub fn clear(&mut self) {
         self.past.clear();
         self.future.clear();
+    }
+
+    /// Another device changed the note from `before` to `after`. No step may take that back.
+    pub fn carry(&mut self, before: &[Page], after: &[Page]) {
+        let before: Vec<_> = before.iter().map(|p| Arc::new(p.into())).collect();
+        let same = |p: &Page| {
+            before
+                .iter()
+                .find(|old: &&Arc<PageSnapshot>| old.matches(p))
+        };
+        let after = after
+            .iter()
+            .map(|p| same(p).map_or_else(|| Arc::new(p.into()), Arc::clone));
+        let after: Vec<_> = after.collect();
+        for step in self.past.iter_mut().chain(&mut self.future) {
+            carry_pages(&mut step.pages, &before, &after);
+        }
+    }
+}
+
+fn place(pages: &[Arc<PageSnapshot>], page: &PageSnapshot) -> Option<usize> {
+    pages.iter().position(|p| p.id == page.id)
+}
+
+fn carry_pages(
+    step: &mut Vec<Arc<PageSnapshot>>,
+    before: &[Arc<PageSnapshot>],
+    after: &[Arc<PageSnapshot>],
+) {
+    let same_order = step.iter().map(|p| &p.id).eq(before.iter().map(|p| &p.id));
+    for (n, new) in after.iter().enumerate() {
+        match (place(before, new), place(step, new)) {
+            (Some(old), Some(here)) => carry_items(&mut step[here], &before[old], new),
+            (None, None) => {
+                let behind = n.checked_sub(1).map(|n| place(step, &after[n]));
+                let at = behind.map_or(0, |page| page.map_or(step.len(), |page| page + 1));
+                step.insert(at, Arc::clone(new));
+            }
+            _ => {} // only this step does not have it, or has it, too
+        }
+    }
+    let stays =
+        |page: &Arc<PageSnapshot>| place(after, page).is_some() || place(before, page).is_none();
+    if step.iter().any(stays) {
+        step.retain(stays);
+    }
+    if same_order {
+        step.sort_by_key(|page| place(after, page));
+    }
+}
+
+fn carry_items(
+    step: &mut Arc<PageSnapshot>,
+    before: &Arc<PageSnapshot>,
+    after: &Arc<PageSnapshot>,
+) {
+    if Arc::ptr_eq(before, after) {
+        return; // and the steps go on sharing the page
+    }
+    let step = Arc::make_mut(step);
+    if step.template == before.template {
+        step.template = after.template;
+    }
+    if step.pdf == before.pdf {
+        step.pdf = after.pdf.clone();
+    }
+    let by_id = |page: &PageSnapshot| -> HashMap<_, _> {
+        let items = page.items.iter();
+        items
+            .map(|i| (i.id().map(String::from), i.clone()))
+            .collect()
+    };
+    let (old, mut new) = (by_id(before), by_id(after));
+    step.items.retain_mut(|item| {
+        let id = item.id().map(String::from);
+        match (old.get(&id), new.remove(&id)) {
+            (Some(old), Some(new)) if item == old => *item = new,
+            (Some(_), None) => return false,
+            _ => {}
+        }
+        true
+    });
+    let added = after.items.iter().filter(|item| {
+        let id = item.id().map(String::from);
+        new.contains_key(&id) && !old.contains_key(&id)
+    });
+    step.items.extend(added.map(Arc::clone));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Item, PageTemplate};
+
+    fn page(id: &str, items: &[(&str, &str)]) -> Page {
+        let text = |(id, text): &(&str, &str)| -> Arc<Item> {
+            let json = serde_json::json!({"kind": "text", "id": id, "text": text, "x": 1, "y": 1});
+            Arc::new(serde_json::from_value(json).unwrap())
+        };
+        let mut page = Page::new(PageTemplate::Ruled);
+        page.id = Some(id.into());
+        page.items = items.iter().map(text).collect();
+        page
+    }
+
+    fn texts(pages: &[Arc<PageSnapshot>]) -> Vec<String> {
+        let texts = |page: &PageSnapshot| -> String {
+            let items = page.items.iter().map(|item| match &**item {
+                Item::Text { text, .. } => text.as_str(),
+                _ => "?",
+            });
+            items.collect::<Vec<_>>().join(" ")
+        };
+        let id = |page: &PageSnapshot| page.id.clone().unwrap();
+        let pages = pages.iter().map(|p| format!("{}: {}", id(p), texts(p)));
+        pages.collect()
+    }
+
+    #[test]
+    fn undo_keeps_what_another_device_did() {
+        let mut history = HistoryStack::new();
+        let steps = |pages: &[Page]| HistorySnapshot {
+            pages: pages.iter().map(|p| Arc::new(p.into())).collect(),
+        };
+        let mut step = |pages: Vec<Page>| history.push(steps(&pages));
+        // Here somebody erased z, wrote b, changed c, and added page 3.
+        let first = [("a", "a"), ("c", "c"), ("x", "x"), ("z", "z")];
+        step(vec![page("1", &first), page("2", &[("m", "m")])]);
+        let now = [("a", "a"), ("b", "b"), ("c", "C"), ("x", "x")];
+        let last = vec![page("1", &now), page("2", &[("m", "m")]), page("3", &[])];
+        step(last.clone());
+        // Another device wrote n and o, changed a and c, erased x, and moved, added and deleted pages.
+        let there = [("a", "A"), ("b", "b"), ("c", "Cc"), ("o", "o")];
+        let after = [page("4", &[]), page("3", &[("n", "n")]), page("1", &there)];
+        history.carry(&last, &after);
+
+        let current = steps(&after);
+        let step = history.undo(current).unwrap();
+        assert_eq!(texts(&step.pages), texts(&steps(&after).pages));
+        let step = history.undo(step).unwrap();
+        assert_eq!(texts(&step.pages), ["4: ", "1: A c z o"]);
+        assert!(history.can_redo());
     }
 }
