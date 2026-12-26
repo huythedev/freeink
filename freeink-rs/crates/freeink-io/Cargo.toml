@@ -22,3 +22,6 @@ zip.workspace = true
 quick-xml.workspace = true
 directories.workspace = true
 uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

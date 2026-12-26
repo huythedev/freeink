@@ -5,6 +5,7 @@ pub mod pdf;
 pub mod pdf_import;
 mod pdf_parts;
 pub mod storage;
+mod store;
 
 use thiserror::Error;
 
@@ -42,3 +43,4 @@ pub use files::{
 pub use pdf::{create_vector_pdf, PdfExportOptions};
 pub use pdf_import::import_pdf_file;
 pub use storage::{LoadedLibrary, NotebookStore};
+pub use store::{copy_first_notes, from_store, FirstNotes};

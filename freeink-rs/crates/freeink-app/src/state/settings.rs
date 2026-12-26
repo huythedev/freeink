@@ -51,7 +51,7 @@ impl Default for Settings {
 pub const TEXT_SIZES: RangeInclusive<f64> = 8.0..=96.0;
 
 /// The language to start with, before one was chosen.
-fn system_language() -> Language {
+pub(super) fn system_language() -> Language {
     match sys_locale::get_locale() {
         Some(name) if name.starts_with("vi") && !cfg!(test) => Language::Vi,
         _ => Language::En,

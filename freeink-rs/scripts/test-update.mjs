@@ -3,9 +3,10 @@
  *   node freeink-rs/scripts/test-update.mjs windows <old setup.exe> <folder with latest.yml and the new setup>
  *   node freeink-rs/scripts/test-update.mjs native <older FreeInk.exe> <newer FreeInk.exe>
  *   node freeink-rs/scripts/test-update.mjs setup <setup.exe of the native app> <older FreeInk.exe>
+ *   node freeink-rs/scripts/test-update.mjs store <older FreeInk.exe> <FreeInk.exe>  (the Microsoft Store package)
  *   node freeink-rs/scripts/test-update.mjs bridge <native program>      (any system, only the move)
  *
- * "windows" and "setup" install programs and write to the profile: use a disposable computer.
+ * "windows", "setup" and "store" install programs and write to the profile: use a disposable computer.
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -304,6 +305,68 @@ async function everybody(file,older,database){
   assert.equal(await count(),notes,'the notes stay');
 }
 
+/** The package for the Microsoft Store, around the same program: it takes a copy of the notes of an
+ *  installed FreeInk, leaves updates to the Store, and its notes stay when it is uninstalled. */
+async function storePackage([older,newer]){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cửa hàng '));
+  const local=process.env.LOCALAPPDATA,installed=path.join(local,'freeink','FreeInk','data','freeink.db');
+  const own=path.join(os.homedir(),'FreeInk Notes','freeink.db');
+  assert(!fs.existsSync(installed)&&!fs.existsSync(own),'a computer without notes');
+  const titles=async library=>(await savedNotes(library)).notes.map(n=>n.title);
+  const note=title=>{
+    const file=path.join(dir,title+'.freeink');
+    fs.writeFileSync(file,JSON.stringify({app:'FreeInk',version:2,note:{title,pages:[{template:'ruled',items:[]}]}}));return file;
+  };
+  const pack=(program,version)=>{
+    const file=path.join(dir,version+'.msix'),script=path.join(import.meta.dirname,'../installer/msix.ps1');
+    const done=spawnSync('powershell',['-NoProfile','-File',script,'-Program',path.resolve(program),'-Version',version,'-Out',file,'-TestCertificate'],{encoding:'utf8'});
+    assert.equal(done.status,0,done.stdout+done.stderr);
+    const added=powershell(`$ErrorActionPreference='Stop'; Add-AppxPackage '${file}'`);assert.equal(added.status,0,added.stderr);
+  };
+  const about=what=>powershell(`(Get-AppxPackage FreeInk.Test).${what}`).stdout.trim();
+  const open=()=>powershell(`Start-Process "shell:AppsFolder\\$((Get-AppxPackage FreeInk.Test).PackageFamilyName)!FreeInk"`);
+  const running=()=>{const place=about('InstallLocation');return processes('FreeInk').some(p=>p.startsWith(place))};
+  const close=async()=>{powershell("Get-Process FreeInk -ErrorAction SilentlyContinue | ForEach-Object { [void]$_.CloseMainWindow() }");await until('FreeInk closes',()=>!processes('FreeInk').length,30)};
+
+  let asked=0;const server=await serve(8124,(req,res)=>{asked++;res.writeHead(404).end()});
+  const program=path.join(dir,'FreeInk.exe');fs.copyFileSync(older,program);
+  const start=()=>spawn(program,[note('Từ bản cài')],{stdio:'inherit'});
+  let app=start();
+  await until('the installed app saves a note',async()=>(await titles(installed)).includes('Từ bản cài'),60);
+  await until('the installed app looks for updates',()=>asked,60);
+
+  pack(older,'1.0.0');assert.equal(about('Version'),'1.0.0.0');
+  open();
+  await until('the Store app asks to close the other one',()=>powershell(`$w=New-Object -ComObject WScript.Shell; Get-Process FreeInk | Where-Object { $_.Path -like '*WindowsApps*' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id }`).stdout.trim(),60);
+  await wait(1500);picture('1-store-asks');assert(!fs.existsSync(own));
+  // By force, so that its last notes are only in the `-wal`.
+  app.kill();await wait(1500);const before=[installed,installed+'-wal'].map(sha);
+  asked=0;
+  powershell(`$w=New-Object -ComObject WScript.Shell; [void]$w.AppActivate((Get-Process FreeInk | Select-Object -First 1).Id); Start-Sleep -Milliseconds 500; $w.SendKeys('{ENTER}')`);
+  await until('the notes are copied',async()=>(await titles(own)).includes('Từ bản cài'),60);
+  await wait(4000);picture('2-store-notes-copied');
+  assert.deepEqual([installed,installed+'-wal'].map(sha),before,'the other library is only read');
+  const hidden=path.join(local,'Packages',about('PackageFamilyName'),'LocalCache','Local','freeink');
+  assert(!fs.existsSync(hidden),'nothing goes to the AppData of the package');
+
+  // Without an installed FreeInk, a double-click opens the Store app, and it is still one window.
+  for(const key of ['.freeink','FreeInk.Native'])powershell(`Remove-Item -Recurse 'HKCU:\\Software\\Classes\\${key}'`);
+  powershell(`Start-Process '${note('Bấm đúp')}'`);
+  await until('a double-clicked file opens',async()=>(await titles(own)).includes('Bấm đúp'),60);
+  assert.equal(processes('FreeInk').length,1);assert(running());
+  await wait(20000);assert.equal(asked,0,'it never looks for updates itself');
+  assert(!powershell("Test-Path 'HKCU:\\Software\\Classes\\FreeInk.Native'").stdout.includes('True'),'the package has the file types');
+  await close();server.close();
+
+  const count=(await titles(own)).length;
+  pack(newer,'1.0.1');open();
+  await until('the updated app opens',running,60);await wait(5000);picture('3-store-updated');
+  assert.equal((await titles(own)).length,count,'nothing is copied twice');await close();
+  powershell('Get-AppxPackage FreeInk.Test | Remove-AppxPackage');
+  assert.equal(about('Version'),'');
+  assert.equal((await titles(own)).length,count,'uninstalling keeps the notes');
+}
+
 async function bridge([program]){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'freeink-home-')),data=path.join(home,'old');
   const env={...process.env,HOME:home,CFFIXED_USER_HOME:home,LOCALAPPDATA:path.join(home,'Local')};
@@ -332,5 +395,5 @@ async function bridge([program]){
   }finally{app.kill();fs.rmSync(place,{recursive:true,force:true});spawnSync('pkill',['-f',home])}
 }
 
-await {windows,native,setup,bridge}[mode](args);
+await {windows,native,setup,store:storePackage,bridge}[mode](args);
 console.log(`${mode}: passed`);process.exit(0);

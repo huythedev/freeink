@@ -20,6 +20,7 @@ mod backup;
 mod clipboard;
 mod export;
 mod files;
+mod first_notes;
 mod items;
 mod notes;
 mod old_notes;
@@ -34,6 +35,7 @@ mod update;
 mod word;
 
 pub use export::{ExportModalState, ExportTab, FreeInkScope, ImageScope, PdfScope};
+pub use first_notes::copy_first_notes;
 pub use items::TextEditSession;
 pub use old_notes::OLD_LIBRARY;
 pub use pages::{PageTurn, PageView, PAGE_MARGIN};

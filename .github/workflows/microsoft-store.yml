@@ -1,0 +1,110 @@
+name: Microsoft Store
+run-name: ${{ inputs.submit && 'Submit' || 'Package' }} FreeInk v${{ inputs.version }} for the Microsoft Store
+
+# GitHub Releases is the fast channel, the Microsoft Store the stable one. This packs the program of
+# a published release, not a new build: what people have used for three days is what goes there.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published version (e.g. 1.16.0)'
+        required: true
+        type: string
+      submit:
+        description: 'Send it to Microsoft (off: only pack and test)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microsoft-store
+
+jobs:
+  package:
+    name: Pack and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that this version may go to the Store
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBMIT: ${{ inputs.submit }}
+          IDENTITY: ${{ vars.STORE_IDENTITY_NAME }}
+        run: bash freeink-rs/scripts/store-ready.sh
+      - name: Get the released program
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="FreeInk-$VERSION-rust-windows-x64.exe"
+          gh release download "v$VERSION" --pattern "$file"
+          digest=$(gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"$file\") | .digest")
+          echo "${digest#sha256:} *$file" | sha256sum --check
+          mv "$file" FreeInk.exe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install, update and uninstall the package
+        shell: bash
+        run: node freeink-rs/scripts/test-update.mjs store FreeInk.exe FreeInk.exe
+      - name: Pack it for the Store
+        shell: pwsh
+        env:
+          NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: |
+          $who = @{}
+          if ($env:NAME) { $who = @{ Name = $env:NAME; Publisher = $env:PUBLISHER; PublisherName = $env:PUBLISHER_NAME } }
+          else { Write-Output '::warning::Without the names from Partner Center, this package is only for tests' }
+          powershell -File freeink-rs/installer/msix.ps1 -Program FreeInk.exe -Version $env:VERSION -Out "FreeInk-$env:VERSION.msix" @who
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Windows App Certification Kit
+        shell: pwsh
+        run: powershell -File freeink-rs/scripts/test-certification.ps1 "FreeInk-$env:VERSION.msix" certification.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FreeInk-${{ inputs.version }}-microsoft-store
+          path: |
+            *.msix
+            certification.xml
+            dist-test
+          retention-days: 30
+
+  submit:
+    name: Send to Microsoft
+    if: inputs.submit
+    needs: package
+    runs-on: windows-latest
+    # Holds the secrets, and can ask the maintainer first.
+    environment: microsoft-store
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FreeInk-${{ inputs.version }}-microsoft-store
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+      - name: Submit
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          PRODUCT: ${{ vars.STORE_PRODUCT_ID }}
+          TENANT: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          SELLER: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          CLIENT: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msstore publish "$PWD\FreeInk-$env:VERSION.msix" -id $env:PRODUCT
+          exit $LASTEXITCODE

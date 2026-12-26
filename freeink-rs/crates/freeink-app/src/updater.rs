@@ -168,7 +168,7 @@ pub struct UpdaterController {
     /// The folder of the notes, which also remembers versions that did not work.
     data: PathBuf,
     pub stage: UpdateStage,
-    /// `None` in development builds, which must not replace themselves.
+    /// `None` in development builds, which must not replace themselves, and from the Store.
     next_check: Option<Instant>,
     /// The user did not ask, so problems are not worth a message.
     quiet: bool,
@@ -176,6 +176,8 @@ pub struct UpdaterController {
     pub shown: bool,
     /// The app is there for everybody who uses this computer.
     pub for_everybody: bool,
+    /// The Microsoft Store updates this app, so nothing here does.
+    pub from_store: bool,
     /// The running installer, and the stage to go back to if it changes nothing.
     setup: Option<(Child, UpdateStage)>,
     rx: Option<Receiver<WorkerEvent>>,
@@ -183,13 +185,16 @@ pub struct UpdaterController {
 
 impl UpdaterController {
     pub fn new() -> Self {
+        let from_store = freeink_io::from_store();
         Self {
             data: freeink_io::NotebookStore::default_dir().unwrap_or_default(),
             stage: UpdateStage::Idle,
-            next_check: (!cfg!(debug_assertions)).then(|| Instant::now() + AUTO_CHECK_DELAY),
+            next_check: (!cfg!(debug_assertions) && !from_store)
+                .then(|| Instant::now() + AUTO_CHECK_DELAY),
             quiet: false,
             shown: false,
             for_everybody: install::for_everybody(),
+            from_store,
             setup: None,
             rx: None,
         }
@@ -208,7 +213,7 @@ impl UpdaterController {
     }
 
     pub fn start_check(&mut self, quiet: bool) {
-        if self.is_busy() {
+        if self.is_busy() || self.from_store {
             return;
         }
         self.quiet = quiet;
@@ -536,6 +541,16 @@ mod tests {
         // A version that did not start here is not tried again.
         assert!(pick("1.0.2", WINDOWS_FILE, "1.0.3").is_none());
         assert!(pick("1.0.0", WINDOWS_FILE, "1.0.3").is_some());
+    }
+
+    #[test]
+    fn an_app_from_the_store_never_updates_itself() {
+        let mut updater = UpdaterController::new();
+        updater.from_store = true;
+        for quiet in [true, false] {
+            updater.start_check(quiet);
+            assert!(matches!(updater.stage, UpdateStage::Idle) && updater.rx.is_none());
+        }
     }
 
     #[test]

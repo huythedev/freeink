@@ -1,6 +1,6 @@
 use crate::backup::report_damage;
-use crate::IoError;
-use directories::ProjectDirs;
+use crate::{store, IoError};
+use directories::{BaseDirs, ProjectDirs};
 use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
 use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
@@ -11,6 +11,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
+
+const LIBRARY: &str = "freeink.db";
 
 #[derive(Debug)]
 pub struct LoadedLibrary {
@@ -82,16 +84,32 @@ fn readable<T>(row: rusqlite::Result<T>) -> Result<Option<T>, IoError> {
 
 impl NotebookStore {
     pub fn default_dir() -> Result<PathBuf, IoError> {
-        let dirs = ProjectDirs::from("org", "freeink", "FreeInk").ok_or_else(|| {
+        let dir = if store::from_store() {
+            BaseDirs::new().map(|dirs| dirs.home_dir().join(store::FOLDER))
+        } else {
+            Self::installed_dir()
+        };
+        let dir = dir.ok_or_else(|| {
             IoError::Invalid("Could not determine local app data directory".into())
         })?;
-        std::fs::create_dir_all(dirs.data_local_dir())?;
-        Ok(dirs.data_local_dir().to_path_buf())
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    /// Where every FreeInk but the one from the Microsoft Store keeps the notes.
+    fn installed_dir() -> Option<PathBuf> {
+        let dirs = ProjectDirs::from("org", "freeink", "FreeInk")?;
+        Some(dirs.data_local_dir().to_path_buf())
     }
 
     /// The file with the notes of this user.
     pub fn default_path() -> Result<PathBuf, IoError> {
-        Ok(Self::default_dir()?.join("freeink.db"))
+        Ok(Self::default_dir()?.join(LIBRARY))
+    }
+
+    /// The same of a FreeInk that was installed without the Microsoft Store.
+    pub fn installed_path() -> Option<PathBuf> {
+        Some(Self::installed_dir()?.join(LIBRARY))
     }
 
     pub fn open_path(path: impl AsRef<Path>) -> Result<Self, IoError> {

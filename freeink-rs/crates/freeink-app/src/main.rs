@@ -409,8 +409,16 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     let starting = data_dir.clone();
+    let first_notes = match freeink_io::from_store().then(state::copy_first_notes) {
+        Some(None) => return Ok(()),
+        copied => copied.flatten().unwrap_or(0),
+    };
+    // The package from the Microsoft Store tells Windows all of this.
     #[cfg(all(windows, not(debug_assertions)))]
     std::thread::spawn(|| {
+        if freeink_io::from_store() {
+            return;
+        }
         if let Ok(program) = std::env::current_exe() {
             let _ = file_type::show_version(&program);
             let _ = file_type::register(&program);
@@ -454,6 +462,9 @@ fn main() -> eframe::Result<()> {
                 app.starting = starting;
                 if let Some(updater::Start::CameBack(version)) = start {
                     app.tell_came_back(&version);
+                }
+                if first_notes > 0 {
+                    app.tell_first_notes(first_notes);
                 }
                 Ok(Box::new(app))
             }),

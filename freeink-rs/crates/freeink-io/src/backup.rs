@@ -175,14 +175,14 @@ fn remove_old(folder: &Path, space: u64) -> Result<(), IoError> {
 }
 
 /// Give a file its name only when all of it is on the disk.
-fn finish(unfinished: &Path, name: &Path) -> std::io::Result<()> {
+pub(crate) fn finish(unfinished: &Path, name: &Path) -> std::io::Result<()> {
     let file = fs::OpenOptions::new().write(true).open(unfinished)?;
     file.sync_all()?;
     drop(file);
     fs::rename(unfinished, name)
 }
 
-fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     let unfinished = to.with_file_name(UNFINISHED);
     let copied = fs::copy(from, &unfinished).and_then(|_| finish(&unfinished, to));
     if copied.is_err() {
@@ -288,7 +288,7 @@ fn open(
 }
 
 /// Whether every byte of a copy can be read and the app can open notes in it.
-fn is_good(copy: &Path) -> bool {
+pub(crate) fn is_good(copy: &Path) -> bool {
     let store = NotebookStore::open_read_only(copy);
     let has_notes = |store: &NotebookStore| store.load_all().is_ok_and(|l| !l.notes.is_empty());
     store.is_ok_and(|store| store.is_intact() && has_notes(&store))

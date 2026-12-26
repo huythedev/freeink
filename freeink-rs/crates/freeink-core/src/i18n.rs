@@ -360,6 +360,7 @@ pub fn tr(lang: Language, key: &str) -> String {
         "This note is damaged. It stays untouched in the library." => {
             "Ghi chú này bị hỏng. Nó vẫn được giữ nguyên trong thư viện."
         }
+        "The library is damaged" => "Thư viện bị hỏng",
         "The library is damaged. Restart FreeInk to go back to its last good copy." => {
             "Thư viện bị hỏng. Hãy mở lại FreeInk để quay về bản sao tốt gần nhất."
         }
@@ -494,6 +495,15 @@ pub fn tr(lang: Language, key: &str) -> String {
         "Downloaded archive is corrupted" => "Tệp tải về bị hỏng",
         "Downloaded file is not a valid Windows executable" => "Tệp tải về không phải là ứng dụng Windows hợp lệ",
         "{count} notes moved from the old FreeInk" => "Đã chuyển {count} ghi chú từ FreeInk cũ",
+        "{count} notes copied from the other FreeInk on this computer. What you write from now on is only here." => {
+            "Đã chép {count} ghi chú từ bản FreeInk kia trên máy này. Từ giờ, những gì bạn viết chỉ có ở đây."
+        }
+        "The other FreeInk on this computer is open. Close it, then press OK to copy your notes to this one." => {
+            "Bản FreeInk kia trên máy này đang mở. Hãy đóng nó, rồi bấm OK để chép ghi chú sang đây."
+        }
+        "The notes of the other FreeInk on this computer could not be copied. They are still there. Start without them?" => {
+            "Không chép được ghi chú của bản FreeInk kia trên máy này. Chúng vẫn còn nguyên ở đó. Mở FreeInk mà không có chúng?"
+        }
         "FreeInk {version} is ready. Windows asks for an administrator to install it." => {
             "FreeInk {version} đã sẵn sàng. Windows sẽ hỏi quyền quản trị viên để cài."
         }

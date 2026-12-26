@@ -66,6 +66,13 @@ impl FreeInkApp {
     }
 
     pub fn handle_update_click(&mut self) {
+        if self.updater.from_store {
+            // The page of the Microsoft Store that looks for new versions and installs them.
+            if let Err(e) = opener::open("ms-windows-store://downloadsandupdates") {
+                self.show_toast(e.to_string(), None, None);
+            }
+            return;
+        }
         match &self.updater.stage {
             updater::UpdateStage::Idle
             | updater::UpdateStage::UpToDate

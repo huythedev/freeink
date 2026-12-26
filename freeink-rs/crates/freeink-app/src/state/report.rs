@@ -42,7 +42,12 @@ pub fn system() -> String {
     #[cfg(not(all(windows, not(debug_assertions))))]
     let build = "";
     let system = std::env::consts::OS;
-    format!("{system} {build} {}", std::env::consts::ARCH).replace("  ", " ")
+    let store = if freeink_io::from_store() {
+        " Store"
+    } else {
+        ""
+    };
+    format!("{system} {build} {}{store}", std::env::consts::ARCH).replace("  ", " ")
 }
 
 fn send(address: &str, report: serde_json::Value) -> Result<(), &'static str> {
