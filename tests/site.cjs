@@ -18,7 +18,7 @@ async function check(page) {
 
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({width, height: 820});
-    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'report.html', 'features.html']) {
+    for (const file of ['', 'guide.html', 'upgrade.html', 'changelog.html', 'performance.html', 'report.html', 'privacy.html', 'features.html']) {
       await page.goto(root + file + '?lang=en');
       const texts = [];
       for (const lang of ['vi', 'en']) {

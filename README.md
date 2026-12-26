@@ -8,9 +8,9 @@ GitHub Pages publishes the root of `gh-pages`. The app and its [release instruct
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` in this directory and open [localhost](http://127.0.0.1:8080/). No build step is needed. Check desktop and phone widths with `?lang=en` and `?lang=vi`.
 
-Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all seven pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
+Each page has English HTML. Shared labels use `data-i18n` keys from `main.js`. Page-specific text uses `data-vi` on a text-only element. Keep the same navigation, footer and language controls on all eight pages. Keep `assets/favicon.svg` identical to [the app logo](https://github.com/huythedev/freeink/blob/main/assets/app.svg).
 
-When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all seven pages. For changes to `tour.js`, `home.js`, `ink.js` or `performance.js`, bump the URL in the pages that load it. Browsers can cache those files longer than the HTML.
+When changing `styles.css` or `main.js`, bump the corresponding `?v=` value on all eight pages. For changes to `tour.js`, `home.js`, `ink.js` or `performance.js`, bump the URL in the pages that load it. Browsers can cache those files longer than the HTML.
 
 ## Feature tour
 
@@ -28,12 +28,14 @@ Write the home page, the guide and the support page for people who know little a
 
 `report.html` answers the usual problems, and sends its form to `api/report`, a Cloudflare Worker in front of this site. Its code and setup are in [report-server](https://github.com/huythedev/freeink/tree/main/report-server) on `main`. It does not run in a local preview.
 
+`privacy.html` must stay true: the Microsoft Store needs it. Change it, and its date, when the app or the site sends something new.
+
 ## Performance
 
 `performance.json` holds every single result, and nothing else on the site repeats it: `performance.js` works out the middle values and draws all charts and tables of `performance.html` from it. To add a release, run this in a checkout of `main`. It takes about five minutes and opens the app a few times:
 
 ```sh
-node bench/run.mjs <work folder> <this folder>/performance.json 1.15.0
+node bench/run.mjs <work folder> <this folder>/performance.json 1.16.0
 ```
 
 Measure with the same screen as before (60 Hz): on another one, start, memory and pictures a second are different. If a number looks odd, run both versions in turns before you publish it. The version then appears in every chart, and the races at the top compare it with the last Electron version. Keep that part for everybody: the six tasks that people do the most, on an ordinary page. All details belong into “All measurements”, which starts closed. Compare new results only with ones from the same computer. Read the texts under [Why it is faster](https://huythedev.com/freeink/performance.html#why), What is still slow, and the lists in All measurements again: these are written by hand. [How the measurements work](https://github.com/huythedev/freeink/blob/main/docs/PERFORMANCE-AUDIT.md) is described on `main`.
