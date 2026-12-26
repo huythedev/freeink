@@ -14,7 +14,7 @@ Use [Publish FreeInk Release](https://github.com/huythedev/freeink/actions/workf
 Open **Run workflow**, select the branch and enter the version without a leading `v`. Clear **Publish** for a test run. The form enables publishing by default.
 
 - Windows and macOS build and test the Rust workspace. The Mac job packages the app and the updater archive.
-- Two Windows jobs test native self-update and the native installer, for one user and for all users. The runner has no question for an administrator: try that by hand after changing it.
+- Three Windows jobs test native self-update, the native installer, for one user and for all users, and the [Microsoft Store](#microsoft-store) package. The runner has no question for an administrator: try that by hand after changing it.
 - The installer for old Electron users comes from the last release, unchanged. The app inside it then updates itself. After changing anything in [legacy-electron](../legacy-electron/), enable **bridge**: this rebuilds it and tests the released 1.0.1 with its own Update button.
 - Inspect the `update-test-pictures-*` artifacts if a job fails.
 - The final job checks all seven files and verifies the path and SHA-512 in `latest.yml`. With **Publish** enabled, it creates a draft at the workflow commit, then publishes it as **Latest**.
@@ -46,3 +46,47 @@ Check [Latest](https://github.com/huythedev/freeink/releases/latest) and both na
 3. Bring the documents here up to date. The README has no version numbers: it links to the website, which is the only place for the user guide.
 
 If a published version needs a fix, release a higher version.
+
+## Microsoft Store
+
+GitHub is the fast channel, the Microsoft Store the stable one. [Microsoft Store](https://github.com/huythedev/freeink/actions/workflows/microsoft-store.yml) is a workflow of its own, started by hand. It never builds the app: it takes the EXE of a published release, checks its digest and puts it into an MSIX package. So the Store gets exactly the program that people have used. The files on GitHub do not change, and the package is not one of them.
+
+### Send a version
+
+1. Wait three days after the release on GitHub and read the reports. If something is wrong, release a fix: its three days begin anew. [store-ready.sh](../freeink-rs/scripts/store-ready.sh) refuses versions that are younger than 72 hours, not the latest one, or older than 1.16.0, which do not know the Store.
+2. Run the workflow with the version. Without **submit**, it only packs and tests, for any age.
+3. Run it with **submit**. Microsoft reviews the package and then updates everybody. This can take some days.
+
+Each run installs the package on a clean Windows, updates and uninstalls it ([test](../freeink-rs/scripts/test-update.mjs), mode `store`), and runs the Windows App Certification Kit, with which Microsoft checks packages, too. Its optional test *Blocked executables* fails: Rust’s standard library names `cmd.exe`, which the app never starts. That only matters to Windows in S mode. The artifact has the package, the report of the kit and pictures.
+
+### Set it up once
+
+Only the owner of the project can do this, because it needs their identity.
+
+1. Open a free individual [developer account](https://storedeveloper.microsoft.com). Microsoft asks for an identity document and a selfie. The name of the publisher is public. An individual account cannot become one of a company later.
+2. In [Partner Center](https://partner.microsoft.com/dashboard), create an **MSIX or PWA app** and reserve the name **FreeInk**. If it is taken, reserve another one and change `DisplayName` in [AppxManifest.xml](../freeink-rs/installer/AppxManifest.xml) to it, in both places.
+3. Copy the values under **Product identity** into the repository (**Settings → Secrets and variables → Actions → Variables**). They are public:
+
+   | Variable | In Partner Center |
+   | --- | --- |
+   | `STORE_IDENTITY_NAME` | Package/Identity/Name |
+   | `STORE_PUBLISHER` | Package/Identity/Publisher, begins with `CN=` |
+   | `STORE_PUBLISHER_NAME` | Package/Properties/PublisherDisplayName |
+   | `STORE_PRODUCT_ID` | Store ID, 12 characters |
+
+4. Run the workflow without **submit** and download the package. **The first submission is made by hand**, because Microsoft’s tool can only update an app that is already in the Store:
+
+   - **Pricing and availability:** free, all markets.
+   - **Properties:** category Productivity, privacy policy `https://huythedev.com/freeink/privacy.html`, website `https://huythedev.com/freeink/`, support `https://huythedev.com/freeink/report.html`.
+   - **Age ratings:** answer the questions. The app has no chat, purchases, ads or location. It can send a message to its developer.
+   - **Packages:** the `.msix`, for desktop only.
+   - **Store listings:** English and Vietnamese, each with a description and at least one screenshot (1366 × 768 or larger) of the present version. Say what it does, without the names of other apps. Add this sentence: “Uninstalling FreeInk keeps your notes in the folder FreeInk Notes of your user account.”
+   - **Submission options:** the reason for `runFullTrust` is below.
+   - **Notes for certification:** “No account is needed. The app works offline. Notes are kept in %USERPROFILE%\FreeInk Notes, so that they stay after uninstalling. If FreeInk was installed from its website before, the first start copies its notes and does not change them. The app does not update itself when it comes from the Store.”
+
+   > FreeInk is a desktop program written in Rust. It needs runFullTrust to run as a Win32 app: it reads the pressure of drawing tablets, prints through the Windows print spooler, and opens and saves the files that the user chooses. It does not run as an administrator, install services or drivers, or change Windows settings.
+
+5. For later versions, connect the workflow. In Partner Center under **Account settings → Tenants**, link or create a Microsoft Entra tenant. Under **User management → Microsoft Entra applications**, add an application with the role **Manager**, open it and choose **Add new key**. In the repository, create the environment `microsoft-store` (**Settings → Environments**), add yourself under **Required reviewers**, and store these secrets in it: `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_SELLER_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`. The key expires: note the date.
+6. When the app is in the Store, add it to the website and the README. Not before.
+
+Check the [Store policies](https://learn.microsoft.com/windows/apps/publish/store-policies) again when they change or when the app gets a new ability. The app was compared with version 7.20 on 26 December 2026. How the app behaves there is described in the [developer guide](DEVELOPING.md#in-the-microsoft-store).

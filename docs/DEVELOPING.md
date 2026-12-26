@@ -43,7 +43,7 @@ Inside `freeink-app/src`:
 | Place | Job |
 | --- | --- |
 | `main.rs` | Start, keyboard shortcuts and the order in which a frame is drawn |
-| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `report` to the developer, `old_notes`, `word` for the Word file of a note |
+| `state.rs`, `state/` | What the app knows and does. One file per job: `notes`, `pages`, `items` on a page, `selection` to move and resize them, `clipboard`, `files`, `export`, `backup`, `settings`, `update`, `report` to the developer, `old_notes` of the Electron app, `first_notes` in the Microsoft Store, `word` for the Word file of a note |
 | `ui.rs`, `ui/` | Shared looks, then one file per bar and for the windows. `help.rs` is the help window, with the links to the website. `tour.rs` is the feature tour: a part of the window calls `mark` with its name, and a step lights it up. `motion.rs` has all movement: use it instead of a clock of your own, so that it stops where the computer shows no animations |
 | `canvas.rs`, `canvas/` | The page area. `gesture.rs` is what the pen does to it, `selection.rs` the frame around what is selected, `text_box.rs` the box for typing, `marking.rs` the highlighter that follows the text, `word_text.rs` the caret in a Word file |
 | `window_windows.rs` | The size and the taskbar icon of the window on Windows, before it is shown |
@@ -62,7 +62,7 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 
 ## Keep notebooks readable
 
-- [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory. Every page is a row of its own, so a save writes only the pages that changed. Up to 1.2 the pages were inside the note; such notes still open, and their next save moves the pages out. FreeInk 1.2 cannot show notes saved by 1.3, but keeps them. Keep unreadable rows intact. Only an item whose numbers were saved as `null` is left out when its page is read. A database error must remain visible to the user.
+- [NotebookStore](../freeink-rs/crates/freeink-io/src/storage.rs) stores the library in `freeink.db` under the platform’s local app data directory, or [elsewhere in the Microsoft Store](#in-the-microsoft-store). Every page is a row of its own, so a save writes only the pages that changed. Up to 1.2 the pages were inside the note; such notes still open, and their next save moves the pages out. FreeInk 1.2 cannot show notes saved by 1.3, but keeps them. Keep unreadable rows intact. Only an item whose numbers were saved as `null` is left out when its page is read. A database error must remain visible to the user.
 - Text in an open text box is not on the page yet, but every save writes the note as if the box were closed. The box keeps the id of its item, so the text is there once. Undo takes one box as one step.
 - Only the open note has its pages in memory. For any other one, `Note::closed` holds what the list shows, and `complete_note` reads the pages. A damaged page therefore shows when its note is opened or backed up; the app then leaves the mark `check-library.tmp` in `backups`, and the next start checks the library and repairs it from a copy.
 - The library remembers which note is about to be shown (`opening_note_id`) until its first frame is done. If the app crashes there, the next start opens another note. A crash that ends the app is written to `crash.log` beside the library; one that is caught, as with a damaged PDF, is not.
@@ -78,6 +78,27 @@ The general rules are in [AGENTS.md](../AGENTS.md). For this repository they mea
 - Ink in a Word file is an object in a paragraph (`w14:contentPart` with an InkML part), as Word writes it. The layout engine, [BetterOffice](https://crates.io/crates/betteroffice-docx-edit), only sees a thin picture in its place that tells where the paragraph is. Saving changes only the XML of the paragraphs that were edited, and reads the result again before it is written: if the text differs, the file is not touched.
 - Add labels to [i18n.rs](../freeink-rs/crates/freeink-core/src/i18n.rs) and check both languages at the minimum window size.
 - Write texts for people who know little about computers: say what happens, with everyday words. No “sync”, “clipboard”, “DOCX” or “vector”.
+
+## In the Microsoft Store
+
+The package holds the same EXE as the GitHub release. `freeink_io::from_store` asks Windows whether the program runs in a package. There is no build of its own, so nothing goes to the Store that was not used before. [How to publish it](GITHUB-RELEASES.md#microsoft-store).
+
+| What | Installed from GitHub | From the Store |
+| --- | --- | --- |
+| Library | `%LOCALAPPDATA%\freeink\FreeInk\data` | `%USERPROFILE%\FreeInk Notes`. In AppData, Windows would put new files into a private folder and delete them with the app, but open old ones where they are, which tears SQLite’s files apart. [store.rs](../freeink-rs/crates/freeink-io/src/store.rs) |
+| First start | Takes over notes of the Electron app if its last version left them | Copies the library of an installed FreeInk, once. That library is only read. If it is open, the user is asked to close it |
+| Updates | `updater.rs` | The Store. The app never asks GitHub, and **Updates** opens the Store |
+| `.freeink` files | Entries in the registry at every start | The manifest. The app writes nothing to the registry |
+
+Everything else is the same. Known limits:
+
+- After the first start, both apps have their own notes. To bring notes over later, in either direction, use **Save → Back up all notes…** and open that file in the other app.
+- The folder for a second copy of the backups is not taken over. Choose it again.
+- The Store app does not know the Electron app. Update the old app first with its own button, then install the one from the Store.
+- Windows 10 1903 or newer, x64. Older ones would give the package a copy of the lock of the installed app, and the notes could change while they are copied.
+- Do not add the capability `unvirtualizedResources` to use one library for both: Microsoft gives it to few kinds of apps.
+
+[msix.ps1](../freeink-rs/installer/msix.ps1) makes the package from [AppxManifest.xml](../freeink-rs/installer/AppxManifest.xml) with the Windows SDK. To try it on a disposable Windows, run it with `-TestCertificate` as an administrator and open the package with `Add-AppxPackage`.
 
 ## Reports
 

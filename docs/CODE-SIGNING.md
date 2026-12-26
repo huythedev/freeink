@@ -10,6 +10,7 @@ FreeInk is distributed without a verified publisher signature. Windows or macOS 
 | --- | --- |
 | Native Windows installer and EXE | Copies the compiled executable and packs it with Inno Setup. No Windows signing step runs for these files. |
 | Windows migration EXE | The bridge job passes the optional `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets to electron-builder. These settings cover this installer only. |
+| Microsoft Store package | Not signed here. The Store signs it with its own certificate, so Windows does not warn about it. Only the test package gets a certificate, made on the test computer and never kept. |
 | Apple silicon app, DMG and ZIP | Signs the app ad hoc, because macOS calls a downloaded app without any signature damaged. The workflow has no Developer ID signing or notarization step. |
 
 The release job verifies the Electron installer against the hash in `latest.yml`. That check compares the installer with its update metadata. It does not identify a publisher.

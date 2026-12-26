@@ -72,7 +72,7 @@ if ($TestCertificate) {
   if (-not $mine) {
     $mine = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
       -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-    Export-Certificate $mine -FilePath "$work\test.cer" | Out-Null
+    Export-Certificate -Cert $mine -FilePath "$work\test.cer" | Out-Null
     Import-Certificate "$work\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
   }
   Kit signtool.exe sign /q /fd SHA256 /sha1 $mine.Thumbprint $Out

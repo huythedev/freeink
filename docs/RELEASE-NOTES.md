@@ -1,26 +1,25 @@
-# FreeInk 1.15.0
+# FreeInk 1.16.0
 
 [Tiếng Việt](#tiếng-việt) · [All versions](https://huythedev.com/freeink/changelog.html) · [How to update](https://huythedev.com/freeink/upgrade.html)
 
-## Windows: for you only, or for everyone on the computer
+## Ready for the Microsoft Store
 
-- **The installer now asks who FreeInk is for.** Choose **Install for me only** if you are not sure: it needs no administrator, and new versions install by themselves when you close the app.
-- **Install for all users** puts one FreeInk on the computer for every account, for example on a family or school PC. An administrator has to agree. Everyone keeps their own notes.
-- **Updates for all users** are found and downloaded by themselves, too. Press **Restart to update**, and Windows asks for an administrator before it installs them.
+- **The same FreeInk can now run from the Microsoft Store.** There it leaves updates to the Store, and it begins with a copy of the notes that you already have on the computer. It is not in the Store yet: [the website](https://huythedev.com/freeink/) will tell you when it is.
+- **What does FreeInk send over the internet?** The new [privacy page](https://huythedev.com/freeink/privacy.html) says it in plain words. In short: your notes stay on your computer.
 
-You already have FreeInk? Then nothing changes, and the installer does not ask. To change to all users, uninstall FreeInk first and install it again. Your notes stay.
+For you nothing changes. FreeInk from GitHub or the website still updates itself, and your notes stay where they are.
 
-Good to know: FreeInk 1.10.0 and older show texts in the usual font. Highlights look the same there. If you come from 1.7.0 or older, install 1.15.0 on every computer you use: versions before 1.8.0 show Word notes as blank pages, and PDF pages without the added room.
+Good to know: FreeInk 1.10.0 and older show texts in the usual font. Highlights look the same there. If you come from 1.7.0 or older, install 1.16.0 on every computer you use: versions before 1.8.0 show Word notes as blank pages, and PDF pages without the added room.
 
 ## Which download?
 
 | Your setup | What to do |
 | --- | --- |
-| New on Windows 10/11 x64 | Install `FreeInk-1.15.0-setup.exe`. |
-| Windows, without installing | Open `FreeInk-1.15.0-rust-windows-x64.exe` directly. |
+| New on Windows 10/11 x64 | Install `FreeInk-1.16.0-setup.exe`. |
+| Windows, without installing | Open `FreeInk-1.16.0-rust-windows-x64.exe` directly. |
 | FreeInk 1.0.1 or older on Windows | Choose **Updates → Download update → Restart to update** in the old app to copy your notes. |
-| FreeInk 1.0.1 or older from an MSI | [Back up your notes](https://huythedev.com/freeink/upgrade.html#manual), install `FreeInk-1.15.0-setup.exe` and open your backup. |
-| Apple silicon Mac | Open `FreeInk-1.15.0-rust-macos-arm64.dmg` and drag FreeInk to Applications. Notes from 1.0.1 or older: [back them up](https://huythedev.com/freeink/upgrade.html#manual) first. |
+| FreeInk 1.0.1 or older from an MSI | [Back up your notes](https://huythedev.com/freeink/upgrade.html#manual), install `FreeInk-1.16.0-setup.exe` and open your backup. |
+| Apple silicon Mac | Open `FreeInk-1.16.0-rust-macos-arm64.dmg` and drag FreeInk to Applications. Notes from 1.0.1 or older: [back them up](https://huythedev.com/freeink/upgrade.html#manual) first. |
 | Intel Mac | Use the [1.0.1 universal build](https://github.com/huythedev/freeink/releases/tag/v1.0.1). |
 | Native 1.0.2 or newer | Check **••• → Updates** or wait for the automatic update. |
 
@@ -28,15 +27,14 @@ Your computer may warn you the first time: [this is what to click](https://huyth
 
 ## Tiếng Việt
 
-**Windows: cài cho riêng bạn, hoặc cho mọi người dùng máy**
+**Sẵn sàng cho Microsoft Store**
 
-- **Bộ cài giờ hỏi bạn cài FreeInk cho ai.** Nếu không chắc, chọn **Chỉ cài đặt cho tôi**: không cần quyền quản trị viên, và bản mới tự cài khi bạn đóng app.
-- **Cài đặt cho tất cả người dùng** đặt một FreeInk dùng chung cho mọi tài khoản trên máy, ví dụ máy ở nhà hoặc ở trường. Cần quản trị viên đồng ý. Ghi chú của ai vẫn là của người đó.
-- **Khi cài cho mọi người**, app vẫn tự tìm và tải bản mới. Bấm **Khởi động lại để cập nhật**, Windows sẽ hỏi quyền quản trị viên rồi mới cài.
+- **Cùng một FreeInk giờ chạy được từ Microsoft Store.** Khi đó, Store lo việc cập nhật, và app bắt đầu với một bản sao của những ghi chú bạn đang có trên máy. FreeInk chưa có trên Store: khi nào có, trang web sẽ báo.
+- **FreeInk gửi gì qua mạng?** [Trang quyền riêng tư](https://huythedev.com/freeink/privacy.html?lang=vi) mới nói rõ bằng lời dễ hiểu. Tóm lại: ghi chú nằm trên máy của bạn.
 
-Bạn đã có FreeInk? Vậy thì không có gì thay đổi, và bộ cài sẽ không hỏi. Muốn chuyển sang cài cho mọi người, hãy gỡ FreeInk rồi cài lại. Ghi chú vẫn còn nguyên.
+Với bạn thì không có gì thay đổi. FreeInk tải từ trang web hoặc GitHub vẫn tự cập nhật, và ghi chú vẫn ở chỗ cũ.
 
-Cần biết: FreeInk 1.10.0 trở về trước hiện chữ bằng phông thường. Phần đánh dấu thì vẫn hiện đúng. Nếu bạn đang dùng 1.7.0 trở về trước, hãy cài 1.15.0 trên mọi máy bạn dùng: các bản trước 1.8.0 hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm.
+Cần biết: FreeInk 1.10.0 trở về trước hiện chữ bằng phông thường. Phần đánh dấu thì vẫn hiện đúng. Nếu bạn đang dùng 1.7.0 trở về trước, hãy cài 1.16.0 trên mọi máy bạn dùng: các bản trước 1.8.0 hiện ghi chú Word thành trang trắng, và hiện trang PDF mà không có chỗ trống đã thêm.
 
 [Tải FreeInk](https://huythedev.com/freeink/?lang=vi#download) · [Cách cập nhật](https://huythedev.com/freeink/upgrade.html?lang=vi) · [Hướng dẫn sử dụng](https://huythedev.com/freeink/guide.html?lang=vi)
 
