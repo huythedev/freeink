@@ -226,8 +226,11 @@ impl FreeInkApp {
     }
 
     /// Insert a note at the top, open it and save it.
-    pub fn add_note(&mut self, note: Note) {
+    pub fn add_note(&mut self, mut note: Note) {
         self.finish_edits();
+        for page in &mut note.pages {
+            page.id.get_or_insert_with(new_id);
+        }
         self.unsaved.extend(note.id.clone());
         self.notes.insert(0, note);
         self.activate_note(0);
@@ -444,6 +447,7 @@ mod tests {
     use crate::state::tests::{app, has_text, typing};
     use freeink_input::InputSource;
     use freeink_io::NotebookStore;
+    use std::collections::HashSet;
     use std::sync::Arc;
 
     #[test]
@@ -545,6 +549,30 @@ mod tests {
         app.text_edit = typing(id, "words");
         app.commit_text_edit();
         assert!(app.unsaved.is_empty());
+    }
+
+    #[test]
+    fn a_page_keeps_its_id() {
+        let mut app = app();
+        app.add_note(Note::new(new_id(), "pages", PageTemplate::Ruled, 1));
+        app.add_page();
+        let ids = |app: &FreeInkApp| -> Vec<_> {
+            let pages = app.current_note().pages.iter();
+            pages.map(|p| p.id.clone().unwrap()).collect()
+        };
+        let two = ids(&app);
+        assert_ne!(two[0], two[1]);
+        app.text_edit = typing(None, "words");
+        app.commit_text_edit();
+        app.undo();
+        assert_eq!(ids(&app), two);
+        app.delete_page();
+        assert_eq!(ids(&app), two[1..]);
+        app.undo();
+        assert_eq!(ids(&app), two);
+        app.duplicate_page();
+        let three: HashSet<_> = ids(&app).into_iter().collect();
+        assert_eq!(three.len(), 3);
     }
 
     #[test]

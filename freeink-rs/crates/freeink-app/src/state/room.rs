@@ -10,7 +10,7 @@ use freeink_render::pdf_rows::TextLine;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::FreeInkApp;
+use super::{new_id, FreeInkApp};
 
 /// As high as the lines of ruled paper.
 pub const ROOM_LINE: f64 = 32.0;
@@ -350,7 +350,9 @@ impl FreeInkApp {
                 pdf.parts = parts;
             }
             Page {
-                id: pages.get(n).and_then(|p| p.id.clone()),
+                id: pages
+                    .get(n)
+                    .map_or_else(|| Some(new_id()), |p| p.id.clone()),
                 template: first.template,
                 items: Vec::new(),
                 pdf,

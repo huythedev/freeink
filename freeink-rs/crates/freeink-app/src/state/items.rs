@@ -7,6 +7,7 @@ use freeink_core::{
 use freeink_ink::RawSample;
 use freeink_io::ImportedImage;
 use rayon::prelude::*;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::room::RoomCaret;
@@ -153,10 +154,20 @@ impl FreeInkApp {
             .collect();
         let mut items = Vec::new();
         let mut parted = false;
+        // The parts of a Word file have ids of their own.
+        let mut numbers = self.word.is_none().then(|| part_numbers(old));
         for (it, parts) in old.iter().zip(parts) {
             match parts {
-                Some(parts) => {
+                Some(mut parts) => {
                     parted = true;
+                    if let (Some(id), Some(numbers)) = (it.id(), &mut numbers) {
+                        let line = line_of(id).0;
+                        let number = numbers.entry(line.into()).or_default();
+                        for part in parts.iter_mut().skip(1) {
+                            *number += 1;
+                            part.set_id(Some(format!("{line}/{number}")));
+                        }
+                    }
                     items.extend(parts.into_iter().map(Arc::new));
                 }
                 None => items.push(it.clone()),
@@ -330,6 +341,23 @@ impl FreeInkApp {
     }
 }
 
+/// The id of the line that a part was cut from, and its number. The first part keeps the id of the
+/// line, `s`, and the others are `s/1`, `s/2` and so on, so that parts of one line can be told.
+fn line_of(id: &str) -> (&str, u32) {
+    let part = id.split_once('/');
+    part.map_or((id, 0), |(line, n)| (line, n.parse().unwrap_or(0)))
+}
+
+/// The highest number that a part of each line has.
+fn part_numbers(items: &[Arc<Item>]) -> HashMap<String, u32> {
+    let mut numbers = HashMap::new();
+    for (line, n) in items.iter().filter_map(|it| it.id()).map(line_of) {
+        let highest = numbers.entry(line.to_string()).or_default();
+        *highest = n.max(*highest);
+    }
+    numbers
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,6 +413,17 @@ mod tests {
         let items = &app.current_page().items;
         assert_eq!(items.len(), 3, "two halves and the frame");
         assert!(items[2].erasures().is_empty());
+        let ids = |app: &FreeInkApp| -> Vec<_> {
+            let items = app.current_page().items.iter();
+            items.map(|it| it.id().unwrap().to_string()).collect()
+        };
+        assert_eq!(ids(&app), ["a", "a/1", "frame"]);
+        erase(&mut app, [(400.0, 150.0), (400.0, 250.0)]);
+        assert_eq!(ids(&app), ["a", "a/1", "a/2", "frame"]);
+        erase(&mut app, [(200.0, 150.0), (200.0, 250.0)]);
+        assert_eq!(ids(&app), ["a", "a/3", "a/1", "a/2", "frame"]);
+        app.undo();
+        app.undo();
         // The right half goes, the left one stays. Undo brings the right one back.
         let mouse = |phase, x, y| PointerEvent {
             pointer_id: 0,

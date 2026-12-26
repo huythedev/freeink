@@ -245,7 +245,9 @@ impl FreeInkApp {
         self.commit_text_edit();
         self.push_history();
         let paper = self.current_page().template;
-        self.current_note_mut().pages.push(Page::new(paper));
+        let mut page = Page::new(paper);
+        page.id = Some(new_id());
+        self.current_note_mut().pages.push(page);
         self.mark_changed();
     }
 
