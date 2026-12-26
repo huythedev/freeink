@@ -1,6 +1,8 @@
 use crate::room::PdfPart;
 use freeink_ink::{InkTool, RawSample, SmoothingLevel, StrokeStyle};
-use serde::{Deserialize, Serialize};
+use rayon::prelude::*;
+use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{value::to_raw_value, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -97,7 +99,7 @@ impl ErasureMask {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
+#[serde(tag = "kind", rename_all = "lowercase", remote = "Self")]
 pub enum Item {
     Stroke {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -112,6 +114,7 @@ pub enum Item {
         width: f64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         smoothing: Option<SmoothingLevel>,
+        #[serde(skip_deserializing)]
         points: Vec<RawSample>,
         /// See `StrokeStyle::cut`.
         #[serde(default, skip_serializing_if = "is_whole")]
@@ -168,6 +171,34 @@ pub enum Item {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         erasures: Vec<ErasureMask>,
     },
+}
+
+impl Serialize for Item {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, to)
+    }
+}
+
+/// Reads the points of a stroke straight from the text. An enum with a tag first collects all that
+/// it holds in small pieces, which takes a third of the time that a page of ink needs.
+impl<'de> Deserialize<'de> for Item {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Parts {
+            points: Option<Vec<RawSample>>,
+            #[serde(flatten)]
+            rest: Map<String, Value>,
+        }
+        let Parts { points, rest } = Parts::deserialize(from)?;
+        let mut item = Self::deserialize(Value::Object(rest)).map_err(D::Error::custom)?;
+        if let Self::Stroke { points: ink, .. } = &mut item {
+            let points = points.ok_or_else(|| D::Error::missing_field("points"))?;
+            // It grew while it was read. A copy takes no more than it needs, and unlike a smaller
+            // `Vec` it gives the rest back on every system.
+            *ink = points.as_slice().to_vec();
+        }
+        Ok(item)
+    }
 }
 
 fn is_whole(cut: &[f64; 2]) -> bool {
@@ -317,12 +348,20 @@ pub struct Note {
     pub modified: i64,
     /// Never empty, except while the note is closed: then they are only in the library.
     /// Those of a Word file are blank, and only tell how many it has.
+    #[serde(serialize_with = "write_pages")]
     pub pages: Vec<Page>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<WordFile>,
     /// How many pages a closed note has, and the paper of the first.
     #[serde(skip)]
     pub closed: Option<(usize, PageTemplate)>,
+}
+
+/// On all cores: a full notebook has millions of numbers.
+fn write_pages<S: Serializer>(pages: &[Page], to: S) -> Result<S::Ok, S::Error> {
+    let texts = pages.par_iter().map(to_raw_value);
+    let texts = texts.collect::<Result<Vec<_>, _>>();
+    texts.map_err(serde::ser::Error::custom)?.serialize(to)
 }
 
 impl Note {

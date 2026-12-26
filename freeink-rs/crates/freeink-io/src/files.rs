@@ -103,7 +103,7 @@ fn files_as_text(notes: &[Note]) -> BTreeMap<String, String> {
 fn check_note(note: &Note) -> Result<(), IoError> {
     check_files(note)?;
     note.pages.par_iter().try_for_each(|page| {
-        validate_page(&serde_json::to_value(page)?)?;
+        validate_page(&serde_json::to_string(page)?)?;
         Ok(())
     })
 }

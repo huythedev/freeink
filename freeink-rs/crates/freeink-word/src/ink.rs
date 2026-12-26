@@ -468,7 +468,7 @@ fn points(text: &str, channels: &[Channel], even: bool) -> Result<Vec<RawSample>
             continue;
         }
         let dots = |i: usize| state[i].1 / channels[i].resolution.unwrap_or(1000.0) * 96.0 / 2.54;
-        let degrees = |i: Option<usize>| i.map_or(0.0, |i| clamp(state[i].1, -90.0, 90.0));
+        let degrees = |i: Option<usize>| i.map_or(0.0, |i| clamp(state[i].1, -90.0, 90.0) as f32);
         let mut sample = RawSample::new(dots(x), dots(y), 0.5);
         if let Some(i) = force {
             let full = channels[i].max.filter(|m| *m > 0.0);
@@ -532,7 +532,7 @@ mod tests {
 
     #[test]
     fn strokes_are_the_same_after_saving() {
-        let item = |tool, width, points: &[(f64, f64, f64, f64)]| Item::Stroke {
+        let item = |tool, width, points: &[(f64, f64, f64, f32)]| Item::Stroke {
             id: None,
             ink_version: 2,
             tool,

@@ -10,7 +10,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use freeink_ink::{InkTool, RawSample, SmoothingLevel};
 use rayon::prelude::*;
 use serde::Deserialize;
-use serde_json::{value::RawValue, Value};
+use serde_json::{value::RawValue, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use thiserror::Error;
@@ -182,6 +182,32 @@ where
 /// A picture may be as large.
 const FAR: f64 = 1e6;
 
+/// A page as it is in a file. Only the points of the ink, by far most of it, have places of their
+/// own: a map for each of them takes several times the memory of the file.
+#[derive(Deserialize)]
+struct RawPage {
+    items: Option<Vec<RawItem>>,
+    template: Option<Value>,
+    pdf: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct RawItem {
+    points: Option<Vec<RawPoint>>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct RawPoint {
+    x: Option<f64>,
+    y: Option<f64>,
+    p: Option<f64>,
+    tx: Option<f64>,
+    ty: Option<f64>,
+    twist: Option<f64>,
+}
+
 fn check_number(
     v: Option<&Value>,
     fallback: Option<f64>,
@@ -189,19 +215,22 @@ fn check_number(
     max: f64,
 ) -> Result<f64, RuntimeError> {
     let n = match v {
-        None | Some(Value::Null) => fallback.ok_or_else(|| {
-            RuntimeError::Invalid("Invalid note coordinates or dimensions".into())
-        })?,
-        Some(val) => val.as_f64().ok_or_else(|| {
-            RuntimeError::Invalid("Invalid note coordinates or dimensions".into())
-        })?,
+        None | Some(Value::Null) => None,
+        // Anything but a number is out of range.
+        Some(val) => Some(val.as_f64().unwrap_or(f64::NAN)),
     };
-    if !n.is_finite() || n < min || n > max {
-        return Err(RuntimeError::Invalid(
-            "Invalid note coordinates or dimensions".into(),
-        ));
-    }
-    Ok(n)
+    in_range(n, fallback, min, max)
+}
+
+fn in_range(
+    n: Option<f64>,
+    fallback: Option<f64>,
+    min: f64,
+    max: f64,
+) -> Result<f64, RuntimeError> {
+    // Not true for a number that is none.
+    let good = n.or(fallback).filter(|n| (min..=max).contains(n));
+    good.ok_or_else(|| RuntimeError::Invalid("Invalid note coordinates or dimensions".into()))
 }
 
 fn check_color(v: Option<&Value>) -> String {
@@ -226,7 +255,7 @@ fn is_embedded_image_src(src: &str) -> bool {
         || lower.starts_with("data:image/gif;base64,")
 }
 
-fn read_cut(raw_item: &Value) -> Result<[f64; 2], RuntimeError> {
+fn read_cut(raw_item: &Map<String, Value>) -> Result<[f64; 2], RuntimeError> {
     let end = |i: usize| {
         let cut = raw_item.get("cut").and_then(|cut| cut.get(i));
         check_number(cut, Some(0.0), 0.0, 1e9)
@@ -235,12 +264,12 @@ fn read_cut(raw_item: &Value) -> Result<[f64; 2], RuntimeError> {
 }
 
 /// Read one page, whatever its origin. Counts are not limited: the file size is.
-pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
+pub fn validate_page(json: &str) -> Result<Page, RuntimeError> {
+    let raw_page: RawPage = parse(json)?;
     let raw_items = raw_page
-        .get("items")
-        .and_then(Value::as_array)
+        .items
         .ok_or_else(|| RuntimeError::Invalid("Invalid note page".into()))?;
-    let template = match raw_page.get("template").and_then(Value::as_str) {
+    let template = match raw_page.template.as_ref().and_then(Value::as_str) {
         Some("ruled") => PageTemplate::Ruled,
         Some("graph") => PageTemplate::Graph,
         Some("dots") => PageTemplate::Dots,
@@ -249,25 +278,27 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
         _ => PageTemplate::Blank,
     };
     let mut items = Vec::with_capacity(raw_items.len());
-    for raw_item in raw_items {
+    for RawItem {
+        points,
+        rest: raw_item,
+    } in &raw_items
+    {
         let kind = raw_item.get("kind").and_then(Value::as_str).unwrap_or("");
         let item = match kind {
             "stroke" => {
-                let pts = raw_item
-                    .get("points")
-                    .and_then(Value::as_array)
+                let pts = points
+                    .as_ref()
                     .filter(|pts| !pts.is_empty())
                     .ok_or_else(|| RuntimeError::Invalid("Invalid ink".into()))?;
                 let mut points = Vec::with_capacity(pts.len());
                 for p in pts {
                     points.push(RawSample {
-                        x: check_number(p.get("x"), None, -FAR, FAR)?,
-                        y: check_number(p.get("y"), None, -FAR, FAR)?,
-                        p: check_number(p.get("p"), Some(0.5), 0.0, 1.0)?,
-                        tx: check_number(p.get("tx"), Some(0.0), -90.0, 90.0)?,
-                        ty: check_number(p.get("ty"), Some(0.0), -90.0, 90.0)?,
-                        twist: check_number(p.get("twist"), Some(0.0), 0.0, 360.0)?,
-                        t: None,
+                        x: in_range(p.x, None, -FAR, FAR)?,
+                        y: in_range(p.y, None, -FAR, FAR)?,
+                        p: in_range(p.p, Some(0.5), 0.0, 1.0)?,
+                        tx: in_range(p.tx, Some(0.0), -90.0, 90.0)? as f32,
+                        ty: in_range(p.ty, Some(0.0), -90.0, 90.0)? as f32,
+                        twist: in_range(p.twist, Some(0.0), 0.0, 360.0)? as f32,
                     });
                 }
                 let tool = match raw_item.get("tool").and_then(Value::as_str) {
@@ -375,8 +406,8 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
         };
         items.push(Arc::new(item));
     }
-    for (item, raw_item) in items.iter_mut().zip(raw_items) {
-        let Some(masks) = raw_item.get("erasures") else {
+    for (item, raw_item) in items.iter_mut().zip(&raw_items) {
+        let Some(masks) = raw_item.rest.get("erasures") else {
             continue;
         };
         let arr = masks
@@ -408,7 +439,7 @@ pub fn validate_page(raw_page: &Value) -> Result<Page, RuntimeError> {
         }
         *Arc::make_mut(item).erasures_mut() = validated_masks;
     }
-    let pdf = match raw_page.get("pdf") {
+    let pdf = match &raw_page.pdf {
         None | Some(Value::Null) => None,
         Some(pdf) => {
             let height = check_number(pdf.get("height"), None, 1.0, MAX_PAGE_H)?;
@@ -446,7 +477,7 @@ fn read_parts(json: Option<&Value>, height: f64) -> Result<Vec<PdfPart>, Runtime
 }
 
 /// The outside of a note or backup. Pages stay text until each is checked on its own, because
-/// parsed ink takes several times the memory of the file.
+/// parsed ink takes more memory than the file.
 #[derive(Deserialize)]
 struct RawFile<'a> {
     #[serde(borrow)]
@@ -481,7 +512,7 @@ fn read_note(raw: RawFile, pdfs: &NoteFiles) -> Result<Note, RuntimeError> {
         modified: 0,
         pages: raw_pages
             .into_par_iter()
-            .map(|page| validate_page(&parse(page.get())?))
+            .map(|page| validate_page(page.get()))
             .collect::<Result<_, _>>()?,
         word: raw.word,
         closed: None,

@@ -9,7 +9,7 @@ The [Performance page](https://huythedev.com/freeink/performance.html) compares 
 To measure a release, on a Mac with Apple silicon, Rust, Node 22 and the GitHub CLI:
 
 ```sh
-node bench/run.mjs <work folder> <checkout of gh-pages>/performance.json 1.16.0
+node bench/run.mjs <work folder> <checkout of gh-pages>/performance.json 1.16.1
 ```
 
 It takes the versions from their tags and leaves this checkout and your own notes alone. One version needs about 5 minutes and 3 GB in the work folder. Compare only results from the same computer. The first version takes longer, because it also gets 1.0.1, whose PDF reader checks the exported text.
@@ -34,6 +34,7 @@ When a change breaks `native.rs`, put the new way behind `@since` and keep the o
 | [Eraser marks](../freeink-rs/crates/freeink-render/src/eraser.rs) | Draw each mark once and use its picture for every line that it went over. | Drawing the mark again for each line |
 | [Pages full of ink](../freeink-rs/crates/freeink-render/src/bands.rs) | Cut the rows with ink into bands for all processor cores, and draw all strokes in a row at once. Pencil, highlighter and erased ink get a layer of their own size before. The cores take the next piece when they are done, because some are three times as fast as others. | One core for the whole page, or equal shares, which wait for the slowest core |
 | [Pages out of view](../freeink-rs/crates/freeink-app/src/canvas.rs) | One spare page per frame, for 4 ms, and none in a frame that had to draw a page in view. | Opening a note draws its second page, too, before the first one shows |
+| [Notes in memory](../freeink-rs/crates/freeink-io/src/storage.rs) | A page is read while the next one comes from the disk, and its text is dropped at once. A point of ink takes 40 bytes and its list no spare room. | The text of a whole notebook in memory, or a larger `RawSample`: a full notebook of 200 pages has two million |
 | [Large files](../freeink-rs/crates/freeink-io/src/) | Ink for a PDF, and the pages of a `.freeink` file, are written and checked on all cores. | A long export on one core |
 | [Frames](../freeink-rs/crates/freeink-app/src/main.rs) | Only one frame waits for the screen. On a Mac this keeps 60 frames per second, and shows ink up to 16 ms sooner than two. | A longer queue, or a frame that takes longer than the screen needs |
 | [Zoom](../freeink-rs/crates/freeink-app/src/state/pages.rs) | Reuse a valid page texture during zoom. After 150 ms, redraw at the new display scale within the GPU texture limit. | Rebuilding every page for every wheel event, or leaving text blurry after zoom settles |

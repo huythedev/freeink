@@ -208,7 +208,7 @@ impl Monkey {
                 self.app.finish_drag();
             }
         }
-        let page = serde_json::to_value(self.app.current_page()).unwrap();
+        let page = serde_json::to_string(self.app.current_page()).unwrap();
         freeink_core::validate_page(&page).expect("a page that opens again");
     }
 

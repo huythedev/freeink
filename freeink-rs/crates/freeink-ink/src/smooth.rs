@@ -1,7 +1,6 @@
 //! Takes the shake out of a stroke and keeps its corners.
 
 use super::{clamp, RawSample, SmoothingLevel, StrokeStyle};
-use std::f64::consts::PI;
 
 /// Space geometry points in page units rather than raw input event counts.
 pub fn geometry_points(raw: &[RawSample], style: &StrokeStyle) -> Vec<RawSample> {
@@ -104,66 +103,6 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
     corners
 }
 
-fn one_euro_alpha(cutoff: f64, dt: f64) -> f64 {
-    let tau = 1.0 / (2.0 * PI * cutoff);
-    1.0 / (1.0 + tau / dt)
-}
-
-/// Speed-adaptive One-Euro Filter for live timestamped input.
-fn one_euro_filter(points: &[RawSample], corners: &[bool]) -> Vec<RawSample> {
-    if points.len() < 4 {
-        return points.to_vec();
-    }
-    let mut has_time = true;
-    for i in 1..points.len() {
-        match (points[i].t, points[i - 1].t) {
-            (Some(t1), Some(t0)) if t1.is_finite() && t0.is_finite() && t1 > t0 => {}
-            _ => {
-                has_time = false;
-                break;
-            }
-        }
-    }
-    if !has_time {
-        return points.to_vec();
-    }
-    let min_cutoff = 1.6;
-    let beta = 0.012;
-    let d_cutoff = 1.0;
-    let mut out = points.to_vec();
-    let mut x_hat = out[0].x;
-    let mut y_hat = out[0].y;
-    let mut dx_hat = 0.0;
-    let mut dy_hat = 0.0;
-    let last = out.len() - 1;
-    for i in 1..last {
-        if corners[i] {
-            x_hat = out[i].x;
-            y_hat = out[i].y;
-            dx_hat = 0.0;
-            dy_hat = 0.0;
-            continue;
-        }
-        let dt = clamp(
-            (out[i].t.unwrap_or(0.0) - out[i - 1].t.unwrap_or(0.0)) / 1000.0,
-            0.001,
-            0.1,
-        );
-        let a_d = one_euro_alpha(d_cutoff, dt);
-        let dx = (out[i].x - x_hat) / dt;
-        let dy = (out[i].y - y_hat) / dt;
-        dx_hat = a_d * dx + (1.0 - a_d) * dx_hat;
-        dy_hat = a_d * dy + (1.0 - a_d) * dy_hat;
-        let speed = dx_hat.hypot(dy_hat);
-        let a = one_euro_alpha(min_cutoff + beta * speed, dt);
-        x_hat = a * out[i].x + (1.0 - a) * x_hat;
-        y_hat = a * out[i].y + (1.0 - a) * y_hat;
-        out[i].x = x_hat;
-        out[i].y = y_hat;
-    }
-    out
-}
-
 /// Zero-phase arc-length Gaussian smoothing that never bleeds across corners.
 pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSample> {
     if points.len() < 3 {
@@ -171,11 +110,7 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
     }
     let preset = level.preset();
     let corners = detect_corners(points);
-    let src = if preset.sigma > 0.0 {
-        one_euro_filter(points, &corners)
-    } else {
-        points.to_vec()
-    };
+    let src = points;
     let n = src.len();
     let mut s = vec![0.0; n];
     for i in 1..n {
@@ -187,7 +122,7 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
         let dr = if i < n - 1 { s[i + 1] - s[i] } else { 0.0 };
         seg_w[i] = (0.5 * (dl + dr)).max(0.2);
     }
-    let mut out = src.clone();
+    let mut out = src.to_vec();
     let sigma = preset.sigma;
     let p_sigma = preset.p_sigma;
 
@@ -248,8 +183,8 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
                 }
                 let w = (-ds * ds * inv2s2).exp() * seg_w[j];
                 wp += src[j].p * w;
-                wtx += src[j].tx * w;
-                wty += src[j].ty * w;
+                wtx += f64::from(src[j].tx) * w;
+                wty += f64::from(src[j].ty) * w;
                 w_sum += w;
             }
             for j in (i + 1)..n {
@@ -259,14 +194,14 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
                 }
                 let w = (-ds * ds * inv2s2).exp() * seg_w[j];
                 wp += src[j].p * w;
-                wtx += src[j].tx * w;
-                wty += src[j].ty * w;
+                wtx += f64::from(src[j].tx) * w;
+                wty += f64::from(src[j].ty) * w;
                 w_sum += w;
             }
             if w_sum > 0.0 {
                 out[i].p = clamp(wp / w_sum, 0.03, 1.0);
-                out[i].tx = wtx / w_sum;
-                out[i].ty = wty / w_sum;
+                out[i].tx = (wtx / w_sum) as f32;
+                out[i].ty = (wty / w_sum) as f32;
             }
         }
     }

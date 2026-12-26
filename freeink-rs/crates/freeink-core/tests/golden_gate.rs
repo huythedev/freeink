@@ -275,11 +275,42 @@ fn notes_with_a_far_text_or_a_picture_of_an_odd_size_open() {
         { "kind": "image", "src": "data:image/png;base64,", "x": 0.0, "y": 0.0,
           "w": 50.0, "h": 60_000.0 },
     ] });
-    let page = freeink_core::validate_page(&page).unwrap();
+    let page = freeink_core::validate_page(&page.to_string()).unwrap();
     let freeink_core::Item::Image { w, h, .. } = &*page.items[2] else {
         panic!("not a picture");
     };
     assert_eq!((*w, *h), (1.0, 1.0));
+}
+
+/// The points of ink are read apart from the rest of a stroke.
+#[test]
+fn ink_is_read_whole_and_takes_no_spare_memory() {
+    let points: Vec<_> = (0..33)
+        .map(|i| serde_json::json!({ "x": i as f64 + 0.1, "y": 2.5, "p": 0.25, "tx": 7.0 }))
+        .collect();
+    let stroke = |points: Value| {
+        serde_json::json!({ "color": "#db4545", "cut": [1.0, 0.0], "points": points,
+            "erasures": [{ "width": 9.0, "points": [{ "x": 1.0, "y": 2.0 }] }],
+            "inkVersion": 2, "tool": "pencil", "width": 4, "kind": "stroke" })
+    };
+    let json = stroke(points.into());
+    let item: Item = serde_json::from_str(&json.to_string()).unwrap();
+    assert_eq!(item, serde_json::from_value(json.clone()).unwrap());
+    let Item::Stroke { points, width, .. } = &item else {
+        panic!("not a stroke");
+    };
+    assert_eq!((points.len(), points.capacity(), *width), (33, 33, 4.0));
+    assert_eq!((points[32].x, points[32].tx), (32.1, 7.0));
+    let page = serde_json::json!({ "items": [json] }).to_string();
+    assert_eq!(*validate_page(&page).unwrap().items[0], item);
+    // What it writes reads back as the same.
+    let again = serde_json::to_string(&item).unwrap();
+    assert_eq!(serde_json::from_str::<Item>(&again).unwrap(), item);
+    for bad in [Value::Null, serde_json::json!([{ "x": null, "y": 1.0 }])] {
+        let page = serde_json::json!({ "items": [stroke(bad.clone())] }).to_string();
+        assert!(validate_page(&page).is_err(), "{bad}");
+        assert!(serde_json::from_str::<Item>(&stroke(bad).to_string()).is_err());
+    }
 }
 
 /// The library is read without the checks of a file, so it may hold any number.
@@ -312,7 +343,7 @@ fn a_page_with_room_opens_and_one_with_odd_parts_does_not() {
     let page = |parts: &str| {
         let pdf = format!(r#"{{"file":"a","page":0,"height":1056.0{parts}}}"#);
         let page = format!(r#"{{"template":"blank","items":[],"pdf":{pdf}}}"#);
-        validate_page(&serde_json::from_str(&page).unwrap())
+        validate_page(&page)
     };
     let part = |at: &str, to: &str| {
         let rows = r#""left":0.0,"right":816.0,"top":0.0,"bottom":100.0"#;

@@ -32,8 +32,8 @@ pub fn width_at(points: &[RawSample], index: usize, style: &StrokeStyle) -> f64 
             }
         }
     };
-    let tx = clamp(pt.tx, -90.0, 90.0);
-    let ty = clamp(pt.ty, -90.0, 90.0);
+    let tx = clamp(pt.tx.into(), -90.0, 90.0);
+    let ty = clamp(pt.ty.into(), -90.0, 90.0);
     let magnitude = clamp(tx.hypot(ty) / 90.0, 0.0, 1.0);
     let mut cross = 0.0;
     if magnitude > 0.001 && points.len() > 1 {

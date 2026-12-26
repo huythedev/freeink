@@ -51,11 +51,12 @@ pub type PenQueue = Arc<Mutex<Vec<PointerEvent>>>;
 pub struct VelocityPressureSim;
 
 impl VelocityPressureSim {
-    pub fn compute(last: Option<&RawSample>, x: f64, y: f64, time_ms: f64) -> f64 {
+    /// `ms` is the time since `last`.
+    pub fn compute(last: Option<&RawSample>, x: f64, y: f64, ms: f64) -> f64 {
         let Some(prev) = last else {
             return 0.48;
         };
-        let dt = (time_ms - prev.t.unwrap_or(time_ms)).max(4.0);
+        let dt = ms.max(4.0);
         let dist = (x - prev.x).hypot(y - prev.y);
         let speed = dist / dt;
         let target = clamp(0.60 - speed * 0.14, 0.30, 0.62);
@@ -85,7 +86,6 @@ pub fn predict_wet_points(points: &[RawSample], max_distance: f64) -> Vec<RawSam
         tx: b.tx,
         ty: b.ty,
         twist: b.twist,
-        t: None,
     }]
 }
 
@@ -131,6 +131,8 @@ impl PalmRejector {
 pub struct LiveStrokeBuffer {
     pub points: Vec<RawSample>,
     pub predicted: Vec<RawSample>,
+    /// When the last of `points` was there.
+    last_ms: f64,
     simulate_velocity: bool,
     /// Off draws every stroke at one width, whatever the pen reports.
     use_pressure: bool,
@@ -143,6 +145,7 @@ impl LiveStrokeBuffer {
         Self {
             points: Vec::new(),
             predicted: Vec::new(),
+            last_ms: f64::NEG_INFINITY,
             simulate_velocity: tool != InkTool::Highlighter,
             use_pressure,
             ruler,
@@ -166,31 +169,30 @@ impl LiveStrokeBuffer {
                 1.0,
             )
         } else if self.simulate_velocity {
-            VelocityPressureSim::compute(self.points.last(), ev.x, ev.y, ev.time_ms)
+            let since = ev.time_ms - self.last_ms;
+            VelocityPressureSim::compute(self.points.last(), ev.x, ev.y, since)
         } else {
             0.5
         };
 
         let tilt = use_pressure && ev.source == InputSource::Pen;
         let mut tx = if tilt {
-            clamp(ev.tilt_x, -90.0, 90.0)
+            clamp(ev.tilt_x, -90.0, 90.0) as f32
         } else {
             0.0
         };
         let mut ty = if tilt {
-            clamp(ev.tilt_y, -90.0, 90.0)
+            clamp(ev.tilt_y, -90.0, 90.0) as f32
         } else {
             0.0
         };
         let mut twist = if ev.source == InputSource::Pen {
-            clamp(ev.twist, 0.0, 360.0)
+            clamp(ev.twist, 0.0, 360.0) as f32
         } else {
             0.0
         };
 
-        let mut t = ev.time_ms;
         if let Some(last) = self.points.last() {
-            t = t.max(last.t.unwrap_or(t));
             // Pen-lift reports 0 pressure after contact ends; preserve last width.
             if ev.phase == PointerPhase::Up && ev.source == InputSource::Pen && ev.pressure == 0.0 {
                 p = last.p;
@@ -209,9 +211,11 @@ impl LiveStrokeBuffer {
                 tx,
                 ty,
                 twist,
-                t: Some(t),
             },
         );
+        if added {
+            self.last_ms = self.last_ms.max(ev.time_ms);
+        }
         self.predicted = if ev.phase == PointerPhase::Move && !self.ruler {
             predict_wet_points(&self.points, 24.0)
         } else {
@@ -272,20 +276,16 @@ impl LiveStrokeBuffer {
         }
     }
 
-    /// Samples to draw while the pen is down. Timestamps are stripped as in `finalize`:
-    /// they switch on a filter that saved strokes never get, and predicted points have
-    /// none, so the whole stroke would jump whenever a prediction came or went.
+    /// Samples to draw while the pen is down.
     pub fn wet_points(&self) -> Vec<RawSample> {
-        let points = self.drawn().into_iter().chain(self.predicted.clone());
-        points.map(|s| RawSample { t: None, ..s }).collect()
+        let mut points = self.drawn();
+        points.extend(&self.predicted);
+        points
     }
 
-    /// The stroke to keep: without the times, which only the pressure of a mouse needs.
+    /// The stroke to keep.
     pub fn finalize(self) -> Vec<RawSample> {
-        let points = self.drawn().into_iter();
-        points
-            .map(|s| RawSample { t: None, ..s }.rounded())
-            .collect()
+        self.drawn().iter().map(|s| s.rounded()).collect()
     }
 }
 
@@ -475,7 +475,6 @@ mod tests {
         let saved = buf.finalize();
         assert_eq!(saved.len(), 2);
         assert_eq!(saved[1].p, 0.8);
-        assert_eq!(saved[1].t, None);
         assert_eq!(saved[0].twist, 360.0, "a note with more does not open");
     }
 

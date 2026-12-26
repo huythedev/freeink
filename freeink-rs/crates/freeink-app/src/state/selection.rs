@@ -369,7 +369,7 @@ mod tests {
             {"kind": "shape", "shape": "rect", "x": 120, "y": 200, "x2": 220, "y2": 260},
             {"kind": "text", "text": "word", "x": 100, "y": 280, "w": 100, "size": 20}
         ]}"##;
-        let page = freeink_core::validate_page(&serde_json::from_str(page).unwrap()).unwrap();
+        let page = freeink_core::validate_page(page).unwrap();
         *app.current_page_mut() = page;
         app.current_note_mut().ensure_item_ids(new_id);
         app.select_all();
@@ -509,7 +509,7 @@ mod tests {
                     });
                     app.finish_drag();
                     let b = app.selection_bounds().unwrap();
-                    let page = serde_json::to_value(app.current_page()).unwrap();
+                    let page = serde_json::to_string(app.current_page()).unwrap();
                     let opens = freeink_core::validate_page(&page).is_ok();
                     let how = format!("{w} x {h}, {handle:?}, {free}, {round}: {b:?}");
                     assert!(opens && b.w >= 1.0 && b.h >= 1.0, "{how}");
@@ -542,7 +542,7 @@ mod tests {
             (drag.to.1, drag.moved) = (500.0 + by, true);
             app.finish_drag();
             let y = app.selection_bounds().unwrap().y;
-            let note = serde_json::to_value(app.current_page()).unwrap();
+            let note = serde_json::to_string(app.current_page()).unwrap();
             assert!(freeink_core::validate_page(&note).is_ok(), "opens at {y}");
             y
         };

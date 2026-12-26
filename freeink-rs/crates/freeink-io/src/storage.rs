@@ -2,12 +2,11 @@ use crate::backup::report_damage;
 use crate::{store, IoError};
 use directories::{BaseDirs, ProjectDirs};
 use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
-use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -276,13 +275,24 @@ impl NotebookStore {
             .conn
             .prepare_cached("SELECT json FROM pages WHERE note_id = ?1 ORDER BY n")?;
         let rows = stmt.query_map([&id], |row| row.get::<_, String>(0))?;
-        let rows = rows.map(readable).collect::<Result<Vec<_>, _>>()?;
-        let read = |json: &Option<String>| {
-            let json = json.as_ref()?;
-            let page = serde_json::from_str(json);
-            page.or_else(|_| without_lost_items(json)).ok()
+        let read = |json: Option<String>| {
+            let json = json?;
+            let page = serde_json::from_str(&json);
+            page.or_else(|_| without_lost_items(&json)).ok()
         };
-        let Some(pages) = rows.par_iter().map(read).collect::<Option<Vec<Page>>>() else {
+        let (done, pages) = std::sync::mpsc::channel();
+        // Read each page while the next one comes from the disk, and drop its text at once: that
+        // of a full notebook takes as much memory as its ink.
+        rayon::in_place_scope(|cores| {
+            for (n, row) in rows.enumerate() {
+                let (json, done) = (readable(row)?, done.clone());
+                cores.spawn(move |_| drop(done.send((n, read(json)))));
+            }
+            Ok::<_, IoError>(())
+        })?;
+        drop(done);
+        let pages: BTreeMap<usize, Option<Page>> = pages.into_iter().collect();
+        let Some(pages) = pages.into_values().collect::<Option<Vec<_>>>() else {
             return Ok(false);
         };
         let moved_out = !pages.is_empty();

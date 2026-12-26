@@ -1,7 +1,7 @@
 //! Platform-neutral stabilized ink geometry for FreeInk.
 //!
 //! 1:1 port of `ink-engine.js`:
-//! `geometry_points` -> `detect_corners` -> `one_euro_filter` -> `smooth_points`
+//! `geometry_points` -> `detect_corners` -> `smooth_points`
 //! (zero-phase arc-length Gaussian) -> `simplify_knots` (corner-preserving RDP)
 //! -> `width_at` (non-linear pressure curve anchored at p=0.5 -> 1.0x)
 //! -> `subdivide_spline` (Centripetal Catmull-Rom) -> `apply_taper`
@@ -73,6 +73,7 @@ impl SmoothingLevel {
     }
 }
 
+/// A full notebook has millions of them. Tilt needs no more digits.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RawSample {
     pub x: f64,
@@ -80,20 +81,18 @@ pub struct RawSample {
     #[serde(default = "default_pressure")]
     pub p: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub tx: f64,
+    pub tx: f32,
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub ty: f64,
+    pub ty: f32,
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub twist: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub t: Option<f64>,
+    pub twist: f32,
 }
 
 const fn default_pressure() -> f64 {
     0.5
 }
 
-fn is_zero(v: &f64) -> bool {
+fn is_zero(v: &f32) -> bool {
     *v == 0.0
 }
 
@@ -106,7 +105,6 @@ impl RawSample {
             tx: 0.0,
             ty: 0.0,
             twist: 0.0,
-            t: None,
         }
     }
 
@@ -128,10 +126,9 @@ impl RawSample {
             x,
             y,
             p: mix(self.p, next.p),
-            tx: mix(self.tx, next.tx),
-            ty: mix(self.ty, next.ty),
+            tx: mix(self.tx.into(), next.tx.into()) as f32,
+            ty: mix(self.ty.into(), next.ty.into()) as f32,
             twist: self.twist,
-            t: None,
         }
     }
 }
