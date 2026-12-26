@@ -165,7 +165,27 @@ fn a_save_writes_only_the_pages_that_changed() {
 
     note.pages.remove(2);
     store.save_note(&note, None).unwrap();
+    assert_eq!(marks(), 3, "the page behind it moves");
     assert_eq!(reopened(), note);
+    note.pages.insert(0, Page::new(PageTemplate::Dots));
+    store.save_note(&note, None).unwrap();
+    assert_eq!(marks(), 3, "all others move");
+    // Every way to put pages in the place of others.
+    let (first, new) = (note.pages.clone(), Page::new(PageTemplate::Music));
+    for start in 0..=4 {
+        for (old, count) in (start..=4).flat_map(|end| (0..=3).map(move |n| (start..end, n))) {
+            note.pages.splice(old, vec![new.clone(); count]);
+            if !note.pages.is_empty() {
+                store.save_note(&note, None).unwrap();
+                assert_eq!(reopened(), note);
+            }
+            note.pages.clone_from(&first);
+            store.save_note(&note, None).unwrap();
+            assert_eq!(reopened(), note);
+        }
+    }
+    note.pages.remove(0);
+    store.save_note(&note, None).unwrap();
 
     // After a start, too, only the changed page is written.
     drop(store);

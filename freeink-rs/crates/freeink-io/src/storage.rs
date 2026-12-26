@@ -405,9 +405,31 @@ impl NotebookStore {
         }
         // If this save fails, the next one writes every page.
         let before = self.on_disk.borrow_mut().remove(id).unwrap_or_default();
-        for (n, page) in note.pages.iter().enumerate() {
-            let saved = |old: &Page| old.id == page.id && old.same_content(page);
-            if !before.get(n).is_some_and(saved) {
+        let same = |(old, new): &(&Page, &Page)| old.id == new.id && old.same_content(new);
+        // Pages behind a new or deleted one only move. Their text may be 100 MB.
+        let start = before.iter().zip(&note.pages).take_while(same).count();
+        let most = before.len().min(note.pages.len()) - start;
+        let ends = before.iter().rev().zip(note.pages.iter().rev());
+        let moved = ends.take(most).take_while(same).count();
+        let (old_end, new_end) = (before.len() - moved, note.pages.len() - moved);
+        if moved > 0 && old_end != new_end {
+            tx.execute(
+                "DELETE FROM pages WHERE note_id = ?1 AND n >= ?2 AND n < ?3",
+                params![id, new_end as i64, old_end as i64],
+            )?;
+            // In two steps: no two rows may have one number, not even for a moment.
+            tx.execute(
+                "UPDATE pages SET n = -1 - n WHERE note_id = ?1 AND n >= ?2",
+                params![id, old_end as i64],
+            )?;
+            tx.execute(
+                "UPDATE pages SET n = ?2 - 1 - n WHERE note_id = ?1 AND n < 0",
+                params![id, new_end as i64 - old_end as i64],
+            )?;
+        }
+        let before = &before[..old_end];
+        for (n, page) in note.pages[..new_end].iter().enumerate() {
+            if !before.get(n).is_some_and(|old| same(&(old, page))) {
                 tx.execute(
                     "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
                     params![id, n as i64, serde_json::to_string(page)?],
