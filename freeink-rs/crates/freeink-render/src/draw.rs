@@ -63,16 +63,16 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
             pb.push_circle(*x as f32, *y as f32, (*r as f32).max(0.2));
         }
         Ribbon::Strip {
-            points,
+            start,
+            end,
             left,
             right,
             end_left_angle,
             end_right_angle,
             start_right_angle,
             start_left_angle,
-            ..
         } => {
-            if left.is_empty() || right.is_empty() || points.is_empty() {
+            if left.is_empty() || right.is_empty() {
                 return None;
             }
             pb.move_to(left[0].x as f32, left[0].y as f32);
@@ -85,7 +85,6 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
             }
             let last_l = *left.last().unwrap();
             pb.line_to(last_l.x as f32, last_l.y as f32);
-            let end = *points.last().unwrap();
             push_arc_cubics(
                 &mut pb,
                 end.x,
@@ -104,7 +103,6 @@ pub fn build_ribbon_path(ribbon: &Ribbon) -> Option<Path> {
                 }
             }
             pb.line_to(right[0].x as f32, right[0].y as f32);
-            let start = points[0];
             push_arc_cubics(
                 &mut pb,
                 start.x,
@@ -227,19 +225,25 @@ pub(crate) fn draw_page_background(
     let (w, h) = (pixmap.width(), pixmap.height());
     let (picture, done) = resources.pdfs.get(pdf, w, h, wait);
     if let Some(p) = picture {
-        if (p.width(), p.height()) == (w, h) {
-            pixmap.data_mut().copy_from_slice(p.data());
+        if !pdf.parts.is_empty() && (p.width(), p.height()) == (w, h) {
+            arrange(p, &pdf.parts, pixmap);
         } else {
-            let tf =
-                Transform::from_scale(w as f32 / p.width() as f32, h as f32 / p.height() as f32);
-            let paint = PixmapPaint {
-                quality: FilterQuality::Bilinear,
-                ..PixmapPaint::default()
-            };
-            pixmap.draw_pixmap(0, 0, p.as_ref(), &paint, tf, None);
-        }
-        if !pdf.parts.is_empty() {
-            arrange(&pixmap.clone(), &pdf.parts, pixmap);
+            if (p.width(), p.height()) == (w, h) {
+                pixmap.data_mut().copy_from_slice(p.data());
+            } else {
+                let tf = Transform::from_scale(
+                    w as f32 / p.width() as f32,
+                    h as f32 / p.height() as f32,
+                );
+                let paint = PixmapPaint {
+                    quality: FilterQuality::Bilinear,
+                    ..PixmapPaint::default()
+                };
+                pixmap.draw_pixmap(0, 0, p.as_ref(), &paint, tf, None);
+            }
+            if !pdf.parts.is_empty() {
+                arrange(&pixmap.clone(), &pdf.parts, pixmap);
+            }
         }
     }
     done

@@ -2,6 +2,7 @@ use crate::backup::report_damage;
 use crate::{store, IoError};
 use directories::{BaseDirs, ProjectDirs};
 use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
+use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
@@ -405,13 +406,32 @@ impl NotebookStore {
         }
         // If this save fails, the next one writes every page.
         let before = self.on_disk.borrow_mut().remove(id).unwrap_or_default();
-        for (n, page) in note.pages.iter().enumerate() {
-            let saved = |old: &Page| old.id == page.id && old.same_content(page);
-            if !before.get(n).is_some_and(saved) {
-                tx.execute(
-                    "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
-                    params![id, n as i64, serde_json::to_string(page)?],
-                )?;
+        let changed: Vec<(usize, &Page)> = note
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|&(n, page)| {
+                let saved = |old: &Page| old.id == page.id && old.same_content(page);
+                !before.get(n).is_some_and(saved)
+            })
+            .collect();
+        let serialized: Vec<(usize, String)> = if changed.len() >= 4 {
+            changed
+                .par_iter()
+                .map(|&(n, page)| Ok((n, serde_json::to_string(page)?)))
+                .collect::<Result<_, IoError>>()?
+        } else {
+            changed
+                .iter()
+                .map(|&(n, page)| Ok((n, serde_json::to_string(page)?)))
+                .collect::<Result<_, IoError>>()?
+        };
+        if !serialized.is_empty() {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
+            )?;
+            for (n, json) in serialized {
+                stmt.execute(params![id, n as i64, json])?;
             }
         }
         tx.execute(

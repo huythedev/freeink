@@ -1,7 +1,7 @@
 //! Turns the points of a stroke into its shape: width, curve and rounded ends.
 
 use super::{
-    clamp, InkTool, Point2, RawSample, Ribbon, SplinePoint, StrokeStyle, MAX_RIBBON_SAMPLES,
+    clamp, dist, InkTool, Point2, RawSample, Ribbon, SplinePoint, StrokeStyle, MAX_RIBBON_SAMPLES,
 };
 
 /// Expressive non-linear pressure + tilt width mapping anchored at p=0.5 -> 1.0x.
@@ -54,9 +54,9 @@ pub fn width_at(points: &[RawSample], index: usize, style: &StrokeStyle) -> f64 
 
 /// The curve from `p1` to `p2`, by the way from 0 to 1.
 fn catmull_rom(p0: Point2, p1: Point2, p2: Point2, p3: Point2) -> impl Fn(f64) -> Point2 {
-    let d01 = (p1.x - p0.x).hypot(p1.y - p0.y).max(1e-4).sqrt();
-    let d12 = (p2.x - p1.x).hypot(p2.y - p1.y).max(1e-4).sqrt();
-    let d23 = (p3.x - p2.x).hypot(p3.y - p2.y).max(1e-4).sqrt();
+    let d01 = dist(p1.x - p0.x, p1.y - p0.y).max(1e-4).sqrt();
+    let d12 = dist(p2.x - p1.x, p2.y - p1.y).max(1e-4).sqrt();
+    let d23 = dist(p3.x - p2.x, p3.y - p2.y).max(1e-4).sqrt();
     let t1 = d01;
     let t2 = t1 + d12;
     let t3 = t2 + d23;
@@ -90,13 +90,14 @@ pub(crate) fn subdivide_spline(
     if points.is_empty() {
         return Vec::new();
     }
-    let mut out = vec![SplinePoint {
+    let mut out = Vec::with_capacity(points.len() * 2);
+    out.push(SplinePoint {
         x: points[0].x,
         y: points[0].y,
         r: radii[0],
         corner: false,
         at: 0.0,
-    }];
+    });
     if points.len() == 1 {
         return out;
     }
@@ -112,7 +113,7 @@ pub(crate) fn subdivide_spline(
         };
         let r1 = radii[i];
         let r2 = radii[i + 1];
-        let len = (p2.x - p1.x).hypot(p2.y - p1.y);
+        let len = dist(p2.x - p1.x, p2.y - p1.y);
         if len < 1e-4 {
             continue;
         }
@@ -140,7 +141,7 @@ pub(crate) fn subdivide_spline(
         };
         let curve = catmull_rom(p0, p1, p2, p3);
         let mid = curve(0.5);
-        let dev = (mid.x - (p1.x + p2.x) * 0.5).hypot(mid.y - (p1.y + p2.y) * 0.5);
+        let dev = dist(mid.x - (p1.x + p2.x) * 0.5, mid.y - (p1.y + p2.y) * 0.5);
         let dr = (r2 - r1).abs();
         let steps = if dev < 0.08 && dr < 0.15 {
             1usize
@@ -173,7 +174,7 @@ pub(crate) fn apply_taper(spline: &mut [SplinePoint], style: &StrokeStyle, raw_c
     let n = spline.len();
     let mut s = vec![style.cut[0]; n];
     for i in 1..n {
-        s[i] = s[i - 1] + (spline[i].x - spline[i - 1].x).hypot(spline[i].y - spline[i - 1].y);
+        s[i] = s[i - 1] + dist(spline[i].x - spline[i - 1].x, spline[i].y - spline[i - 1].y);
     }
     let total = s[n - 1] + style.cut[1];
     if total < 16.0 {
@@ -213,15 +214,16 @@ pub(crate) fn apply_taper(spline: &mut [SplinePoint], style: &StrokeStyle, raw_c
 }
 
 fn make_ribbon(run: &[SplinePoint]) -> Ribbon {
-    let mut clean: Vec<SplinePoint> = vec![run[0]];
+    let mut clean: Vec<SplinePoint> = Vec::with_capacity(run.len());
+    clean.push(run[0]);
     for i in 1..run.len() {
         let cur = run[i];
         let prev = *clean.last().unwrap();
-        let dist = (cur.x - prev.x).hypot(cur.y - prev.y);
-        if i < run.len() - 1 && dist + cur.r <= prev.r + 1e-4 {
+        let d = dist(cur.x - prev.x, cur.y - prev.y);
+        if i < run.len() - 1 && d + cur.r <= prev.r + 1e-4 {
             continue;
         }
-        if dist < 1e-4 {
+        if d < 1e-4 {
             if cur.r > prev.r {
                 clean.last_mut().unwrap().r = cur.r;
             }
@@ -239,14 +241,13 @@ fn make_ribbon(run: &[SplinePoint]) -> Ribbon {
     let m = clean.len();
     let mut left = Vec::with_capacity(m);
     let mut right = Vec::with_capacity(m);
-    let mut radii = Vec::with_capacity(m);
     for i in 0..m {
         let pt = clean[i];
         let prev = clean[i.saturating_sub(1)];
         let next = clean[(i + 1).min(m - 1)];
         let dx = next.x - prev.x;
         let dy = next.y - prev.y;
-        let span = dx.hypot(dy).max(1e-12);
+        let span = dist(dx, dy).max(1e-12);
         let (tx, ty) = (dx / span, dy / span);
         let (nx, ny) = (-ty, tx);
         let dr_ds = clamp((next.r - prev.r) / span, -0.85, 0.85);
@@ -260,7 +261,6 @@ fn make_ribbon(run: &[SplinePoint]) -> Ribbon {
             x: pt.x + pt.r * (sin_a * tx - cos_a * nx),
             y: pt.y + pt.r * (sin_a * ty - cos_a * ny),
         });
-        radii.push(pt.r);
     }
     let start = clean[0];
     let end = clean[m - 1];
@@ -269,8 +269,8 @@ fn make_ribbon(run: &[SplinePoint]) -> Ribbon {
         end_right_angle: (right[m - 1].y - end.y).atan2(right[m - 1].x - end.x),
         start_right_angle: (right[0].y - start.y).atan2(right[0].x - start.x),
         start_left_angle: (left[0].y - start.y).atan2(left[0].x - start.x),
-        points: clean,
-        radii,
+        start,
+        end,
         left,
         right,
     }
@@ -288,7 +288,8 @@ pub(crate) fn build_ribbons(samples: &[SplinePoint]) -> Vec<Ribbon> {
         }];
     }
     let mut ribbons = Vec::new();
-    let mut run = vec![samples[0]];
+    let mut run = Vec::with_capacity(samples.len().min(MAX_RIBBON_SAMPLES));
+    run.push(samples[0]);
     for i in 1..samples.len() {
         let cur = samples[i];
         run.push(cur);
@@ -296,8 +297,8 @@ pub(crate) fn build_ribbons(samples: &[SplinePoint]) -> Vec<Ribbon> {
         if !split && i < samples.len() - 1 {
             let prev = samples[i - 1];
             let next = samples[i + 1];
-            let l1 = (cur.x - prev.x).hypot(cur.y - prev.y);
-            let l2 = (next.x - cur.x).hypot(next.y - cur.y);
+            let l1 = dist(cur.x - prev.x, cur.y - prev.y);
+            let l2 = dist(next.x - cur.x, next.y - cur.y);
             if l1 > 1e-4 && l2 > 1e-4 {
                 let dot = clamp(
                     ((cur.x - prev.x) * (next.x - cur.x) + (cur.y - prev.y) * (next.y - cur.y))
@@ -312,7 +313,8 @@ pub(crate) fn build_ribbons(samples: &[SplinePoint]) -> Vec<Ribbon> {
         }
         if split && i < samples.len() - 1 {
             ribbons.push(make_ribbon(&run));
-            run = vec![cur];
+            run.clear();
+            run.push(cur);
         }
     }
     if !run.is_empty() {

@@ -241,12 +241,22 @@ impl TextEngine {
     /// The lines of `text`. A text that the library cannot handle must not end the app, which
     /// draws the note again at every start: it is shown with signs for its rare letters.
     fn layout(&mut self, text: &str, width: f32, size: f32, face: Face) -> Buffer {
-        for shown in [without_paragraph_ends, only_latin] {
-            let text: String = text.chars().map(shown).collect();
-            let shape = || self.shape(&text, width, size, face);
-            if let Ok(buffer) = catch_unwind(AssertUnwindSafe(shape)) {
-                return buffer;
-            }
+        let first: std::borrow::Cow<'_, str> = if text
+            .chars()
+            .any(|c| matches!(c, '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}'))
+        {
+            std::borrow::Cow::Owned(text.chars().map(without_paragraph_ends).collect())
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        };
+        if let Ok(buffer) = catch_unwind(AssertUnwindSafe(|| self.shape(&first, width, size, face)))
+        {
+            return buffer;
+        }
+        let latin: String = text.chars().map(only_latin).collect();
+        if let Ok(buffer) = catch_unwind(AssertUnwindSafe(|| self.shape(&latin, width, size, face)))
+        {
+            return buffer;
         }
         self.shape("", width, size, face)
     }
@@ -447,6 +457,13 @@ impl TextEngine {
                 }
                 let idx = (py as usize) * (pw as usize) * 4 + (px as usize) * 4;
                 let data = pixmap.data_mut();
+                if a == 255 {
+                    data[idx] = c.r();
+                    data[idx + 1] = c.g();
+                    data[idx + 2] = c.b();
+                    data[idx + 3] = 255;
+                    return;
+                }
                 let inv = 255 - a;
                 let sr = (c.r() as u32 * a + 127) / 255;
                 let sg = (c.g() as u32 * a + 127) / 255;

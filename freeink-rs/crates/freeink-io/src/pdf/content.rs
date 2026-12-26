@@ -47,7 +47,7 @@ pub(super) fn rgb(hex: &str) -> String {
     )
 }
 
-fn arc_bezier(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> String {
+fn write_arc_bezier(s: &mut String, cx: f64, cy: f64, r: f64, a0: f64, a1: f64) {
     let mut delta = a1 - a0;
     while delta > 0.0 {
         delta -= 2.0 * PI;
@@ -56,12 +56,11 @@ fn arc_bezier(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> String {
         delta += 2.0 * PI;
     }
     if delta.abs() < 1e-4 {
-        return String::new();
+        return;
     }
     let steps = (delta.abs() / (PI * 0.5)).ceil().max(1.0) as usize;
     let step = delta / steps as f64;
     let k = (4.0 / 3.0) * (step * 0.25).tan();
-    let mut s = String::new();
     for i in 0..steps {
         let t0 = a0 + i as f64 * step;
         let t1 = t0 + step;
@@ -86,20 +85,19 @@ fn arc_bezier(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> String {
             ink(y3)
         );
     }
-    s
 }
 
-fn trace_quad_edge(pts: &[Point2], reverse: bool) -> String {
+fn write_quad_edge(s: &mut String, pts: &[Point2], reverse: bool) {
     let n = pts.len();
     if n < 2 {
-        return String::new();
+        return;
     }
     let at = |i: usize| if reverse { pts[n - 1 - i] } else { pts[i] };
     if n == 2 {
         let p = at(1);
-        return format!("{} {} l\n", ink(p.x), ink(p.y));
+        let _ = writeln!(s, "{} {} l", ink(p.x), ink(p.y));
+        return;
     }
-    let mut s = String::new();
     let mut prev = at(0);
     for i in 1..(n - 1) {
         let ctrl = at(i);
@@ -126,12 +124,11 @@ fn trace_quad_edge(pts: &[Point2], reverse: bool) -> String {
     }
     let last = at(n - 1);
     let _ = writeln!(s, "{} {} l", ink(last.x), ink(last.y));
-    s
 }
 
-fn filled_circle(cx: f64, cy: f64, r: f64) -> String {
+fn write_filled_circle(s: &mut String, cx: f64, cy: f64, r: f64) {
     let k = 0.552_284_749_8;
-    let mut s = format!("{} {} m\n", ink(cx + r), ink(cy));
+    let _ = writeln!(s, "{} {} m", ink(cx + r), ink(cy));
     for c in [
         [cx + r, cy + k * r, cx + k * r, cy + r, cx, cy + r],
         [cx - k * r, cy + r, cx - r, cy + k * r, cx - r, cy],
@@ -150,7 +147,6 @@ fn filled_circle(cx: f64, cy: f64, r: f64) -> String {
         );
     }
     s.push_str("h\n");
-    s
 }
 
 pub(super) fn pressure_stroke_stream(
@@ -162,42 +158,43 @@ pub(super) fn pressure_stroke_stream(
     if o.ribbons.is_empty() {
         return String::new();
     }
-    let mut s = format!("q /GS100 gs {} rg\n", rgb(color_hex));
+    let mut s = String::with_capacity(o.points.len() * 80 + 64);
+    let _ = writeln!(s, "q /GS100 gs {} rg", rgb(color_hex));
     let mut parts = 0usize;
     for ribbon in &o.ribbons {
         match ribbon {
-            Ribbon::Dot { x, y, r } => s.push_str(&filled_circle(*x, *y, *r)),
+            Ribbon::Dot { x, y, r } => write_filled_circle(&mut s, *x, *y, *r),
             Ribbon::Strip {
-                points,
+                start,
+                end,
                 left,
                 right,
                 end_left_angle,
                 end_right_angle,
                 start_right_angle,
                 start_left_angle,
-                ..
             } => {
                 let _ = writeln!(s, "{} {} m", ink(left[0].x), ink(left[0].y));
-                s.push_str(&trace_quad_edge(left, false));
-                let end = points.last().unwrap();
-                s.push_str(&arc_bezier(
+                write_quad_edge(&mut s, left, false);
+                write_arc_bezier(
+                    &mut s,
                     end.x,
                     end.y,
                     end.r,
                     *end_left_angle,
                     *end_right_angle,
-                ));
+                );
                 let lr = right.last().unwrap();
                 let _ = writeln!(s, "{} {} l", ink(lr.x), ink(lr.y));
-                s.push_str(&trace_quad_edge(right, true));
-                let start = points[0];
-                s.push_str(&arc_bezier(
+                write_quad_edge(&mut s, right, true);
+                write_arc_bezier(
+                    &mut s,
                     start.x,
                     start.y,
                     start.r,
                     *start_right_angle,
                     *start_left_angle,
-                ));
+                );
                 s.push_str("h\n");
             }
         }
@@ -439,7 +436,7 @@ impl PdfText {
 /// The bounding box and filled path of a character, as a Type 3 font wants them.
 fn outline_path(commands: &[OutlineCommand]) -> String {
     use OutlineCommand::*;
-    let mut path = String::new();
+    let mut path = String::with_capacity(commands.len() * 24);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     let mut last = (0.0, 0.0);
     for command in commands {
@@ -447,17 +444,17 @@ fn outline_path(commands: &[OutlineCommand]) -> String {
         let toward = |a: (f32, f32), b: (f32, f32)| {
             (a.0 + (b.0 - a.0) * 2.0 / 3.0, a.1 + (b.1 - a.1) * 2.0 / 3.0)
         };
-        let (points, op) = match command {
-            MoveTo(p) => (vec![(p.x, p.y)], "m"),
-            LineTo(p) => (vec![(p.x, p.y)], "l"),
-            CurveTo(a, b, p) => (vec![(a.x, a.y), (b.x, b.y), (p.x, p.y)], "c"),
+        let (pts, count, op) = match command {
+            MoveTo(p) => ([(p.x, p.y), (0.0, 0.0), (0.0, 0.0)], 1, "m"),
+            LineTo(p) => ([(p.x, p.y), (0.0, 0.0), (0.0, 0.0)], 1, "l"),
+            CurveTo(a, b, p) => ([(a.x, a.y), (b.x, b.y), (p.x, p.y)], 3, "c"),
             QuadTo(c, p) => {
                 let (c, p) = ((c.x, c.y), (p.x, p.y));
-                (vec![toward(last, c), toward(p, c), p], "c")
+                ([toward(last, c), toward(p, c), p], 3, "c")
             }
-            Close => (vec![], "h"),
+            Close => ([(0.0, 0.0); 3], 0, "h"),
         };
-        for &(x, y) in &points {
+        for &(x, y) in &pts[..count] {
             (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
             let _ = write!(path, "{} {} ", fmt(x as f64), fmt(y as f64));
             last = (x, y);

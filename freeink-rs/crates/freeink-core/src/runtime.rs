@@ -1,5 +1,5 @@
 use crate::color::normalize_hex;
-use crate::hit::{ink_line, ink_reach, line_gap};
+use crate::hit::{ink_reach, line_gap, shape_line, stroke_line_gap};
 use crate::image_tools::BoxRect;
 use crate::model::{
     ErasureMask, Item, MaskPoint, Note, NoteFiles, Page, PageTemplate, PdfPage, ShapeKind,
@@ -143,12 +143,35 @@ pub fn erase_items<F>(
 where
     F: FnMut(&Item) -> BoxRect,
 {
-    let raw_pts: Vec<RawSample> = mask
-        .points
-        .iter()
-        .map(|p| RawSample::new(p.x, p.y, 0.5))
-        .collect();
-    let area = stroke_bounds(&raw_pts, mask.width, InkTool::Pen);
+    let mut x = f64::INFINITY;
+    let mut y = f64::INFINITY;
+    let mut x2 = f64::NEG_INFINITY;
+    let mut y2 = f64::NEG_INFINITY;
+    for p in &mask.points {
+        if p.x.is_finite() && p.y.is_finite() {
+            x = x.min(p.x);
+            y = y.min(p.y);
+            x2 = x2.max(p.x);
+            y2 = y2.max(p.y);
+        }
+    }
+    let area = if x.is_finite() {
+        let w = if mask.width > 0.0 { mask.width } else { 3.0 };
+        let pad = w * 1.1 + 5.0;
+        BoxRect {
+            x: x - pad,
+            y: y - pad,
+            w: x2 - x + pad * 2.0,
+            h: y2 - y + pad * 2.0,
+        }
+    } else {
+        BoxRect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        }
+    };
     let path: Vec<_> = mask.points.iter().map(|p| (p.x, p.y)).collect();
     let mut changed = false;
     let mut result = Vec::with_capacity(items.len());
@@ -166,7 +189,11 @@ where
         }
         // Not a frame around the place: it would collect the marks of everything inside it.
         let reach = mask.width * 0.5 + ink_reach(item) + 2.0;
-        if ink_line(item).is_some_and(|ink| line_gap(&ink, &path) > reach) {
+        let missed = match &**item {
+            Item::Stroke { points, .. } => stroke_line_gap(points, &path) > reach,
+            _ => shape_line(item).is_some_and(|ink| line_gap(&ink, &path) > reach),
+        };
+        if missed {
             result.push(item.clone());
             continue;
         }
@@ -247,12 +274,17 @@ fn check_color(v: Option<&Value>) -> String {
 }
 
 fn is_embedded_image_src(src: &str) -> bool {
-    let lower = src.to_ascii_lowercase();
-    lower.starts_with("data:image/png;base64,")
-        || lower.starts_with("data:image/jpeg;base64,")
-        || lower.starts_with("data:image/jpg;base64,")
-        || lower.starts_with("data:image/webp;base64,")
-        || lower.starts_with("data:image/gif;base64,")
+    const PREFIXES: [&str; 5] = [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/webp;base64,",
+        "data:image/gif;base64,",
+    ];
+    PREFIXES.iter().any(|p| {
+        src.get(..p.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(p))
+    })
 }
 
 fn read_cut(raw_item: &Map<String, Value>) -> Result<[f64; 2], RuntimeError> {
@@ -563,4 +595,19 @@ pub fn parse_backup(json: &str) -> Result<ValidatedBackup, RuntimeError> {
     }
     let note = file.note.take().map_or(file, |note| *note);
     Ok(ValidatedBackup::Note(read_note(note, &pdfs)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_image_prefix_check_is_case_insensitive_and_safe() {
+        assert!(is_embedded_image_src("data:image/png;base64,AAAA"));
+        assert!(is_embedded_image_src("DATA:IMAGE/JPEG;BASE64,AAAA"));
+        assert!(is_embedded_image_src("Data:Image/WebP;Base64,AAAA"));
+        assert!(!is_embedded_image_src(""));
+        assert!(!is_embedded_image_src("data:image/svg+xml;base64,AAAA"));
+        assert!(!is_embedded_image_src("https://example.com/a.png"));
+    }
 }

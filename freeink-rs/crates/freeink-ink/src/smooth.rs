@@ -1,6 +1,6 @@
 //! Takes the shake out of a stroke and keeps its corners.
 
-use super::{clamp, RawSample, SmoothingLevel, StrokeStyle};
+use super::{clamp, dist, RawSample, SmoothingLevel, StrokeStyle};
 
 /// Space geometry points in page units rather than raw input event counts.
 pub fn geometry_points(raw: &[RawSample], style: &StrokeStyle) -> Vec<RawSample> {
@@ -10,7 +10,8 @@ pub fn geometry_points(raw: &[RawSample], style: &StrokeStyle) -> Vec<RawSample>
         3.0
     };
     let spacing = clamp(base_w * 0.2, 0.35, 1.25);
-    let mut points: Vec<RawSample> = Vec::new();
+    let spacing_sq = spacing * spacing;
+    let mut points: Vec<RawSample> = Vec::with_capacity(raw.len());
     let mut tip: Option<RawSample> = None;
 
     for sample in raw {
@@ -19,7 +20,9 @@ pub fn geometry_points(raw: &[RawSample], style: &StrokeStyle) -> Vec<RawSample>
         }
         tip = Some(*sample);
         if let Some(last) = points.last_mut() {
-            if (sample.x - last.x).hypot(sample.y - last.y) >= spacing {
+            let dx = sample.x - last.x;
+            let dy = sample.y - last.y;
+            if dx * dx + dy * dy >= spacing_sq {
                 points.push(*sample);
             } else if sample.p > last.p {
                 // Pressure-only samples at rest retain the widest impression.
@@ -71,8 +74,8 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
         let p = points[i];
         let prev = points[i - 1];
         let next = points[i + 1];
-        let ab = (p.x - prev.x).hypot(p.y - prev.y);
-        let bc = (next.x - p.x).hypot(next.y - p.y);
+        let ab = dist(p.x - prev.x, p.y - prev.y);
+        let bc = dist(next.x - p.x, next.y - p.y);
         if ab > 0.2 && bc > 0.2 {
             let local_dot =
                 ((p.x - prev.x) * (next.x - p.x) + (p.y - prev.y) * (next.y - p.y)) / (ab * bc);
@@ -82,15 +85,23 @@ pub fn detect_corners(points: &[RawSample]) -> Vec<bool> {
             }
         }
         let mut b = i - 1;
-        while b > 0 && i - b < FAR && (p.x - points[b].x).hypot(p.y - points[b].y) < 5.0 {
+        while b > 0 && i - b < FAR {
+            let (dx, dy) = (p.x - points[b].x, p.y - points[b].y);
+            if dx * dx + dy * dy >= 25.0 {
+                break;
+            }
             b -= 1;
         }
         let mut f = i + 1;
-        while f < n - 1 && f - i < FAR && (points[f].x - p.x).hypot(points[f].y - p.y) < 5.0 {
+        while f < n - 1 && f - i < FAR {
+            let (dx, dy) = (points[f].x - p.x, points[f].y - p.y);
+            if dx * dx + dy * dy >= 25.0 {
+                break;
+            }
             f += 1;
         }
-        let l1 = (p.x - points[b].x).hypot(p.y - points[b].y);
-        let l2 = (points[f].x - p.x).hypot(points[f].y - p.y);
+        let l1 = dist(p.x - points[b].x, p.y - points[b].y);
+        let l2 = dist(points[f].x - p.x, points[f].y - p.y);
         if l1 > 1e-4 && l2 > 1e-4 {
             let dot = ((p.x - points[b].x) * (points[f].x - p.x)
                 + (p.y - points[b].y) * (points[f].y - p.y))
@@ -109,12 +120,16 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
         return points.to_vec();
     }
     let preset = level.preset();
-    let corners = detect_corners(points);
+    let corners = if preset.sigma > 0.0 {
+        detect_corners(points)
+    } else {
+        Vec::new()
+    };
     let src = points;
     let n = src.len();
     let mut s = vec![0.0; n];
     for i in 1..n {
-        s[i] = s[i - 1] + (src[i].x - src[i - 1].x).hypot(src[i].y - src[i - 1].y);
+        s[i] = s[i - 1] + dist(src[i].x - src[i - 1].x, src[i].y - src[i - 1].y);
     }
     let mut seg_w = vec![0.0; n];
     for i in 0..n {
@@ -208,15 +223,17 @@ pub fn smooth_points(points: &[RawSample], level: SmoothingLevel) -> Vec<RawSamp
     out
 }
 
-fn point_line_dist(p: RawSample, a: RawSample, b: RawSample) -> f64 {
+fn point_line_dist_sq(p: RawSample, a: RawSample, b: RawSample) -> f64 {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
     let len_sq = dx * dx + dy * dy;
     if len_sq < 1e-8 {
-        return (p.x - a.x).hypot(p.y - a.y);
+        let (ex, ey) = (p.x - a.x, p.y - a.y);
+        return ex * ex + ey * ey;
     }
     let t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len_sq, 0.0, 1.0);
-    (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
+    let (ex, ey) = (p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+    ex * ex + ey * ey
 }
 
 /// Drop redundant knots, scanning forward so a knot never changes once the pen has moved
@@ -232,16 +249,18 @@ pub(crate) fn simplify_knots(
     if epsilon <= 0.0 || n <= 4 {
         return (points, corners);
     }
-    let mut kept = vec![0usize];
+    let eps_sq = epsilon * epsilon;
+    let mut kept = Vec::with_capacity(n / 2 + 2);
+    kept.push(0usize);
     let mut start = 0;
     for end in 2..n {
         let (a, b) = (points[start], points[end]);
-        let chord = (b.x - a.x).hypot(b.y - a.y).max(1e-9);
+        let chord = dist(b.x - a.x, b.y - a.y).max(1e-9);
         let split = corners[end - 1]
             || end - start > MAX_SPAN
             || points[start + 1..end].iter().any(|p| {
-                let u = ((p.x - a.x).hypot(p.y - a.y) / chord).min(1.0);
-                point_line_dist(*p, a, b) > epsilon
+                let u = (dist(p.x - a.x, p.y - a.y) / chord).min(1.0);
+                point_line_dist_sq(*p, a, b) > eps_sq
                     || (p.p - (a.p + (b.p - a.p) * u)).abs() > MAX_PRESSURE_ERROR
             });
         if split {

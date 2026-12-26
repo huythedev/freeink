@@ -104,7 +104,9 @@ fn take_away(layer: &mut Pixmap, part: DirtyRect, area: DirtyRect, mask: &Mask) 
         let ink = row(part);
         let (ink, _) = layer.data_mut()[ink.start * 4..ink.end * 4].as_chunks_mut::<4>();
         for (pixel, gone) in ink.iter_mut().zip(&mask.data()[row(area)]) {
-            if *gone > 0 {
+            if *gone == 255 {
+                *pixel = [0, 0, 0, 0];
+            } else if *gone > 0 {
                 let left = 255 - u32::from(*gone);
                 for v in pixel {
                     *v = ((u32::from(*v) * left + 127) / 255) as u8;

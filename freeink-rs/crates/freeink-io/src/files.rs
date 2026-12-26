@@ -2,8 +2,7 @@ use crate::IoError;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use freeink_core::{
-    check_files, fitted_image, parse_backup, validate_page, LibraryBackupEnvelope, Note,
-    SingleNoteEnvelope, ValidatedBackup,
+    check_files, fitted_image, parse_backup, validate_page, Note, ValidatedBackup, WordFile,
 };
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
@@ -11,6 +10,7 @@ use image::metadata::Orientation;
 use image::{ColorType, ImageDecoder, ImageFormat, ImageReader};
 use rayon::prelude::*;
 use serde::Serialize;
+use serde_json::value::{to_raw_value, RawValue};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Write};
@@ -99,13 +99,65 @@ fn files_as_text(notes: &[Note]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// A note whose pages have already been serialized and validated once.
+#[derive(Serialize)]
+struct CheckedNote<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: &'a Option<String>,
+    title: &'a str,
+    created: i64,
+    modified: i64,
+    pages: Vec<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    word: &'a Option<WordFile>,
+}
+
+#[derive(Serialize)]
+struct CheckedSingleNoteEnvelope<'a> {
+    app: &'static str,
+    version: u32,
+    exported: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pdfs: BTreeMap<String, String>,
+    note: CheckedNote<'a>,
+}
+
+#[derive(Serialize)]
+struct CheckedLibraryBackupEnvelope<'a> {
+    app: &'static str,
+    version: u32,
+    kind: &'static str,
+    exported: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pdfs: BTreeMap<String, String>,
+    notes: Vec<CheckedNote<'a>>,
+}
+
+/// Serialize and validate each page once on all cores so saving does not serialize twice.
+fn checked_note(note: &Note) -> Result<CheckedNote<'_>, IoError> {
+    check_files(note)?;
+    let pages = note
+        .pages
+        .par_iter()
+        .map(|page| {
+            let raw = to_raw_value(page)?;
+            validate_page(raw.get())?;
+            Ok(raw)
+        })
+        .collect::<Result<Vec<_>, IoError>>()?;
+    Ok(CheckedNote {
+        id: &note.id,
+        title: &note.title,
+        created: note.created,
+        modified: note.modified,
+        pages,
+        word: &note.word,
+    })
+}
+
 /// Whether the note would open again from a file.
 fn check_note(note: &Note) -> Result<(), IoError> {
-    check_files(note)?;
-    note.pages.par_iter().try_for_each(|page| {
-        validate_page(&serde_json::to_string(page)?)?;
-        Ok(())
-    })
+    checked_note(note).map(|_| ())
 }
 
 /// The notes that would open again from a file, and how many would not: one of those must not stop
@@ -140,27 +192,47 @@ fn write_file(path: &Path, envelope: &impl Serialize) -> Result<(), IoError> {
 
 /// Write a `.freeink` file, but only one that opens again.
 pub fn save_note_file(path: &Path, note: &Note) -> Result<(), IoError> {
-    check_note(note)?;
-    let envelope = SingleNoteEnvelope {
-        app: "FreeInk".into(),
+    let checked = checked_note(note)?;
+    let envelope = CheckedSingleNoteEnvelope {
+        app: "FreeInk",
         version: 2,
         exported: iso_timestamp(),
         pdfs: files_as_text(std::slice::from_ref(note)),
-        note: note.clone(),
+        note: checked,
     };
     write_file(path, &envelope)
 }
 
 /// Write the notes that open again into one file. Returns how many had to be left out.
 pub fn save_library_backup(path: &Path, notes: &[Note]) -> Result<usize, IoError> {
-    let (notes, left_out) = good_notes(notes.iter().cloned().map(Ok))?;
-    let envelope = LibraryBackupEnvelope {
-        app: "FreeInk".into(),
+    let mut good_refs = Vec::new();
+    let mut checked = Vec::new();
+    let mut left_out = 0;
+    let mut problem = IoError::Invalid("Backup contains no notes".into());
+    for note in notes {
+        match checked_note(note) {
+            Ok(c) => {
+                good_refs.push(note);
+                checked.push(c);
+            }
+            Err(e) => (left_out, problem) = (left_out + 1, e),
+        }
+    }
+    if checked.is_empty() {
+        return Err(problem);
+    }
+    let pdfs: BTreeMap<String, String> = good_refs
+        .iter()
+        .flat_map(|n| n.files())
+        .map(|(id, data)| (id, BASE64.encode(&*data)))
+        .collect();
+    let envelope = CheckedLibraryBackupEnvelope {
+        app: "FreeInk",
         version: 2,
-        kind: "library-backup".into(),
+        kind: "library-backup",
         exported: iso_timestamp(),
-        pdfs: files_as_text(&notes),
-        notes,
+        pdfs,
+        notes: checked,
     };
     write_file(path, &envelope)?;
     Ok(left_out)

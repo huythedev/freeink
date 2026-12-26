@@ -589,3 +589,85 @@ fn many_strokes_at_once_look_like_one_after_the_other() {
         assert_eq!(missing, Missing::Items);
     }
 }
+
+#[test]
+fn partial_rebuild_matches_full_rebuild_across_templates() {
+    let mut resources = RenderResources::new();
+    for template in [
+        PageTemplate::Ruled,
+        PageTemplate::Graph,
+        PageTemplate::Dots,
+        PageTemplate::Dark,
+    ] {
+        let mut page = Page::new(template);
+        let kept_stroke = std::sync::Arc::new(Item::Stroke {
+            id: Some("s1".into()),
+            ink_version: 2,
+            tool: InkTool::Pen,
+            color: "#1e40af".into(),
+            width: 4.0,
+            smoothing: Some(SmoothingLevel::Natural),
+            points: vec![
+                RawSample::new(100.0, 120.0, 0.5),
+                RawSample::new(260.0, 180.0, 0.7),
+                RawSample::new(340.0, 260.0, 0.4),
+            ],
+            cut: [0.0; 2],
+            erasures: vec![freeink_core::ErasureMask {
+                width: 16.0,
+                points: vec![
+                    freeink_core::model::MaskPoint { x: 180.0, y: 140.0 },
+                    freeink_core::model::MaskPoint { x: 200.0, y: 170.0 },
+                ],
+                aspect: None,
+                even: true,
+            }],
+        });
+        let removed_stroke = std::sync::Arc::new(Item::Stroke {
+            id: Some("s2".into()),
+            ink_version: 2,
+            tool: InkTool::Highlighter,
+            color: "#fde047".into(),
+            width: 5.0,
+            smoothing: Some(SmoothingLevel::Off),
+            points: vec![
+                RawSample::new(140.0, 150.0, 0.5),
+                RawSample::new(300.0, 150.0, 0.5),
+            ],
+            cut: [0.0; 2],
+            erasures: Vec::new(),
+        });
+        let shape = std::sync::Arc::new(Item::Shape {
+            id: Some("sh1".into()),
+            shape: ShapeKind::Rect,
+            x: 150.0,
+            y: 130.0,
+            x2: 280.0,
+            y2: 240.0,
+            width: 3.0,
+            color: "#dc2626".into(),
+            erasures: Vec::new(),
+        });
+        page.items = vec![kept_stroke, removed_stroke, shape];
+
+        for scale in [0.9, 1.5] {
+            let mut partial = WetDrySurface::new(scale);
+            partial.rebuild_dry(&page, &mut resources, true);
+
+            // Remove the middle item to trigger `rebuild_part` on its dirty rect.
+            let mut updated = page.clone();
+            updated.items.remove(1);
+            let (dirty, missing) = partial.update(&updated, &mut resources, true, None);
+            assert!(dirty.is_some());
+            assert_eq!(missing, Missing::Nothing);
+
+            let mut full = WetDrySurface::new(scale);
+            full.rebuild_dry(&updated, &mut resources, true);
+            assert_eq!(
+                partial.dry.data(),
+                full.dry.data(),
+                "partial rebuild must match full rebuild for {template:?} at {scale}"
+            );
+        }
+    }
+}

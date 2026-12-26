@@ -276,6 +276,18 @@ impl FreeInkApp {
             let reach = 4.0 / f64::from(self.zoom);
             // A tap selects the item under it.
             let tap = poly.iter().all(|p| (p.0 - x).hypot(p.1 - y) <= reach);
+            let (mut min_x, mut max_x, mut min_y, mut max_y) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
+            for &(px, py) in &poly {
+                min_x = min_x.min(px);
+                max_x = max_x.max(px);
+                min_y = min_y.min(py);
+                max_y = max_y.max(py);
+            }
             let caught = |app: &Self, it: &Item| match it {
                 _ if tap => app.hits(it, x, y),
                 _ if it.is_locked() => false,
@@ -283,18 +295,34 @@ impl FreeInkApp {
                     let (first, last) = (&points[..1], &points[points.len() - 1..]);
                     let mut parts = first.iter().chain(points).zip(points.iter().chain(last));
                     parts.any(|(a, b)| {
+                        if a.x.max(b.x) < min_x
+                            || a.x.min(b.x) > max_x
+                            || a.y.max(b.y) < min_y
+                            || a.y.min(b.y) > max_y
+                        {
+                            return false;
+                        }
                         // Also between the points: a ruled line has only two.
                         let steps = ((b.x - a.x).hypot(b.y - a.y) / 8.0).ceil().max(1.0);
                         (0..steps as i32).any(|k| {
                             let u = f64::from(k) / steps;
                             let (x, y) = (a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u);
-                            point_in_polygon(x, y, &poly)
+                            x >= min_x
+                                && x <= max_x
+                                && y >= min_y
+                                && y <= max_y
+                                && point_in_polygon(x, y, &poly)
                         })
                     })
                 }
                 _ => {
                     let b = app.bounds(it);
-                    point_in_polygon(b.x + b.w * 0.5, b.y + b.h * 0.5, &poly)
+                    let (cx, cy) = (b.x + b.w * 0.5, b.y + b.h * 0.5);
+                    cx >= min_x
+                        && cx <= max_x
+                        && cy >= min_y
+                        && cy <= max_y
+                        && point_in_polygon(cx, cy, &poly)
                 }
             };
             self.part_ink(caught);

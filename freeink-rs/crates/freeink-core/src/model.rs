@@ -195,7 +195,11 @@ impl<'de> Deserialize<'de> for Item {
             let points = points.ok_or_else(|| D::Error::missing_field("points"))?;
             // It grew while it was read. A copy takes no more than it needs, and unlike a smaller
             // `Vec` it gives the rest back on every system.
-            *ink = points.to_vec();
+            *ink = if points.len() == points.capacity() {
+                points
+            } else {
+                points.to_vec()
+            };
         }
         Ok(item)
     }
@@ -311,12 +315,11 @@ pub struct Page {
 impl Page {
     /// Whether nothing on the page changed. Edits replace items, never change them.
     pub fn same_content(&self, other: &Self) -> bool {
-        let pdf = |p: &Self| {
-            let pdf = p.pdf.as_ref();
-            pdf.map(|p| (p.file.clone(), p.page, p.height, p.parts.clone()))
-        };
+        fn pdf(p: &PdfPage) -> (&str, u32, f64, &[PdfPart]) {
+            (p.file.as_str(), p.page, p.height, p.parts.as_slice())
+        }
         self.template == other.template
-            && pdf(self) == pdf(other)
+            && self.pdf.as_ref().map(pdf) == other.pdf.as_ref().map(pdf)
             && self.items.len() == other.items.len()
             && (self.items.iter().zip(&other.items)).all(|(a, b)| Arc::ptr_eq(a, b))
     }

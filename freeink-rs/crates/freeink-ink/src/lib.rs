@@ -26,6 +26,11 @@ pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     x.max(lo).min(hi)
 }
 
+#[inline]
+pub(crate) fn dist(dx: f64, dy: f64) -> f64 {
+    (dx * dx + dy * dy).sqrt()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InkTool {
@@ -186,8 +191,8 @@ pub enum Ribbon {
         r: f64,
     },
     Strip {
-        points: Vec<SplinePoint>,
-        radii: Vec<f64>,
+        start: SplinePoint,
+        end: SplinePoint,
         left: Vec<Point2>,
         right: Vec<Point2>,
         end_left_angle: f64,
