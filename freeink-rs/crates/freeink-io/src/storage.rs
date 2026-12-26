@@ -2,6 +2,7 @@ use crate::backup::report_damage;
 use crate::{store, IoError};
 use directories::{BaseDirs, ProjectDirs};
 use freeink_core::{ErasureMask, Item, Note, Page, PageTemplate};
+use rayon::prelude::*;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
@@ -428,11 +429,16 @@ impl NotebookStore {
             )?;
         }
         let before = &before[..old_end];
-        for (n, page) in note.pages[..new_end].iter().enumerate() {
-            if !before.get(n).is_some_and(|old| same(&(old, page))) {
+        let mut changed: Vec<_> = note.pages[..new_end].iter().enumerate().collect();
+        changed.retain(|(n, page)| !before.get(*n).is_some_and(|old| same(&(old, page))));
+        // On all cores, but only some at a time: the text of a long note may be 100 MB.
+        for some in changed.chunks(16) {
+            let texts = some.par_iter().map(|(_, page)| serde_json::to_string(page));
+            let texts = texts.collect::<Result<Vec<_>, _>>()?;
+            for ((n, _), json) in some.iter().zip(texts) {
                 tx.execute(
                     "INSERT OR REPLACE INTO pages (note_id, n, json) VALUES (?1, ?2, ?3)",
-                    params![id, n as i64, serde_json::to_string(page)?],
+                    params![id, *n as i64, json],
                 )?;
             }
         }

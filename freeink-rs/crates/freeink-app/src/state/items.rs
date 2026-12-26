@@ -155,14 +155,20 @@ impl FreeInkApp {
         let mut items = Vec::new();
         let mut parted = false;
         // The parts of a Word file have ids of their own.
-        let mut numbers = self.word.is_none().then(|| part_numbers(old));
+        let mut numbers = self.word.is_none().then(|| {
+            let cut = old.iter().zip(&parts).filter(|(_, parts)| parts.is_some());
+            let lines = cut.filter_map(|(it, _)| Some(line_of(it.id()?).0));
+            // Room in a PDF moves parts to other pages.
+            let note = self.current_note().pages.iter().flat_map(|p| &p.items);
+            last_parts(lines, note)
+        });
         for (it, parts) in old.iter().zip(parts) {
             match parts {
                 Some(mut parts) => {
                     parted = true;
-                    if let (Some(id), Some(numbers)) = (it.id(), &mut numbers) {
-                        let line = line_of(id).0;
-                        let number = numbers.entry(line.into()).or_default();
+                    let line = it.id().map(|id| line_of(id).0);
+                    let number = numbers.as_mut().and_then(|n| n.get_mut(line?));
+                    if let (Some(line), Some(number)) = (line, number) {
                         for part in parts.iter_mut().skip(1) {
                             *number += 1;
                             part.set_id(Some(format!("{line}/{number}")));
@@ -348,12 +354,16 @@ fn line_of(id: &str) -> (&str, u32) {
     part.map_or((id, 0), |(line, n)| (line, n.parse().unwrap_or(0)))
 }
 
-/// The highest number that a part of each line has.
-fn part_numbers(items: &[Arc<Item>]) -> HashMap<String, u32> {
-    let mut numbers = HashMap::new();
-    for (line, n) in items.iter().filter_map(|it| it.id()).map(line_of) {
-        let highest = numbers.entry(line.to_string()).or_default();
-        *highest = n.max(*highest);
+/// The highest number that a part of each of these lines has.
+fn last_parts<'a>(
+    lines: impl Iterator<Item = &'a str>,
+    items: impl Iterator<Item = &'a Arc<Item>>,
+) -> HashMap<&'a str, u32> {
+    let mut numbers: HashMap<_, _> = lines.map(|line| (line, 0)).collect();
+    for (line, n) in items.filter_map(|it| it.id()).map(line_of) {
+        if let Some(highest) = numbers.get_mut(line) {
+            *highest = n.max(*highest);
+        }
     }
     numbers
 }

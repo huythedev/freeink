@@ -4,6 +4,7 @@ use super::*;
 use crate::state::tests::app;
 use crate::state::{new_id, TextEditSession};
 use freeink_core::{Note, PageTemplate, PdfPage, PAGE_W};
+use freeink_ink::RawSample;
 use freeink_io::{create_vector_pdf, import_pdf_file, PdfExportOptions};
 use freeink_render::{render_page, ExportBackground};
 use std::path::PathBuf;
@@ -347,4 +348,40 @@ fn random_room(path: &std::path::Path) {
     }
     assert!(app.current_note().pages == before, "{name}: undo differs");
     println!("{name}: {carets}/{clicks} carets, click {slowest_click} ms, line {slowest_line} ms, differ {differ:?}");
+}
+
+#[test]
+fn parts_of_a_line_on_two_pages_have_their_own_ids() {
+    let mut app = app();
+    open(&mut app);
+    let points = (0..90).map(|i| RawSample::new(600.0, 100.0 + f64::from(i) * 10.0, 0.5));
+    let line = Item::Stroke {
+        id: Some("a".into()),
+        ink_version: 2,
+        tool: Default::default(),
+        color: "#000000".into(),
+        width: 3.0,
+        smoothing: None,
+        points: points.collect(),
+        cut: [0.0; 2],
+        erasures: Vec::new(),
+    };
+    app.current_page_mut().items = vec![line.into()];
+    let erase = |app: &mut FreeInkApp, y| {
+        app.apply_pixel_eraser([500.0, 700.0].map(|x| RawSample::new(x, y, 0.5)).to_vec());
+    };
+    erase(&mut app, 850.0);
+    click(&mut app, 300.0, 812.0);
+    for _ in 0..8 {
+        app.add_room_line();
+    }
+    app.commit_text_edit();
+    app.go_to_page(0);
+    erase(&mut app, 400.0);
+    let ids = |page: &Page| -> Vec<_> {
+        let items = page.items.iter();
+        items.map(|it| it.id().unwrap().to_string()).collect()
+    };
+    let ids: Vec<_> = app.current_note().pages.iter().map(ids).collect();
+    assert_eq!(ids, [vec!["a", "a/2"], vec!["a/1"]]);
 }
