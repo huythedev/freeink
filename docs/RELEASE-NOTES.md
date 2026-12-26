@@ -12,6 +12,8 @@ It is off until you sign in. If you do not need it, nothing changes: your notes 
 
 FreeInk Cloud is new. Keep the automatic backup on: a note that you delete on one computer goes away on the others, too. Every computer that uses it needs FreeInk 1.17.0 or newer.
 
+Also fixed: very small text left traces on the page when you moved it while zoomed out.
+
 Do you come from 1.16.2? [1.16.3](https://github.com/freeink-app/freeink/releases/tag/v1.16.3) also made the lasso, erasing and undo faster on full pages, and checks updates more strictly.
 
 Good to know: FreeInk 1.10.0 and older show texts in the usual font. Highlights look the same there. If you come from 1.7.0 or older, install 1.17.0 on every computer you use: versions before 1.8.0 show Word notes as blank pages, and PDF pages without the added room.
@@ -41,6 +43,8 @@ Your computer may warn you the first time: [this is what to click](https://freei
 Phần này tắt cho tới khi bạn đăng nhập. Không cần thì mọi thứ vẫn như cũ: ghi chú nằm trên máy bạn, không cần tài khoản.
 
 FreeInk Cloud còn mới. Hãy để sao lưu tự động luôn bật: xóa ghi chú trên một máy thì các máy khác cũng mất. Mọi máy dùng FreeInk Cloud đều cần FreeInk 1.17.0 trở lên.
+
+Đã sửa thêm: chữ rất nhỏ để lại vệt trên trang khi bạn di chuyển nó lúc đang thu nhỏ.
 
 Bạn đang dùng 1.16.2? Bản [1.16.3](https://github.com/freeink-app/freeink/releases/tag/v1.16.3) còn giúp khoanh chọn, tẩy và hoàn tác nhanh hơn trên trang nhiều chữ, và kiểm tra bản cập nhật chặt hơn.
 
