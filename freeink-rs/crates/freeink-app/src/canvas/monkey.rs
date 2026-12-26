@@ -522,11 +522,16 @@ impl Monkey {
         let shown = view.surface.dry.clone();
         let resources = &mut app.resources;
         view.surface.rebuild_dry(&page, resources, true);
+        let bytes = shown.data().iter().zip(view.surface.dry.data());
+        let wrong = |shade| {
+            bytes
+                .clone()
+                .filter(|(a, b)| a.abs_diff(**b) > shade)
+                .count()
+        };
         // Many strokes are drawn in bands, where the edges of a few curves differ by a shade.
-        let shade = if page.items.len() < 12 { 2 } else { 80 };
-        let differs = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > shade;
-        let wrong = shown.data().iter().zip(view.surface.dry.data());
-        let wrong = wrong.filter(differs).count();
+        let few = if page.items.len() < 12 { 0 } else { 1000 };
+        let wrong = wrong(80) + wrong(2).saturating_sub(few);
         assert_eq!(wrong, 0, "bytes of the page picture are out of date");
 
         // From here on, no other thread writes into the library.

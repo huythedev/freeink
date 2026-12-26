@@ -459,7 +459,7 @@ impl FreeInkApp {
                 for id in report.conflicts {
                     let id = id.to_string();
                     let note = self.notes.iter().find(|n| n.id.as_ref() == Some(&id));
-                    let text = "Two devices changed the same place in \"{title}\". FreeInk kept the other version, too.";
+                    let text = "Two devices changed the same place in \"{title}\". What you wrote is still there, but please check how it looks.";
                     news.extend(note.map(|note| self.tf(text, "title", &note.title)));
                 }
                 for (notes, text) in [

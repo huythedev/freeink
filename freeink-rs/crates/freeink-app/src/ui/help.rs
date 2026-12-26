@@ -42,6 +42,16 @@ const ENTRIES: [(Help, &str, &str); 5] = [
     ),
 ];
 
+/// Shows a page of the website, from the place `at` on, such as `#install`.
+pub fn open_page(app: &mut FreeInkApp, page: &str, at: &str) {
+    let lang = app.lang.code();
+    let url = format!("https://freeink.huythedev.com/{page}?lang={lang}{at}");
+    if opener::open_browser(&url).is_err() {
+        let text = app.tf("Open {page} in your browser", "page", url);
+        app.show_toast(text, None, None);
+    }
+}
+
 pub fn draw_help(app: &mut FreeInkApp, ctx: &egui::Context) {
     if !app.show_help {
         return;
@@ -83,17 +93,7 @@ pub fn draw_help(app: &mut FreeInkApp, ctx: &egui::Context) {
     });
     match chosen {
         Some(Help::Tour) => app.tour = Some(0),
-        Some(Help::Page(page)) => {
-            let lang = app.lang.code();
-            let url = format!("https://freeink.huythedev.com/{page}?lang={lang}");
-            if opener::open_browser(&url).is_err() {
-                app.show_toast(
-                    app.tf("Open {page} in your browser", "page", url),
-                    None,
-                    None,
-                );
-            }
-        }
+        Some(Help::Page(page)) => open_page(app, page, ""),
         Some(Help::Shortcuts) => app.show_shortcuts = true,
         Some(Help::Message) => app.report.open = true,
         None => {}

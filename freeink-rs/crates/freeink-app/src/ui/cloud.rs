@@ -100,6 +100,11 @@ fn recovery_code(app: &mut FreeInkApp, ui: &mut Ui) {
 /// Before somebody is signed in.
 fn entrance(app: &mut FreeInkApp, ui: &mut Ui) {
     ui.label(app.t("Have the same notes on all your computers. FreeInk encrypts them before they leave this one, so nobody else can read them."));
+    ui.add_space(6.);
+    ui.label(app.t("The notes go through a server that you or somebody you know runs. FreeInk has none of its own."));
+    if ui.link(app.t("How this works")).clicked() {
+        crate::ui::help::open_page(app, "guide.html", "#cloud");
+    }
     ui.add_space(10.);
     let (sign_in, create) = (app.t("Sign in"), app.t("New account"));
     let enabled = !app.cloud.is_asking();

@@ -422,8 +422,11 @@ fn the_last_changes_leave_with_the_app() {
     assert!(first.app.cloud.has_unsent());
     first.app.finish_cloud();
     assert!(!first.app.cloud.has_unsent());
+    // Written so late that it was not even saved.
+    first.write("late");
+    eframe::App::on_exit(&mut first.app);
     second.look();
-    assert_eq!(second.pages(), ["a b"]);
+    assert_eq!(second.pages(), ["a b late"]);
     // Without a connection the app ends at once, and the next start sends them.
     drop(server);
     first.write("c");
