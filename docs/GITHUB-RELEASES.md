@@ -57,7 +57,7 @@ GitHub is the fast channel, the Microsoft Store the stable one. [Microsoft Store
 2. Run the workflow with the version. Without **submit**, it only packs and tests, for any age.
 3. Run it with **submit**. Microsoft reviews the package and then updates everybody. This can take some days.
 
-Each run installs the package on a clean Windows, updates and uninstalls it ([test](../freeink-rs/scripts/test-update.mjs), mode `store`), and runs the Windows App Certification Kit, with which Microsoft checks packages, too. Its optional test *Blocked executables* fails: Rust’s standard library names `cmd.exe`, which the app never starts. That only matters to Windows in S mode. The artifact has the package, the report of the kit and pictures.
+Each run installs the package on a clean Windows, updates and uninstalls it ([test](../freeink-rs/scripts/test-update.mjs), mode `store`), and runs the Windows App Certification Kit, with which Microsoft checks packages, too. Its optional test *Blocked executables* fails: the program contains the name `cmd.exe`, from Rust’s standard library and from its own updater, which does not run in the package. That only matters to Windows in S mode. The artifact has the package, the report of the kit and pictures.
 
 ### Set it up once
 
