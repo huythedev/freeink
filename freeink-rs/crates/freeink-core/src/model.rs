@@ -195,7 +195,7 @@ impl<'de> Deserialize<'de> for Item {
             let points = points.ok_or_else(|| D::Error::missing_field("points"))?;
             // It grew while it was read. A copy takes no more than it needs, and unlike a smaller
             // `Vec` it gives the rest back on every system.
-            *ink = points.as_slice().to_vec();
+            *ink = points.to_vec();
         }
         Ok(item)
     }
