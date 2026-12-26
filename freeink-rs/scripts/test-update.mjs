@@ -333,7 +333,8 @@ async function storePackage([older,newer]){
   const start=()=>spawn(program,[note('Từ bản cài')],{stdio:'inherit'});
   let app=start();
   await until('the installed app saves a note',async()=>(await titles(installed)).includes('Từ bản cài'),60);
-  await until('the installed app looks for updates',()=>asked,60);
+  // A released program asks GitHub itself. Only the older one of the release test asks this server.
+  if(older!==newer)await until('the installed app looks for updates',()=>asked,60);
 
   pack(older,'1.0.0');assert.equal(about('Version'),'1.0.0.0');
   open();
