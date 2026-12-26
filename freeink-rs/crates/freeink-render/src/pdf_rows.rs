@@ -64,9 +64,21 @@ pub struct PdfRows {
 
 type Rgba = [u8; 4];
 
+#[inline]
+fn pixel_alike(a: Rgba, b: Rgba) -> bool {
+    a == b
+        || (a[0].abs_diff(b[0]) <= 3
+            && a[1].abs_diff(b[1]) <= 3
+            && a[2].abs_diff(b[2]) <= 3
+            && a[3].abs_diff(b[3]) <= 3)
+}
+
 fn alike(a: &[Rgba], b: &[Rgba]) -> bool {
-    let near = |(a, b): (&Rgba, &Rgba)| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 3);
-    a == b || a.iter().zip(b).all(near)
+    a == b
+        || a.iter()
+            .copied()
+            .zip(b.iter().copied())
+            .all(|(x, y)| pixel_alike(x, y))
 }
 
 impl PdfRows {
@@ -94,13 +106,15 @@ impl PdfRows {
     /// crosses must be long, or end at a horizontal line.
     fn only_lines_cross(&self, y: usize, left: usize, right: usize) -> bool {
         let row = self.row(y, left, right);
+        let first = row[0];
         let mut x = 0;
         while x < row.len() {
+            let cur = row[x];
             let end = x + row[x..]
                 .iter()
-                .take_while(|p| alike(&[**p], &row[x..=x]))
+                .take_while(|p| pixel_alike(**p, cur))
                 .count();
-            let paper = alike(&row[x..=x], &row[..1]);
+            let paper = pixel_alike(cur, first);
             let long = |x: usize| {
                 let x = left + x;
                 let (top, bottom) = self.steady(y, x, x + 1);
@@ -108,9 +122,9 @@ impl PdfRows {
                 // The corner of a table may be drawn on its own, so look beside it, too.
                 let line = |y: usize| {
                     let row = self.row(y, x.saturating_sub(px(30)), (x + px(30)).min(self.w));
-                    let mut pieces = row.chunk_by(|a, b| alike(&[*a], &[*b]));
-                    let paper = self.row(y, left, left + 1);
-                    pieces.any(|p| p.len() >= px(20) && !alike(&p[..1], paper))
+                    let mut pieces = row.chunk_by(|a, b| pixel_alike(*a, *b));
+                    let paper = self.row(y, left, left + 1)[0];
+                    pieces.any(|p| p.len() >= px(20) && !pixel_alike(p[0], paper))
                 };
                 bottom - top >= px(100)
                     || bottom - top >= px(16)
@@ -131,18 +145,17 @@ impl PdfRows {
             return false;
         }
         let [above, row, below] = [top - 3, top, bottom + 2].map(|y| self.row(y, left, right));
+        let first = row[0];
         let mut start = 0;
-        row.chunk_by(|a, b| alike(&[*a], &[*b])).any(|piece| {
+        row.chunk_by(|a, b| pixel_alike(*a, *b)).any(|piece| {
             let dots = (start..start + piece.len()).step_by(px(4));
             start += piece.len();
-            if piece.len() < px(20) || alike(&piece[..1], &row[..1]) {
+            if piece.len() < px(20) || pixel_alike(piece[0], first) {
                 return false;
             }
             let count = dots.len();
-            let other = |x: &usize| {
-                let same = |other: &[Rgba]| alike(&other[*x..=*x], &row[*x..=*x]);
-                !same(above) && !same(below)
-            };
+            let other =
+                |x: &usize| !pixel_alike(above[*x], row[*x]) && !pixel_alike(below[*x], row[*x]);
             dots.filter(other).count() * 4 >= count * 3 // sides of the table go on
         })
     }
@@ -155,7 +168,8 @@ impl PdfRows {
             let row = self.row(top, left, right);
             let same = |y: &usize| alike(self.row(*y, left, right), row);
             let bottom = top + 1 + (top + 1..self.h).take_while(same).count();
-            let plain = row.iter().all(|p| alike(&[*p], &row[..1]));
+            let first = row[0];
+            let plain = row.iter().all(|p| pixel_alike(*p, first));
             if bottom - top >= 2
                 && (plain || self.only_lines_cross(top, left, right))
                 && !self.is_ruler((top, bottom), left, right)
@@ -304,8 +318,8 @@ impl PdfRows {
         }
         let (x, (top, bottom)) = *group[group.len() / 2];
         // Text on both sides at the same height, enough of it, and lines that fill their column.
-        let paper = self.row(y, x - px(3), x - px(3) + 1);
-        let ink = |y: usize, a, b| self.row(y, a, b).iter().any(|p| !alike(&[*p], paper));
+        let paper = self.row(y, x - px(3), x - px(3) + 1)[0];
+        let ink = |y: usize, a, b| self.row(y, a, b).iter().any(|p| !pixel_alike(*p, paper));
         let both = (top..bottom).filter(|&y| ink(y, left, x - px(3)) && ink(y, x + px(3), right));
         let full = |a: usize, b: usize| {
             let lines = self.lines(a, b);
@@ -435,7 +449,7 @@ impl PdfRows {
             let below = self.row(l.below.top, left, right);
             let ends = (l.top..l.bottom).filter_map(|y| {
                 let mut row = self.row(y, left, right).iter().zip(below);
-                let dark = |(a, b): (&Rgba, &Rgba)| !alike(&[*a], &[*b]);
+                let dark = |(a, b): (&Rgba, &Rgba)| !pixel_alike(*a, *b);
                 Some((row.clone().position(dark)?, row.rposition(dark)?))
             });
             let (from, to) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;

@@ -210,8 +210,9 @@ impl Ink {
         let unit = |v: f64| (v * UNITS_PER_DOT).round() as i64;
         let tilted = |s: &RawSample| s.tx != 0.0 || s.ty != 0.0;
         let tilt = self.strokes.iter().flat_map(samples).any(tilted);
+        let total_pts: usize = self.strokes.iter().map(|s| samples(s).len()).sum();
         let mut brushes = String::new();
-        let mut traces = String::new();
+        let mut traces = String::with_capacity(total_pts * 18 + self.strokes.len() * 64);
         let mut known: Vec<String> = Vec::new();
         let (mut right, mut bottom, mut count) = (0, 0, 0);
         for item in &self.strokes {
@@ -416,7 +417,7 @@ fn points(text: &str, channels: &[Channel], even: bool) -> Result<Vec<RawSample>
     let force = place("F").filter(|_| !even);
     let (tilt_x, tilt_y) = (place("OTx"), place("OTy"));
     let mut state = vec![(b'!', 0.0_f64, 0.0_f64); channels.len()];
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(text.bytes().filter(|&b| b == b',').count() + 1);
     for point in text.split(',') {
         let bytes = point.as_bytes();
         let (mut at, mut channel) = (0, 0);

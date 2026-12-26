@@ -129,6 +129,23 @@ fn union(a: Option<DirtyRect>, b: Option<DirtyRect>) -> Option<DirtyRect> {
 
 /// The items that are only in one of these lists, or all if they changed their order.
 fn changed_items<'a>(old: &'a [Arc<Item>], new: &'a [Arc<Item>]) -> Vec<&'a Arc<Item>> {
+    let mut start = 0;
+    let common = old.len().min(new.len());
+    while start < common && Arc::ptr_eq(&old[start], &new[start]) {
+        start += 1;
+    }
+    let (mut old_end, mut new_end) = (old.len(), new.len());
+    while old_end > start && new_end > start && Arc::ptr_eq(&old[old_end - 1], &new[new_end - 1]) {
+        old_end -= 1;
+        new_end -= 1;
+    }
+    let (old, new) = (&old[start..old_end], &new[start..new_end]);
+    if old.is_empty() {
+        return new.iter().collect();
+    }
+    if new.is_empty() {
+        return old.iter().collect();
+    }
     let set = |items: &[Arc<Item>]| items.iter().map(Arc::as_ptr).collect::<HashSet<_>>();
     let (was, is) = (set(old), set(new));
     let kept = |it: &&Arc<Item>| was.contains(&Arc::as_ptr(it)) && is.contains(&Arc::as_ptr(it));

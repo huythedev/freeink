@@ -88,8 +88,12 @@ fn draw(pdf: &Pdf, page: u32, w: u32, h: u32) -> Option<Pixmap> {
             &settings,
         );
         let size = IntSize::from_wh(picture.width().into(), picture.height().into())?;
-        let bytes = picture.data().iter().flat_map(|p| [p.r, p.g, p.b, p.a]);
-        Pixmap::from_vec(bytes.collect(), size)
+        let data = picture.data();
+        let mut bytes = Vec::with_capacity(data.len() * 4);
+        for p in data {
+            bytes.extend_from_slice(&[p.r, p.g, p.b, p.a]);
+        }
+        Pixmap::from_vec(bytes, size)
     };
     catch_unwind(AssertUnwindSafe(draw)).ok().flatten()
 }
@@ -121,9 +125,15 @@ type Wake = Arc<dyn Fn() + Send + Sync>;
 /// Newest job first: after a fast scroll, the pages now on screen come before the ones passed.
 fn work(jobs: Receiver<Job>, done: Sender<Picture>, wake: Wake) {
     let mut opened: Option<Opened> = None;
-    let mut waiting = Vec::new();
+    let mut waiting: Vec<Job> = Vec::new();
     loop {
-        waiting.extend(jobs.try_iter());
+        for job in jobs.try_iter() {
+            waiting.retain(|j| !j.same_as(&job));
+            waiting.push(job);
+        }
+        if waiting.len() > MAX_PICTURES {
+            waiting.drain(0..waiting.len() - MAX_PICTURES);
+        }
         let Some(job) = waiting.pop().or_else(|| jobs.recv().ok()) else {
             return;
         };

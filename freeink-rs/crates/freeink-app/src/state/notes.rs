@@ -4,6 +4,7 @@ use eframe::egui::{self, Vec2};
 use freeink_core::{HistorySnapshot, Note, Page, PageSnapshot, PageTemplate};
 use freeink_io::IoError;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{new_id, now_ms, FreeInkApp, PageView, WordDoc};
@@ -14,14 +15,23 @@ const OPENING: &str = "opening_note_id";
 impl FreeInkApp {
     pub fn snapshot(&self) -> HistorySnapshot {
         let n = self.current_note();
+        let prev = self.history.last();
         HistorySnapshot {
             pages: n
                 .pages
                 .iter()
-                .map(|p| PageSnapshot {
-                    template: p.template,
-                    items: p.items.clone(),
-                    pdf: p.pdf.clone(),
+                .enumerate()
+                .map(|(i, p)| {
+                    if let Some(reused) = prev.and_then(|s| s.pages.get(i)).filter(|s| s.matches(p))
+                    {
+                        return Arc::clone(reused);
+                    }
+                    Arc::new(PageSnapshot {
+                        id: p.id.clone(),
+                        template: p.template,
+                        items: p.items.clone(),
+                        pdf: p.pdf.clone(),
+                    })
                 })
                 .collect(),
         }
@@ -72,11 +82,14 @@ impl FreeInkApp {
     }
 
     pub(crate) fn restore_snapshot(&mut self, snap: HistorySnapshot) {
-        let restored = snap.pages.into_iter().map(|p| Page {
-            id: None,
-            template: p.template,
-            items: p.items,
-            pdf: p.pdf,
+        let restored = snap.pages.into_iter().map(|p| {
+            let p = Arc::unwrap_or_clone(p);
+            Page {
+                id: p.id,
+                template: p.template,
+                items: p.items,
+                pdf: p.pdf,
+            }
         });
         let before = std::mem::replace(
             &mut self.current_note_mut().pages,
@@ -699,5 +712,30 @@ mod tests {
         app.note_shown(&ctx);
         app.forget_opening();
         assert_eq!(restart(app).current_note().id, bad);
+    }
+
+    #[test]
+    fn history_shares_unchanged_pages_and_preserves_page_ids_across_undo() {
+        let mut app = app();
+        app.current_note_mut().pages[0].id = Some("p0".into());
+        let mut p1 = Page::new(PageTemplate::Ruled);
+        p1.id = Some("p1".into());
+        app.current_note_mut().pages.push(p1);
+
+        // Two consecutive edits on page 0 must share page 1's Arc<PageSnapshot>.
+        app.push_history();
+        let first_p1 = Arc::clone(&app.history.last().unwrap().pages[1]);
+        app.current_note_mut().pages[0].template = PageTemplate::Dots;
+        app.push_history();
+        let second_p1 = Arc::clone(&app.history.last().unwrap().pages[1]);
+        assert!(Arc::ptr_eq(&first_p1, &second_p1));
+
+        // Undo and redo preserve page IDs so unchanged pages are not rewritten to SQLite.
+        app.undo();
+        assert_eq!(app.current_note().pages[0].id.as_deref(), Some("p0"));
+        assert_eq!(app.current_note().pages[1].id.as_deref(), Some("p1"));
+        app.redo();
+        assert_eq!(app.current_note().pages[0].id.as_deref(), Some("p0"));
+        assert_eq!(app.current_note().pages[1].id.as_deref(), Some("p1"));
     }
 }

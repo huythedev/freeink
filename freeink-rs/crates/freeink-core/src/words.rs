@@ -131,8 +131,9 @@ pub fn word_lines(letters: impl IntoIterator<Item = Letter>) -> Vec<WordLine> {
     for word in words {
         // Some programs write a text twice to make it bold.
         let same = |w: &&mut Word| {
-            let covered = beside((w.left, w.right), (word.left, word.right)) > 0.8;
-            covered && beside(w.rows(), word.rows()) > 0.8
+            w.right > word.left
+                && beside((w.left, w.right), (word.left, word.right)) > 0.8
+                && beside(w.rows(), word.rows()) > 0.8
         };
         if let Some(there) = lines.iter_mut().flatten().find(same) {
             there.right = there.right.max(word.right);

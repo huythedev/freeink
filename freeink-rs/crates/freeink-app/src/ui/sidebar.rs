@@ -156,7 +156,12 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
             );
         });
     });
-    let q = plain(app.search_query.trim());
+    let query = app.search_query.trim();
+    let q = if query.is_empty() {
+        String::new()
+    } else {
+        plain(query)
+    };
     let mut action = None;
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
@@ -170,11 +175,6 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                 found = true;
                 let selected = i == app.current_note_idx;
                 let (count, paper) = note.summary();
-                let title = if note.title.trim().is_empty() {
-                    app.t("Untitled note")
-                } else {
-                    note.title.clone()
-                };
                 ui.push_id(&note.id, |ui| {
                     let (row, response) = ui
                         .allocate_exact_size(vec2(ui.available_width(), 58.), egui::Sense::click());
@@ -184,6 +184,11 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     if !ui.is_rect_visible(row) {
                         return;
                     }
+                    let title: std::borrow::Cow<'_, str> = if note.title.trim().is_empty() {
+                        app.t("Untitled note").into()
+                    } else {
+                        (&note.title).into()
+                    };
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::WidgetType::SelectableLabel,
@@ -218,10 +223,12 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
                         ui.spacing_mut().item_spacing.y = 4.;
                         ui.add(
-                            egui::Label::new(RichText::new(&title).color(color).font(bold(14.)))
-                                .truncate()
-                                .selectable(false)
-                                .sense(egui::Sense::hover()),
+                            egui::Label::new(
+                                RichText::new(title.as_ref()).color(color).font(bold(14.)),
+                            )
+                            .truncate()
+                            .selectable(false)
+                            .sense(egui::Sense::hover()),
                         );
                         let pages = match count {
                             0 => app.t("Damaged"),
@@ -296,7 +303,7 @@ fn notes(app: &mut FreeInkApp, ui: &mut egui::Ui) {
                     );
                     if response
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text(&title)
+                        .on_hover_text(title.as_ref())
                         .clicked()
                         && !selected
                     {

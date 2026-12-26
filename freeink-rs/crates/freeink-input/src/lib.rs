@@ -57,36 +57,43 @@ impl VelocityPressureSim {
             return 0.48;
         };
         let dt = ms.max(4.0);
-        let dist = (x - prev.x).hypot(y - prev.y);
+        let (dx, dy) = (x - prev.x, y - prev.y);
+        let dist = (dx * dx + dy * dy).sqrt();
         let speed = dist / dt;
         let target = clamp(0.60 - speed * 0.14, 0.30, 0.62);
         prev.p * 0.72 + target * 0.28
     }
 }
 
-/// Generates 1-2 short transient predicted samples for the wet ink overlay.
-/// Predicted points are NEVER persisted into the finalized stroke.
-pub fn predict_wet_points(points: &[RawSample], max_distance: f64) -> Vec<RawSample> {
+fn write_predicted_wet_points(points: &[RawSample], max_distance: f64, out: &mut Vec<RawSample>) {
     if points.len() < 2 {
-        return Vec::new();
+        return;
     }
     let b = points[points.len() - 1];
     let a = points[points.len() - 2];
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    let step = dx.hypot(dy);
+    let step = (dx * dx + dy * dy).sqrt();
     if step < 0.25 || step > max_distance {
-        return Vec::new();
+        return;
     }
     let scale = (max_distance / step).min(1.0);
-    vec![RawSample {
+    out.push(RawSample {
         x: b.x + dx * 0.55 * scale,
         y: b.y + dy * 0.55 * scale,
         p: b.p,
         tx: b.tx,
         ty: b.ty,
         twist: b.twist,
-    }]
+    });
+}
+
+/// Generates 1-2 short transient predicted samples for the wet ink overlay.
+/// Predicted points are NEVER persisted into the finalized stroke.
+pub fn predict_wet_points(points: &[RawSample], max_distance: f64) -> Vec<RawSample> {
+    let mut out = Vec::new();
+    write_predicted_wet_points(points, max_distance, &mut out);
+    out
 }
 
 /// Rejects incidental palm touch while a stylus is actively touching or within
@@ -216,11 +223,10 @@ impl LiveStrokeBuffer {
         if added {
             self.last_ms = self.last_ms.max(ev.time_ms);
         }
-        self.predicted = if ev.phase == PointerPhase::Move && !self.ruler {
-            predict_wet_points(&self.points, 24.0)
-        } else {
-            Vec::new()
-        };
+        self.predicted.clear();
+        if ev.phase == PointerPhase::Move && !self.ruler {
+            write_predicted_wet_points(&self.points, 24.0, &mut self.predicted);
+        }
         added
     }
 
@@ -267,25 +273,34 @@ impl LiveStrokeBuffer {
         line
     }
 
-    /// The real samples, or the line that the ruler makes of them.
-    fn drawn(&self) -> Vec<RawSample> {
-        if self.ruler {
-            self.ruled()
-        } else {
-            self.points.clone()
-        }
-    }
-
     /// Samples to draw while the pen is down.
     pub fn wet_points(&self) -> Vec<RawSample> {
-        let mut points = self.drawn();
-        points.extend(&self.predicted);
+        if self.ruler {
+            return self.ruled();
+        }
+        let mut points = Vec::with_capacity(self.points.len() + self.predicted.len());
+        points.extend_from_slice(&self.points);
+        points.extend_from_slice(&self.predicted);
         points
     }
 
-    /// The stroke to keep.
+    /// The stroke to keep, with no spare capacity.
     pub fn finalize(self) -> Vec<RawSample> {
-        self.drawn().iter().map(|s| s.rounded()).collect()
+        let mut pts = if self.ruler {
+            self.ruled()
+        } else if self.points.len() == self.points.capacity() {
+            self.points
+        } else {
+            return self.points.iter().map(|s| s.rounded()).collect();
+        };
+        for s in &mut pts {
+            *s = s.rounded();
+        }
+        if pts.len() == pts.capacity() {
+            pts
+        } else {
+            pts.into_boxed_slice().into_vec()
+        }
     }
 }
 

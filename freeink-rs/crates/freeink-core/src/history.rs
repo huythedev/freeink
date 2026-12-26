@@ -1,4 +1,5 @@
-use crate::model::{Item, PageTemplate, PdfPage};
+use crate::model::{Item, Page, PageTemplate, PdfPage};
+use crate::room::PdfPart;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -6,14 +7,33 @@ pub const MAX_HISTORY: usize = 45;
 
 #[derive(Debug, Clone)]
 pub struct PageSnapshot {
+    pub id: Option<String>,
     pub template: PageTemplate,
     pub items: Vec<Arc<Item>>,
     pub pdf: Option<PdfPage>,
 }
 
+impl PageSnapshot {
+    /// Whether this snapshot still matches `page` without cloning anything.
+    pub fn matches(&self, page: &Page) -> bool {
+        fn pdf(p: &PdfPage) -> (&str, u32, f64, &[PdfPart]) {
+            (p.file.as_str(), p.page, p.height, p.parts.as_slice())
+        }
+        self.id == page.id
+            && self.template == page.template
+            && self.pdf.as_ref().map(pdf) == page.pdf.as_ref().map(pdf)
+            && self.items.len() == page.items.len()
+            && self
+                .items
+                .iter()
+                .zip(&page.items)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct HistorySnapshot {
-    pub pages: Vec<PageSnapshot>,
+    pub pages: Vec<Arc<PageSnapshot>>,
 }
 
 /// Zero-copy-on-unchanged-item undo/redo stack mirroring `snapshotPages` in JS.
@@ -26,6 +46,10 @@ pub struct HistoryStack {
 impl HistoryStack {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn last(&self) -> Option<&HistorySnapshot> {
+        self.past.back()
     }
 
     pub fn push(&mut self, snapshot: HistorySnapshot) {

@@ -23,6 +23,7 @@ struct Mark<'a> {
     mask: &'a ErasureMask,
     lines: Vec<(SplinePoint, SplinePoint)>,
     aspect: f64,
+    bbox: (f64, f64, f64, f64),
 }
 
 impl<'a> Mark<'a> {
@@ -31,11 +32,36 @@ impl<'a> Mark<'a> {
         let line = outline(&points, &style).points;
         // A dot is a line, too.
         let dot = line.first().map(|p| (*p, *p));
-        Self {
+        let mut mark = Self {
             mask,
             lines: line.windows(2).map(|l| (l[0], l[1])).chain(dot).collect(),
             aspect: mask.aspect.unwrap_or(1.0),
+            bbox: (
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ),
+        };
+        mark.update_bbox();
+        mark
+    }
+
+    fn update_bbox(&mut self) {
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        for &(a, b) in &self.lines {
+            let r = a.r.max(b.r);
+            min_x = min_x.min(a.x.min(b.x) - r);
+            min_y = min_y.min(a.y.min(b.y) - r);
+            max_x = max_x.max(a.x.max(b.x) + r);
+            max_y = max_y.max(a.y.max(b.y) + r);
         }
+        self.bbox = (min_x, min_y, max_x, max_y);
     }
 
     /// The lines of the mark around `ink`.
@@ -51,7 +77,18 @@ impl<'a> Mark<'a> {
 
     fn covers(&self, x: f64, y: f64) -> bool {
         let y = y / self.aspect;
+        if x < self.bbox.0 || x > self.bbox.2 || y < self.bbox.1 || y > self.bbox.3 {
+            return false;
+        }
         self.lines.iter().any(|(a, b)| {
+            let r = a.r.max(b.r);
+            if x < a.x.min(b.x) - r
+                || x > a.x.max(b.x) + r
+                || y < a.y.min(b.y) - r
+                || y > a.y.max(b.y) + r
+            {
+                return false;
+            }
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let len_sq = (dx * dx + dy * dy).max(1e-12);
             let t = (((x - a.x) * dx + (y - a.y) * dy) / len_sq).clamp(0.0, 1.0);
@@ -102,12 +139,13 @@ fn steps(points: &[RawSample], style: &StrokeStyle, marks: &[Mark]) -> Vec<Step>
         }
         None => gone(first.x, first.y, *r, 1.0, 0.0) && gone(first.x, first.y, *r, 0.0, 1.0),
     };
-    let mut out = vec![Step {
+    let mut out = Vec::with_capacity(line.len() * 4);
+    out.push(Step {
         s: 0.0,
         sample: *first,
         point: true,
         gone: first_gone,
-    }];
+    });
     for pair in line.windows(2) {
         let ((a, ra), (b, rb)) = (&pair[0], &pair[1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -224,6 +262,7 @@ fn split(item: &Item, hidden: f64, mut next_id: impl FnMut() -> String) -> Optio
     let mut marks: Vec<Mark> = item.erasures().iter().map(Mark::new).collect();
     for mark in &mut marks {
         mark.lines = mark.near(area(samples)).collect();
+        mark.update_bbox();
     }
     let steps = steps(samples, &style, &marks);
     let last = steps.len().checked_sub(1)?;
