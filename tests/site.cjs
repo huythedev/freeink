@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 async function check(page) {
   const errors = [], reports = [];
   page.on('pageerror', error => errors.push(error.message));
-  const root = 'https://local.test/freeink/';
+  const root = 'https://local.test/';
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (!url.href.startsWith(root)) return route.abort();
@@ -13,7 +13,7 @@ async function check(page) {
       reports.push(route.request().postDataJSON());
       return route.fulfill({ status: reports.length === 1 ? 502 : 204 });
     }
-    return route.fulfill({ path: url.pathname.slice('/freeink/'.length) || 'index.html' });
+    return route.fulfill({ path: url.pathname.slice(1) || 'index.html' });
   });
 
   for (const width of [320, 390, 768, 1024, 1440]) {

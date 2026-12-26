@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://huythedev.com/freeink/sitemap.xml
+Sitemap: https://freeink.huythedev.com/sitemap.xml
