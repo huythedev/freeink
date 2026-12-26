@@ -1693,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-app"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "arboard",
  "eframe",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-core"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "base64 0.22.1",
  "freeink-ink",
@@ -1742,7 +1742,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-ink"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1750,7 +1750,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-input"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "freeink-ink",
  "windows",
@@ -1758,7 +1758,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-io"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -1782,7 +1782,7 @@ dependencies = [
 [[package]]
 name = "freeink-library"
 version = "0.1.0"
-source = "git+https://github.com/freeink-app/freeink-cloud?rev=374e754af5bb41dceb79305fea16f74cc7924690#374e754af5bb41dceb79305fea16f74cc7924690"
+source = "git+https://github.com/freeink-app/freeink-cloud?rev=b849a66d0a938fbfb7719ef48cdd07e31f007cc8#b849a66d0a938fbfb7719ef48cdd07e31f007cc8"
 dependencies = [
  "freeink-sync",
  "rusqlite",
@@ -1792,7 +1792,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-render"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "base64 0.22.1",
  "cosmic-text",
@@ -1808,7 +1808,7 @@ dependencies = [
 [[package]]
 name = "freeink-sync"
 version = "0.1.0"
-source = "git+https://github.com/freeink-app/freeink-cloud?rev=374e754af5bb41dceb79305fea16f74cc7924690#374e754af5bb41dceb79305fea16f74cc7924690"
+source = "git+https://github.com/freeink-app/freeink-cloud?rev=b849a66d0a938fbfb7719ef48cdd07e31f007cc8#b849a66d0a938fbfb7719ef48cdd07e31f007cc8"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "freeink-word"
-version = "1.16.3"
+version = "1.17.0"
 dependencies = [
  "betteroffice-docx-edit",
  "betteroffice-docx-layout",

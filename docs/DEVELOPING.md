@@ -113,7 +113,7 @@ The crates `freeink-sync` (encryption, merging) and `freeink-library` (what chan
 - Changes are sent 30 seconds after the last one, or after 2 minutes of steady writing. A Word file waits until it is closed or for an hour, because it is sent as a whole.
 - Nothing waits for the server, except the end of the app: at most 10 seconds for the last changes.
 
-The tests with two computers need the server. Without it they do nothing:
+The tests with two computers need the server. Without it they do nothing. `rust-ci.yml` installs the one of the commit in `Cargo.toml`, on Linux and Windows. That commit must be on `main` of freeink-cloud.
 
 ```sh
 cargo build --manifest-path <freeink-cloud>/Cargo.toml

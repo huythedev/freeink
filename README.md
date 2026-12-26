@@ -14,6 +14,7 @@ Write by hand, annotate PDFs and print your notes. FreeInk is a free, open-sourc
 - **Work on a PDF.** Add ink, press Enter below a question to make room for your answer, and export a copy that keeps the original text and vector graphics.
 - **Edit Word files.** Open a `.docx` as a note, type and write by hand in it, and save it back. Word can edit the ink.
 - **Print with a preview.** Notes, PDFs and Word files: choose the pages, the paper and the printer.
+- **Have the same notes on several computers,** if you like. [FreeInk Cloud](https://github.com/freeink-app/freeink-cloud) encrypts them before they leave your computer and goes through a server that you or somebody you know runs.
 - **Keep your notes safe.** FreeInk copies all notes once a day, also to a USB drive or a cloud folder if you like.
 
 ## Learn more

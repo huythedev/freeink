@@ -64,6 +64,14 @@ jobs:
       - name: Lint
         if: runner.os == 'Linux'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # For the tests with two computers. It is kept in the cache.
+      - name: Install the server of FreeInk Cloud
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          rev=$(sed -n 's/^freeink-sync = .*rev = "\(.*\)".*/\1/p' Cargo.toml)
+          cargo install --locked --debug --git https://github.com/freeink-app/freeink-cloud --rev "$rev" freeink-cloud
+          echo "FREEINK_CLOUD=freeink-cloud" >> "$GITHUB_ENV"
       - name: Run Golden Gate + unit + pixel tests
         run: cargo test --locked --workspace
         env:
